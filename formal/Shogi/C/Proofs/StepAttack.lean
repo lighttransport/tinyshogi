@@ -391,9 +391,10 @@ theorem prb_mask_lt (c : Color) (t : Fin 81) (i : Nat) (hi : i < cnt c t) :
   simp only [Bool.and_eq_true, decide_eq_true_eq] at this
   exact this.2
 
-theorem evPiece (p : Position) (c : Color) (t : Fin 81) (s : State) (i : Nat) (hi : i < cnt c t)
+theorem evPieceW (p : Position) (c : Color) (t : Fin 81) (s : State) (i : Nat) (hi : i < cnt c t)
+    {w : List UInt8} (hw : w.length = 12)
     (h0 : s.locals 0 = some (posPtr' posBlock)) (h5 : s.locals 5 = some (.ptr 8192 (pbase c t i)))
-    (hm : s.mem posBlock = some (encode p))
+    (hm : s.mem posBlock = some (encodeW p w))
     (hG1 : s.mem 8192 = some Gen.global_step_attack_probes) :
     evalExpr Gen.prog 6 s (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 0)
       (.load (.int ⟨8, false⟩) (.field (.var 5) 0)) 1)) = .ok (.int IntTy.u8 (bb p (prb c t i).square)) := by
@@ -403,8 +404,8 @@ theorem evPiece (p : Position) (c : Color) (t : Fin 81) (s : State) (i : Nat) (h
   have hpb : pbase c t i < 6480 := by unfold pbase; have := t.isLt; omega
   have hr1 := readByte hG1 (pbase c t i) (by rw [G1_len]; exact hpb)
   have hsqb : (Gen.global_step_attack_probes.getD (pbase c t i) 0).toNat = (prb c t i).square := rfl
-  have hl := encode_length p
-  have hr2 := readBoard hm _ hsq
+  have hl := encodeW_length p hw
+  have hr2 := readBoardW hw hm _ hsq
   have hbb : bb p (prb c t i).square = (pieceByte (p.pieceAt ⟨_, hsq⟩)).toNat := by simp [bb, hsq]
   simp only [evalExpr, h0, h5, Res.bind_eq, Res.bind_ok, posPtr', ptrAddN, hm, hl, hG1, G1_len,
     show pbase c t i + 0 ≤ 6480 by omega, show (0 : Nat) + 0 ≤ 114 by omega, ite_true, Nat.add_zero,
@@ -430,12 +431,12 @@ theorem mask_bytes (c : Color) (t : Fin 81) (i : Nat) (hi : i < cnt c t) :
   simp only [encodeLE, List.cons.injEq, and_true]
   constructor <;> apply UInt8.toNat_inj.mp <;> simp [UInt8.toNat_ofNat] <;> omega
 
-theorem step_loop (p : Position) (c : Color) (t : Fin 81) :
+theorem step_loopW {w : List UInt8} (hw : w.length = 12) (p : Position) (c : Color) (t : Fin 81) :
     ∀ d i (s : State), i + d = cnt c t →
     s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (.int IntTy.u8 t.val) →
     s.locals 2 = some (.int IntTy.u32 c.idx) → s.locals 3 = some (.int IntTy.u8 (16 * c.idx)) →
     s.locals 4 = some (.int IntTy.u8 i) →
-    s.mem posBlock = some (encode p) → s.mem 8192 = some Gen.global_step_attack_probes →
+    s.mem posBlock = some (encodeW p w) → s.mem 8192 = some Gen.global_step_attack_probes →
     s.mem 8193 = some Gen.global_step_attack_probe_count →
     if hitsFrom p c t i then ∃ s', ExS Gen.prog s Gen.step_square_attacked_loop0 (.ret (some true8)) s' ∧ s'.mem = s.mem
     else ∃ s', ExS Gen.prog s Gen.step_square_attacked_loop0 .normal s' ∧ s'.mem = s.mem := by
@@ -467,7 +468,7 @@ theorem step_loop (p : Position) (c : Color) (t : Fin 81) :
     let s6 : State := { s5 with locals := s5.locals.upd 6 (.int IntTy.u8 b) }
     have hset6 : ExS Gen.prog s5 (.set 6 (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 0)
         (.load (.int ⟨8, false⟩) (.field (.var 5) 0)) 1))) .normal s6 :=
-      ExS.set (EvE_of_eval (evPiece p c t s5 i hi (by simp [s5, Locals.upd, h0])
+      ExS.set (EvE_of_eval (evPieceW p c t s5 i hi (w := w) hw (by simp [s5, Locals.upd, h0])
         (by simp [s5, Locals.upd]) hm hG1))
     have hb : b < 256 := bb_lt p _
     have hpb : pbase c t i + 2 + 1 < Gen.global_step_attack_probes.length := by
@@ -540,8 +541,9 @@ theorem step_loop (p : Position) (c : Color) (t : Fin 81) :
 /-- **`step_square_attacked` refines the spec's step attacks.** For every
     position, target square and attacker: no UB, terminates, returns 1 iff
     some piece of `c` attacks `t` by a single step, and writes nothing. -/
-theorem step_square_attacked_refines (p : Position) (t : Square) (c : Color) (m : Mem)
-    (hm : m posBlock = some (encode p)) (hG1 : m 8192 = some Gen.global_step_attack_probes)
+theorem step_square_attacked_refinesW {w : List UInt8} (hw : w.length = 12)
+    (p : Position) (t : Square) (c : Color) (m : Mem)
+    (hm : m posBlock = some (encodeW p w)) (hG1 : m 8192 = some Gen.global_step_attack_probes)
     (hG2 : m 8193 = some Gen.global_step_attack_probe_count) :
     ∃ s', ExS Gen.prog ⟨frameLocals Gen.step_square_attacked.params
         [posPtr' posBlock, .int IntTy.u8 t.val, .int IntTy.u32 c.idx], m, false⟩
@@ -559,7 +561,7 @@ theorem step_square_attacked_refines (p : Position) (t : Square) (c : Color) (m 
   let s2 : State := { s1 with locals := s1.locals.upd 4 (.int IntTy.u8 0) }
   have hset4 : ExS Gen.prog s1 (.set 4 (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0)))) .normal s2 :=
     ExS.set (EvE_of_eval (n := 3) rfl)
-  have hloop := step_loop p c t (cnt c t) 0 s2 (by omega) (by simp [s2, s1, s0, L0, Locals.upd]; rfl)
+  have hloop := step_loopW hw p c t (cnt c t) 0 s2 (by omega) (by simp [s2, s1, s0, L0, Locals.upd]; rfl)
     (by simp [s2, s1, s0, L0, Locals.upd]; rfl) (by simp [s2, s1, s0, L0, Locals.upd]; rfl)
     (by simp [s2, s1, Locals.upd]) (by simp [s2, Locals.upd]) hm hG1 hG2
   rw [hitsFrom_zero] at hloop
@@ -574,5 +576,43 @@ theorem step_square_attacked_refines (p : Position) (t : Square) (c : Color) (m 
     rw [if_neg hh] at hloop
     obtain ⟨s', hs', hmem⟩ := hloop
     exact ⟨s', ExS.seq hset3 (ExS.seq (ExS.seq hset4 hs') (ExS.ret (EvE_of_eval (n := 5) rfl))), hmem⟩
+
+
+/-- Compatibility corollaries for the 114-byte encoding. -/
+theorem evPiece (p : Position) (c : Color) (t : Fin 81) (s : State) (i : Nat) (hi : i < cnt c t)
+    (h0 : s.locals 0 = some (posPtr' posBlock)) (h5 : s.locals 5 = some (.ptr 8192 (pbase c t i)))
+    (hm : s.mem posBlock = some (encode p))
+    (hG1 : s.mem 8192 = some Gen.global_step_attack_probes) :
+    evalExpr Gen.prog 6 s (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 0)
+      (.load (.int ⟨8, false⟩) (.field (.var 5) 0)) 1)) = .ok (.int IntTy.u8 (bb p (prb c t i).square)) := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact evPieceW p c t s i hi (w := w) hw h0 h5 (by rw [encodeW_self p]; exact hm) hG1
+
+theorem step_loop (p : Position) (c : Color) (t : Fin 81) :
+    ∀ d i (s : State), i + d = cnt c t →
+    s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (.int IntTy.u8 t.val) →
+    s.locals 2 = some (.int IntTy.u32 c.idx) → s.locals 3 = some (.int IntTy.u8 (16 * c.idx)) →
+    s.locals 4 = some (.int IntTy.u8 i) →
+    s.mem posBlock = some (encode p) → s.mem 8192 = some Gen.global_step_attack_probes →
+    s.mem 8193 = some Gen.global_step_attack_probe_count →
+    if hitsFrom p c t i then ∃ s', ExS Gen.prog s Gen.step_square_attacked_loop0 (.ret (some true8)) s' ∧ s'.mem = s.mem
+    else ∃ s', ExS Gen.prog s Gen.step_square_attacked_loop0 .normal s' ∧ s'.mem = s.mem := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  intro d i st hd h0 h1 h2 h3 h4 hmst h81 h82
+  exact step_loopW (w := w) hw p c t d i st hd h0 h1 h2 h3 h4
+    (by rw [encodeW_self p]; exact hmst) h81 h82
+
+theorem step_square_attacked_refines (p : Position) (t : Square) (c : Color) (m : Mem)
+    (hm : m posBlock = some (encode p)) (hG1 : m 8192 = some Gen.global_step_attack_probes)
+    (hG2 : m 8193 = some Gen.global_step_attack_probe_count) :
+    ∃ s', ExS Gen.prog ⟨frameLocals Gen.step_square_attacked.params
+        [posPtr' posBlock, .int IntTy.u8 t.val, .int IntTy.u32 c.idx], m, false⟩
+      Gen.step_square_attacked.body
+      (.ret (some (if stepAttacked p t c then true8 else false8))) s' ∧ s'.mem = m := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact step_square_attacked_refinesW (w := w) hw p t c m (by rw [encodeW_self p]; exact hm) hG1 hG2
 
 end Shogi.C.Proofs

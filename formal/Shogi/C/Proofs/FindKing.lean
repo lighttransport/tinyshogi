@@ -77,14 +77,15 @@ theorem ev_lt81 {i : Nat} (hk : k < 256) (h8 : s.locals i = some (.int IntTy.u8 
   · simp [h, show ((k : Int) < 81) by omega]
   · simp [h, show ¬ ((k : Int) < 81) by omega]
 
-theorem ev_cmp {i j : Nat} (hk : k < 81) (hK : K < 256) (hm : s.mem posBlock = some (encode p))
+theorem ev_cmpW {i j : Nat} {w : List UInt8} (hw : w.length = 12) (hk : k < 81) (hK : K < 256)
+    (hm : s.mem posBlock = some (encodeW p w))
     (h0 : s.locals 0 = some (posPtr' posBlock)) (h6 : s.locals j = some (.int IntTy.u8 K))
     (h8 : s.locals i = some (.int IntTy.u8 k)) :
     evalExpr Gen.prog 6 s (.bin .eq (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩)
       (.index (.field (.var 0) 0) (.var i) 1))) (.cast ⟨32, true⟩ (.var j)))
       = .ok (boolVal (decide (bb p k = K))) := by
-  have hlen : (encode p).length = 114 := by simp [encode, Gen.off_side, Gen.off_king_square, le32]
-  have hr := readBoard hm k hk
+  have hlen : (encodeW p w).length = 114 := encodeW_length p hw
+  have hr := readBoardW hw hm k hk
   have hbb : bb p k = (pieceByte (p.pieceAt ⟨k, hk⟩)).toNat := by simp [bb, hk]
   have hlt := bb_lt p k
   simp only [evalExpr, h0, h6, h8, posPtr', Res.bind_eq, Res.bind_ok, ptrAddN, hm, hlen]
@@ -166,11 +167,11 @@ theorem store_u8_ok {m : Mem} {ob : Nat} {blk : Block} (hob : m ob = some blk)
     store m (.int IntTy.u8) (.ptr ob 0) (.int IntTy.u8 v) = .ok (m.upd ob (encodeLE 1 v ++ blk.drop 1)) := by
   simp [store, writeBytes, hob, IntTy.u8, IntTy.bytes, encodeLE, hl]
 
-theorem find_king_loop (p : Position) (K ob : Nat) (hK : K < 256) :
+theorem find_king_loopW {w : List UInt8} (hw : w.length = 12) (p : Position) (K ob : Nat) (hK : K < 256) :
     ∀ d k (s : State), k + d = 81 →
     s.locals 0 = some (posPtr' posBlock) → s.locals 2 = some (.ptr ob 0) →
     s.locals 6 = some (.int IntTy.u8 K) → s.locals 8 = some (.int IntTy.u8 k) →
-    s.mem posBlock = some (encode p) → s.ro = false →
+    s.mem posBlock = some (encodeW p w) → s.ro = false →
     (∃ blk, s.mem ob = some blk ∧ 1 ≤ blk.length) →
     match firstFrom p K k with
     | some j => ∃ s', ExS Gen.prog s Gen.find_king_loop0 (.ret (some true8)) s' ∧
@@ -191,7 +192,7 @@ theorem find_king_loop (p : Position) (K ob : Nat) (hK : K < 256) :
     intro k s hk h0 h2 h6 h8 hm hro hob
     have hk81 : k < 81 := by omega
     have hcond := EvE_of_eval (ev_lt81 s k (by omega) h8)
-    have hcmp := EvE_of_eval (ev_cmp p s k K hk81 hK hm h0 h6 h8)
+    have hcmp := EvE_of_eval (ev_cmpW p s k K hw hk81 hK hm h0 h6 h8)
     rw [firstFrom_step p K k hk81]
     by_cases hb : bb p k = K
     · simp only [hb, ite_true]
@@ -294,18 +295,19 @@ theorem firstFrom_kingSquare (p : Position) (c : Color) :
 
 def false8 : Val := .int IntTy.u8 0
 
-theorem ev_cache (p : Position) (s : State) (c : Color) (hm : s.mem posBlock = some (encode p))
+theorem ev_cacheW {w : List UInt8} (hw : w.length = 12) (p : Position) (s : State) (c : Color)
+    (hm : s.mem posBlock = some (encodeW p w))
     (h0 : s.locals 0 = some (posPtr' posBlock)) (h1 : s.locals 1 = some (.int IntTy.u32 c.idx)) :
     evalExpr Gen.prog 5 s (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 112) (.var 1) 1))
       = .ok (.int IntTy.u8 (kingByte p c).toNat) := by
-  have hl := encode_length p
+  have hl := encodeW_length p hw
   have hci : c.idx < 2 := by cases c <;> decide
   have hr : readBytes s.mem posBlock (112 + c.idx) 1 = .ok [kingByte p c] := by
     simp only [readBytes, hm, hl, show 112 + c.idx + 1 ≤ 114 by omega, ite_true]
-    rw [← encode_king p c]
+    rw [← encodeW_getD_king p (w := w) hw c]
     congr 1
     rw [List.take_one, List.head?_drop]
-    simp [List.getD, show 112 + c.idx < (encode p).length by omega]
+    simp [List.getD, show 112 + c.idx < (encodeW p w).length by rw [encodeW_length p hw]; omega]
   simp only [evalExpr, h0, h1, posPtr', Res.bind_eq, Res.bind_ok, ptrAddN, hm, hl,
     show 0 + 112 ≤ 114 by omega, ite_true, Res.bind, IntTy.u32, Bool.false_eq_true, ite_false,
     Nat.zero_add, Nat.mul_one, show 112 + c.idx ≤ 114 by omega, load, Ty.size, IntTy.bytes,
@@ -332,8 +334,9 @@ theorem kingByte_none {p : Position} {c : Color} (h : p.kingSquare c = none) :
     its square and the result is 1, otherwise the result is 0 and memory is
     unchanged. (The cached `king_square` is the spec's king square, as
     `reset_history` and every make/unmake maintain.) -/
-theorem find_king_refines (p : Position) (c : Color) (m : Mem) (ob : Nat) (blk : Block)
-    (hm : m posBlock = some (encode p)) (hob : m ob = some blk) (hl : 1 ≤ blk.length) :
+theorem find_king_refinesW {w : List UInt8} (hw : w.length = 12)
+    (p : Position) (c : Color) (m : Mem) (ob : Nat) (blk : Block)
+    (hm : m posBlock = some (encodeW p w)) (hob : m ob = some blk) (hl : 1 ≤ blk.length) :
     match p.kingSquare c with
     | some sq => ∃ s', ExS Gen.prog ⟨frameLocals Gen.find_king.params
           [posPtr' posBlock, .int IntTy.u32 c.idx, .ptr ob 0], m, false⟩ Gen.find_king.body
@@ -351,7 +354,7 @@ theorem find_king_refines (p : Position) (c : Color) (m : Mem) (ob : Nat) (blk :
   let kc := (kingByte p c).toNat
   let s1 : State := { s0 with locals := s0.locals.upd 3 (.int IntTy.u8 kc) }
   have hset3 : ExS Gen.prog s0 (.set 3 (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 112) (.var 1) 1)))
-      .normal s1 := ExS.set (EvE_of_eval (ev_cache p s0 c hm (by simp [s0, h0]) (by simp [s0, h1])))
+      .normal s1 := ExS.set (EvE_of_eval (ev_cacheW hw p s0 c hm (by simp [s0, h0]) (by simp [s0, h1])))
   have hkc : kc < 256 := UInt8.toNat_lt _
   have h13 : s1.locals 3 = some (.int IntTy.u8 kc) := by simp [s1, Locals.upd]
   -- the call shogi_piece(color, SHOGI_KING), result in local `d`
@@ -375,7 +378,7 @@ theorem find_king_refines (p : Position) (c : Color) (m : Mem) (ob : Nat) (blk :
       simp [bb, sq.isLt, hsq, (pieceByte_king_iff _ c).mpr rfl]
     let s2 : State := { s1 with mem := s1.mem, locals := s1.locals.upd 4 (.int IntTy.u8 (kb c)) }
     have hc2 := hcall s1 4 (by simp [s1, s0, Locals.upd, h1])
-    have hcmp := ev_cmp p s2 sq.val (kb c) (i := 3) (j := 4) sq.isLt hkb hm
+    have hcmp := ev_cmpW p s2 sq.val (kb c) (i := 3) (j := 4) hw sq.isLt hkb hm
       (by simp [s2, s1, s0, Locals.upd, h0]) (by simp [s2, Locals.upd])
       (by simp [s2, Locals.upd, h13, hkcq])
     have hland : EvE Gen.prog s2 (.land (.const (.int ⟨32, true⟩ 1)) (.bin .eq (some ⟨32, true⟩)
@@ -427,7 +430,7 @@ theorem find_king_refines (p : Position) (c : Color) (m : Mem) (ob : Nat) (blk :
     let sD : State := { sC with locals := sC.locals.upd 8 (.int IntTy.u8 0) }
     have hset8 : ExS Gen.prog sC (.set 8 (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0)))) .normal sD :=
       ExS.set (EvE_of_eval (n := 3) (by simp [evalExpr, evalCast, IntTy.wrap, IntTy.modulus, IntTy.toInt, Res.bind, IntTy.u8]))
-    have hloop := find_king_loop p (kb c) ob hkb 81 0 sD (by omega)
+    have hloop := find_king_loopW hw p (kb c) ob hkb 81 0 sD (by omega)
       (by simp [sD, sC, sB, sA, s1, s0, Locals.upd, h0])
       (by simp [sD, sC, sB, sA, s1, s0, Locals.upd, h2])
       (by simp [sD, sC, Locals.upd]) (by simp [sD, Locals.upd]) hm rfl ⟨blk, hob, hl⟩
@@ -437,4 +440,56 @@ theorem find_king_refines (p : Position) (c : Color) (m : Mem) (ob : Nat) (blk :
     unfold Gen.find_king
     exact ExS.seq hset3 (ExS.seq (ExS.seq hite1 hite2) (ExS.seq (ExS.seq hc7 hset6)
       (ExS.seq (ExS.seq hset8 hs') (ExS.ret (EvE_of_eval (n := 5) rfl)))))
+
+/-- Compatibility corollaries for the 114-byte encoding. -/
+theorem ev_cmp {i j : Nat} (hk : k < 81) (hK : K < 256)
+    (hm : s.mem posBlock = some (encode p))
+    (h0 : s.locals 0 = some (posPtr' posBlock)) (h6 : s.locals j = some (.int IntTy.u8 K))
+    (h8 : s.locals i = some (.int IntTy.u8 k)) :
+    evalExpr Gen.prog 6 s (.bin .eq (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩)
+      (.index (.field (.var 0) 0) (.var i) 1))) (.cast ⟨32, true⟩ (.var j)))
+      = .ok (boolVal (decide (bb p k = K))) := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact ev_cmpW p s k K (i := i) (j := j) (w := w) hw hk hK
+    (by rw [encodeW_self p]; exact hm) h0 h6 h8
+
+theorem find_king_loop (p : Position) (K ob : Nat) (hK : K < 256) :
+    ∀ d k (s : State), k + d = 81 →
+    s.locals 0 = some (posPtr' posBlock) → s.locals 2 = some (.ptr ob 0) →
+    s.locals 6 = some (.int IntTy.u8 K) → s.locals 8 = some (.int IntTy.u8 k) →
+    s.mem posBlock = some (encode p) → s.ro = false →
+    (∃ blk, s.mem ob = some blk ∧ 1 ≤ blk.length) →
+    match firstFrom p K k with
+    | some j => ∃ s', ExS Gen.prog s Gen.find_king_loop0 (.ret (some true8)) s' ∧
+        store s.mem (.int IntTy.u8) (.ptr ob 0) (.int IntTy.u8 j) = .ok s'.mem
+    | none => ∃ s', ExS Gen.prog s Gen.find_king_loop0 .normal s' ∧ s'.mem = s.mem := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  intro d k s hkd h0 h2 h6 h8 hm hro hob
+  exact find_king_loopW (w := w) hw p K ob hK d k s hkd h0 h2 h6 h8
+    (by rw [encodeW_self p]; exact hm) hro hob
+
+theorem ev_cache (p : Position) (s : State) (c : Color) (hm : s.mem posBlock = some (encode p))
+    (h0 : s.locals 0 = some (posPtr' posBlock)) (h1 : s.locals 1 = some (.int IntTy.u32 c.idx)) :
+    evalExpr Gen.prog 5 s (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 112) (.var 1) 1))
+      = .ok (.int IntTy.u8 (kingByte p c).toNat) := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact ev_cacheW (w := w) hw p s c (by rw [encodeW_self p]; exact hm) h0 h1
+
+theorem find_king_refines (p : Position) (c : Color) (m : Mem) (ob : Nat) (blk : Block)
+    (hm : m posBlock = some (encode p)) (hob : m ob = some blk) (hl : 1 ≤ blk.length) :
+    match p.kingSquare c with
+    | some sq => ∃ s', ExS Gen.prog ⟨frameLocals Gen.find_king.params
+          [posPtr' posBlock, .int IntTy.u32 c.idx, .ptr ob 0], m, false⟩ Gen.find_king.body
+          (.ret (some true8)) s' ∧ store m (.int IntTy.u8) (.ptr ob 0) (.int IntTy.u8 sq.val) = .ok s'.mem
+    | none => ∃ s', ExS Gen.prog ⟨frameLocals Gen.find_king.params
+          [posPtr' posBlock, .int IntTy.u32 c.idx, .ptr ob 0], m, false⟩ Gen.find_king.body
+          (.ret (some false8)) s' ∧ s'.mem = m := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact find_king_refinesW (w := w) hw p c m ob blk
+    (by rw [encodeW_self p]; exact hm) hob hl
+
 end Shogi.C.Proofs

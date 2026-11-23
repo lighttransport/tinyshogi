@@ -219,10 +219,10 @@ theorem evRayCond (hr : r < 8) (hk : k < 256)
   · simp [h, show (k : Int) < (ray t (rdir r)).length by omega]
   · simp [h, show ¬ ((k : Int) < (ray t (rdir r)).length) by omega]
 
-theorem evRayPiece (hr : r < 8) (hk : k < (ray t (rdir r)).length)
+theorem evRayPieceW {w : List UInt8} (hw : w.length = 12) (hr : r < 8) (hk : k < (ray t (rdir r)).length)
     (h0 : s.locals 0 = some (posPtr' posBlock)) (h6 : s.locals 6 = some (.int IntTy.u8 k))
     (h1 : s.locals 1 = some (.int IntTy.u8 t.val)) (h5 : s.locals 5 = some (.int IntTy.u32 r))
-    (hm : s.mem posBlock = some (encode p)) (hG : s.mem 8194 = some Gen.global_attack_rays) :
+    (hm : s.mem posBlock = some (encodeW p w)) (hG : s.mem 8194 = some Gen.global_attack_rays) :
     evalExpr Gen.prog 8 s (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 0)
       (.load (.int ⟨8, false⟩) (.index (.index (.index (.const (.ptr 8194 0)) (.var 1) 64) (.var 5) 8)
         (.var 6) 1)) 1)) = .ok (.int IntTy.u8 (bb p ((ray t (rdir r))[k]).val)) := by
@@ -231,8 +231,8 @@ theorem evRayPiece (hr : r < 8) (hk : k < (ray t (rdir r)).length)
   have hrb := readByte hG (t.val * 64 + (r * 8 + k)) (by rw [G3_len]; omega)
   have hsq := raySq_G t r k _ attack_rays_refine hr hk
   have hsqlt := ((ray t (rdir r))[k]).isLt
-  have hle := encode_length p
-  have hr2 := readBoard hm _ hsqlt
+  have hle := encodeW_length p hw
+  have hr2 := readBoardW hw hm _ hsqlt
   have hbb : bb p ((ray t (rdir r))[k]).val = (pieceByte (p.pieceAt ⟨_, hsqlt⟩)).toNat := by
     simp [bb, hsqlt]
   simp only [evalExpr, h0, h6, h1, h5, Res.bind_eq, Res.bind_ok, IntTy.u32, IntTy.u8, Bool.false_eq_true,
@@ -307,12 +307,12 @@ theorem rayHitFrom_step (p : Position) (c : Color) (t : Square) (r k : Nat)
   · simp only [he, Bool.false_eq_true, ite_false]
 
 /-- The inner loop over one ray. -/
-theorem ray_loop (p : Position) (c : Color) (t : Square) (r : Nat) (hr : r < 8) :
+theorem ray_loopW {w : List UInt8} (hw : w.length = 12) (p : Position) (c : Color) (t : Square) (r : Nat) (hr : r < 8) :
     ∀ d k (s : State), k + d = (ray t (rdir r)).length →
     s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (.int IntTy.u8 t.val) →
     s.locals 2 = some (.int IntTy.u32 c.idx) → s.locals 4 = some (.int IntTy.u8 (16 * c.idx)) →
     s.locals 5 = some (.int IntTy.u32 r) → s.locals 6 = some (.int IntTy.u8 k) →
-    s.mem posBlock = some (encode p) → s.mem 8194 = some Gen.global_attack_rays →
+    s.mem posBlock = some (encodeW p w) → s.mem 8194 = some Gen.global_attack_rays →
     s.mem 8195 = some Gen.global_attack_ray_length → s.mem 8196 = some Gen.global_attack_ray_masks →
     if rayHitFrom p c t r k then ∃ s', ExS Gen.prog s Gen.square_attacked_loop0 (.ret (some true8)) s'
     else ∃ s', ExS Gen.prog s Gen.square_attacked_loop0 .normal s' ∧ s'.mem = s.mem ∧
@@ -342,7 +342,7 @@ theorem ray_loop (p : Position) (c : Color) (t : Square) (r : Nat) (hr : r < 8) 
     have hset7 : ExS Gen.prog s (.set 7 (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 0)
         (.load (.int ⟨8, false⟩) (.index (.index (.index (.const (.ptr 8194 0)) (.var 1) 64) (.var 5) 8)
         (.var 6) 1)) 1))) .normal s7 :=
-      ExS.set (EvE_of_eval (evRayPiece p t s r k hr hk h0 h6 h1 h5 hm hG3))
+      ExS.set (EvE_of_eval (evRayPieceW p t s r k (w := w) hw hr hk h0 h6 h1 h5 hm hG3))
     have hb : b < 256 := bb_lt p _
     have h77 : s7.locals 7 = some (.int IntTy.u8 b) := by simp [s7, Locals.upd]
     have heq0 := EvE_of_eval (evEq0 s7 hb h77)
@@ -482,12 +482,12 @@ theorem evOuterStep (s : State) (r : Nat) (hr : r < 8) (h5 : s.locals 5 = some (
     Res.bind, Nat.mod_eq_of_lt (show r < 4294967296 by omega), Nat.mod_eq_of_lt (show r + 1 < 4294967296 by omega)]
 
 /-- The outer loop over the 8 rays. -/
-theorem rays_loop (p : Position) (c : Color) (t : Square) :
+theorem rays_loopW {w : List UInt8} (hw : w.length = 12) (p : Position) (c : Color) (t : Square) :
     ∀ d r (s : State), r + d = 8 →
     s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (.int IntTy.u8 t.val) →
     s.locals 2 = some (.int IntTy.u32 c.idx) → s.locals 4 = some (.int IntTy.u8 (16 * c.idx)) →
     s.locals 5 = some (.int IntTy.u32 r) →
-    s.mem posBlock = some (encode p) → s.mem 8194 = some Gen.global_attack_rays →
+    s.mem posBlock = some (encodeW p w) → s.mem 8194 = some Gen.global_attack_rays →
     s.mem 8195 = some Gen.global_attack_ray_length → s.mem 8196 = some Gen.global_attack_ray_masks →
     if raysFrom p c t r then ∃ s', ExS Gen.prog s Gen.square_attacked_loop1 (.ret (some true8)) s'
     else ∃ s', ExS Gen.prog s Gen.square_attacked_loop1 .normal s' := by
@@ -510,7 +510,7 @@ theorem rays_loop (p : Position) (c : Color) (t : Square) :
     let s6 : State := { s with locals := s.locals.upd 6 (.int IntTy.u8 0) }
     have hset6 : ExS Gen.prog s (.set 6 (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0)))) .normal s6 :=
       ExS.set (EvE_of_eval (n := 3) rfl)
-    have hin := ray_loop p c t r hr (ray t (rdir r)).length 0 s6 (by omega)
+    have hin := ray_loopW (w := w) hw p c t r hr (ray t (rdir r)).length 0 s6 (by omega)
       (by simp [s6, Locals.upd, h0]) (by simp [s6, Locals.upd, h1]) (by simp [s6, Locals.upd, h2])
       (by simp [s6, Locals.upd, h4]) (by simp [s6, Locals.upd, h5]) (by simp [s6, Locals.upd]) hm hG3 hG4 hG5
     rw [raysFrom_step p c t r hr]
@@ -557,8 +557,9 @@ theorem stepAttacked_eqS (p : Position) (t : Square) (c : Color) :
 /-- **`square_attacked` refines the spec's `attacked`.** For every position
     (in the memory with the translated tables), target square and attacker:
     no UB, terminates, and returns 1 iff the spec says `c` attacks `t`. -/
-theorem square_attacked_refines (p : Position) (t : Square) (c : Color) (m : Mem)
-    (hm : m posBlock = some (encode p))
+theorem square_attacked_refinesW {w : List UInt8} (hw : w.length = 12)
+    (p : Position) (t : Square) (c : Color) (m : Mem)
+    (hm : m posBlock = some (encodeW p w))
     (hG1 : m 8192 = some Gen.global_step_attack_probes) (hG2 : m 8193 = some Gen.global_step_attack_probe_count)
     (hG3 : m 8194 = some Gen.global_attack_rays) (hG4 : m 8195 = some Gen.global_attack_ray_length)
     (hG5 : m 8196 = some Gen.global_attack_ray_masks) :
@@ -568,7 +569,7 @@ theorem square_attacked_refines (p : Position) (t : Square) (c : Color) (m : Mem
   have hci : c.idx < 2 := by cases c <;> decide
   let L0 := frameLocals Gen.square_attacked.params [posPtr' posBlock, .int IntTy.u8 t.val, .int IntTy.u32 c.idx]
   let s0 : State := ⟨L0, m, false⟩
-  obtain ⟨ss, hss, hssm⟩ := step_square_attacked_refines p t c m hm hG1 hG2
+  obtain ⟨ss, hss, hssm⟩ := step_square_attacked_refinesW (w := w) hw p t c m hm hG1 hG2
   let v3 := if stepAttacked p t c then true8 else false8
   let s1 : State := { s0 with mem := ss.mem, locals := s0.locals.upd 3 v3 }
   have hcall : ExS Gen.prog s0 (.call (some 3) 16 [(.var 0), (.var 1), (.var 2)]) .normal s1 :=
@@ -596,7 +597,7 @@ theorem square_attacked_refines (p : Position) (t : Square) (c : Color) (m : Mem
     let s3 : State := { s2 with locals := s2.locals.upd 5 (.int IntTy.u32 0) }
     have hset5 : ExS Gen.prog s2 (.set 5 (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0)))) .normal s3 :=
       ExS.set (EvE_of_eval (n := 3) rfl)
-    have hloop := rays_loop p c t 8 0 s3 (by omega) (by simp [s3, s2, s1, s0, L0, Locals.upd]; rfl)
+    have hloop := rays_loopW (w := w) hw p c t 8 0 s3 (by omega) (by simp [s3, s2, s1, s0, L0, Locals.upd]; rfl)
       (by simp [s3, s2, s1, s0, L0, Locals.upd]; rfl) (by simp [s3, s2, s1, s0, L0, Locals.upd]; rfl)
       (by simp [s3, s2, Locals.upd]) (by simp [s3, Locals.upd])
       (by rw [show s3.mem = m from hs1m]; exact hm) (by rw [show s3.mem = m from hs1m]; exact hG3)
@@ -614,5 +615,62 @@ theorem square_attacked_refines (p : Position) (t : Square) (c : Color) (m : Mem
       have hw := (ExS_noWrite (by decide) hs').1
       exact ⟨s', ExS.seq (ExS.seq hcall hite) (ExS.seq hset4 (ExS.seq (ExS.seq hset5 hs')
         (ExS.ret (EvE_of_eval (n := 5) rfl)))), by rw [hw]; exact hs1m⟩
+
+
+/-- Compatibility corollaries for the 114-byte encoding. -/
+theorem evRayPiece (hr : r < 8) (hk : k < (ray t (rdir r)).length)
+    (h0 : s.locals 0 = some (posPtr' posBlock)) (h6 : s.locals 6 = some (.int IntTy.u8 k))
+    (h1 : s.locals 1 = some (.int IntTy.u8 t.val)) (h5 : s.locals 5 = some (.int IntTy.u32 r))
+    (hm : s.mem posBlock = some (encode p)) (hG : s.mem 8194 = some Gen.global_attack_rays) :
+    evalExpr Gen.prog 8 s (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 0)
+      (.load (.int ⟨8, false⟩) (.index (.index (.index (.const (.ptr 8194 0)) (.var 1) 64) (.var 5) 8)
+        (.var 6) 1)) 1)) = .ok (.int IntTy.u8 (bb p ((ray t (rdir r))[k]).val)) := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact evRayPieceW p t s r k (w := w) hw hr hk h0 h6 h1 h5
+    (by rw [encodeW_self p]; exact hm) hG
+
+theorem ray_loop (p : Position) (c : Color) (t : Square) (r : Nat) (hr : r < 8) :
+    ∀ d k (s : State), k + d = (ray t (rdir r)).length →
+    s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (.int IntTy.u8 t.val) →
+    s.locals 2 = some (.int IntTy.u32 c.idx) → s.locals 4 = some (.int IntTy.u8 (16 * c.idx)) →
+    s.locals 5 = some (.int IntTy.u32 r) → s.locals 6 = some (.int IntTy.u8 k) →
+    s.mem posBlock = some (encode p) → s.mem 8194 = some Gen.global_attack_rays →
+    s.mem 8195 = some Gen.global_attack_ray_length → s.mem 8196 = some Gen.global_attack_ray_masks →
+    if rayHitFrom p c t r k then ∃ s', ExS Gen.prog s Gen.square_attacked_loop0 (.ret (some true8)) s'
+    else ∃ s', ExS Gen.prog s Gen.square_attacked_loop0 .normal s' ∧ s'.mem = s.mem ∧
+      ∀ i, i ≠ 6 → i ≠ 7 → s'.locals i = s.locals i := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  intro d k st hkd h0 h1 h2 h4 h5 h6 hm hG3 hG4 hG5
+  exact ray_loopW (w := w) hw p c t r hr d k st hkd h0 h1 h2 h4 h5 h6
+    (by rw [encodeW_self p]; exact hm) hG3 hG4 hG5
+
+theorem rays_loop (p : Position) (c : Color) (t : Square) :
+    ∀ d r (s : State), r + d = 8 →
+    s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (.int IntTy.u8 t.val) →
+    s.locals 2 = some (.int IntTy.u32 c.idx) → s.locals 4 = some (.int IntTy.u8 (16 * c.idx)) →
+    s.locals 5 = some (.int IntTy.u32 r) →
+    s.mem posBlock = some (encode p) → s.mem 8194 = some Gen.global_attack_rays →
+    s.mem 8195 = some Gen.global_attack_ray_length → s.mem 8196 = some Gen.global_attack_ray_masks →
+    if raysFrom p c t r then ∃ s', ExS Gen.prog s Gen.square_attacked_loop1 (.ret (some true8)) s'
+    else ∃ s', ExS Gen.prog s Gen.square_attacked_loop1 .normal s' := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  intro d r st hdr h0 h1 h2 h4 h5 hm hG3 hG4 hG5
+  exact rays_loopW (w := w) hw p c t d r st hdr h0 h1 h2 h4 h5
+    (by rw [encodeW_self p]; exact hm) hG3 hG4 hG5
+
+theorem square_attacked_refines (p : Position) (t : Square) (c : Color) (m : Mem)
+    (hm : m posBlock = some (encode p))
+    (hG1 : m 8192 = some Gen.global_step_attack_probes) (hG2 : m 8193 = some Gen.global_step_attack_probe_count)
+    (hG3 : m 8194 = some Gen.global_attack_rays) (hG4 : m 8195 = some Gen.global_attack_ray_length)
+    (hG5 : m 8196 = some Gen.global_attack_ray_masks) :
+    ∃ s', ExS Gen.prog ⟨frameLocals Gen.square_attacked.params
+        [posPtr' posBlock, .int IntTy.u8 t.val, .int IntTy.u32 c.idx], m, false⟩
+      Gen.square_attacked.body (.ret (some (if p.attacked t c then true8 else false8))) s' ∧ s'.mem = m := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact square_attacked_refinesW (w := w) hw p t c m (by rw [encodeW_self p]; exact hm) hG1 hG2 hG3 hG4 hG5
 
 end Shogi.C.Proofs
