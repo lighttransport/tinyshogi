@@ -52,6 +52,30 @@ theorem encodeW_length (p : Position) {w : List UInt8} (hw : w.length = 12) :
     (encodeW p w).length = 114 := by
   simp [encodeW, encode_length p, hw]
 
+/-- Bytes below offset 100 (board, hand, side) are untouched by `w`. -/
+theorem encodeW_take100 (p : Position) {w : List UInt8} :
+    (encodeW p w).take 100 = (encode p).take 100 := by
+  simp [encodeW, Shogi.C.encode_length, List.take_left]
+
+theorem encodeW_getD_lt100 (p : Position) {w : List UInt8} (k : Nat) (hk : k < 100) :
+    (encodeW p w).getD k 0 = (encode p).getD k 0 := by
+  have hkt : (encode p).getD k 0 = ((encode p).take 100).getD k 0 := by
+    simp [List.getD_eq_getElem?_getD, hk]
+  rw [hkt, ← encodeW_take100 (w := w) p]
+  simp [List.getD_eq_getElem?_getD, hk]
+
+theorem encodeW_getD_king (p : Position) {w : List UInt8} (hw : w.length = 12) (c : Color) :
+    (encodeW p w).getD (112 + c.idx) 0 = kingByte p c := by
+  cases c <;> simp [encodeW, encode, Gen.off_side, Gen.off_king_square, le32, hw,
+    List.getD_eq_getElem?_getD, List.getElem?_append, List.getElem?_drop,
+    Color.idx, kingByte]
+
+/-- The real 41088-byte position block: the encoded prefix plus symbolic
+    implementation-only bytes and an arbitrary tail. This replaces the
+    114-byte `encode p` assumption in the R2 migration. -/
+def IsPos (m : Mem) (b : Nat) (p : Position) : Prop :=
+  ∃ w T : List UInt8, w.length = 12 ∧ m b = some (encodeW p w ++ T)
+
 def posBlock : Nat := 1
 
 def tablesMem : Mem := fun b => (Gen.globals.find? (·.1 == b)).map (·.2)

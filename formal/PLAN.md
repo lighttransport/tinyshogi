@@ -1,28 +1,32 @@
 # tinyshogi `formal/` — plan for a Lean 4 formalization of the shogi rules
 
-Status (2026-11-20): R0, R1 and the MiniC half of R2 are done.
-`MiniC/Extend.lean` now proves the full mutual induction `ext_step` over
-all MiniC constructors plus `ExS_ext`/`ExS_mem_ext`, all axiom-clean.
-`encodeW` is defined in `Shogi/C/Model.lean`. The remaining R2 step is
-migrating the position-block proofs from `encode p` to `encodeW p w` with
-a block tail, then composing with the extension lemma to discharge
-`CopyGenSpec`. R4a (spec Zobrist hash) is done. Note: making the 12 bytes an
-implicit parameter of `encode` itself was tried and reverted — the proofs
-use `simp [encode]` extensively, so the parametrisation must be threaded
-through theorem statements instead (a wide refactor). The spec (T1–T4), the Lean → C tables (T6), the
-attack/king layer (T7) and the whole legal-move generator (T8–T9: pseudo
-moves, king safety, probe make/unmake, legality loop, uchifuzume recursion
-via `RecSpec_discharge`, 7200-move bound) are proven against the MiniC model,
-axiom-clean. `Shogi.C.Main.shogi_generate_legal_mut_correct` now states the
-fid 36 result without `hrec`/`RecSpec`. **The main structural gap remains:
-all position-block theorems still assume the 114-byte `encode p` block**
-(finding F2), so they do not yet cover the 41088-byte `ShogiPosition` the
-engine builds. Make/unmake, hashing, repetition, declaration and the game
+Status (2026-11-24): R0, R1, R3 and the MiniC half of R2 are done.
+`MiniC/Extend.lean` proves the full mutual induction `ext_step` over all MiniC
+constructors plus `ExS_ext`/`ExS_mem_ext`, all axiom-clean. `encodeW` is
+defined in `Shogi/C/Model.lean`. The remaining R2 step is migrating the
+position-block proofs from `encode p` to `encodeW p w` with a block tail, then
+composing with the extension lemma to discharge `CopyGenSpec`. R4a (spec
+Zobrist hash) is done. Note: making the 12 bytes an implicit parameter of
+`encode` itself was tried and reverted — the proofs use `simp [encode]`
+extensively, so the parametrisation must be threaded through theorem
+statements instead (a wide refactor). The spec (T1–T4), the Lean → C tables
+(T6), the attack/king layer (T7) and the whole legal-move generator (T8–T9:
+pseudo moves, king safety, probe make/unmake, legality loop, uchifuzume
+recursion via `RecSpec_discharge`, 7200-move bound) are proven against the
+MiniC model, axiom-clean. `Shogi.C.Main.shogi_generate_legal_mut_correct` now
+states the fid 36 result without `hrec`/`RecSpec`. R3 is complete: fid 15
+(`step_piece_attacks_spec`), fid 18 (`shogi_piece_attacks_square_spec`),
+fid 29/30, fid 32 and fid 48 all have full C-refinement proofs; the fid 18
+module is `Shogi/C/Proofs/Fid18SpecMain.lean`. **The main structural gap
+remains: all position-block theorems still assume the 114-byte `encode p`
+block** (finding F2), so they do not yet cover the 41088-byte `ShogiPosition`
+the engine builds. Make/unmake, hashing, repetition, declaration and the game
 result (old T9/T10, "M7") have spec-level scaffolding only. The remaining
-work is R2–R9 below. The original design (§1–§8) is kept at the end for
-reference; where it conflicts with the sections above it, the sections above
-win.
-
+work is R2 and R4–R7 (R8 tested-only by decision, R9 optional). CI is green
+on all three workflows; the WASM build uses a 384 KiB initial memory and a
+600-move override for its stack arrays while native keeps the verified 7200
+buffer. The original design (§1–§8) is kept at the end for reference; where
+it conflicts with the sections above it, the sections above win.
 ---
 
 ## 0. Snapshot (2026-11-19)
