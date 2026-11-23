@@ -35,6 +35,17 @@ theorem readBoard {m : Mem} {p : Position} (hm : m posBlock = some (encode p)) (
   rw [List.take_one, List.head?_drop]
   simp [List.getD, show k < (encode p).length by omega]
 
+
+/-- Same byte read from a real `encodeW` block (R2). -/
+theorem readBoardW {m : Mem} {p : Position} {w : List UInt8} (hw : w.length = 12)
+    (hm : m posBlock = some (encodeW p w)) (k : Nat) (hk : k < 81) :
+    readBytes m posBlock k 1 = .ok [pieceByte (p.pieceAt ⟨k, hk⟩)] := by
+  have hlen : k + 1 ≤ (encodeW p w).length := by rw [encodeW_length p hw]; omega
+  simp only [readBytes, hm, hlen, ite_true]
+  rw [← encode_board p k hk, ← encodeW_getD_lt100 (w := w) p k (by omega)]
+  congr 1
+  rw [List.take_one, List.head?_drop]
+  simp [List.getD, show k < (encodeW p w).length by rw [encodeW_length p hw]; omega]
 /-- Board byte as a number (0 off the board). -/
 def bb (p : Position) (j : Nat) : Nat :=
   if h : j < 81 then (pieceByte (p.pieceAt ⟨j, h⟩)).toNat else 0

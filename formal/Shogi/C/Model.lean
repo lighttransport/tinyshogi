@@ -52,6 +52,18 @@ theorem encodeW_length (p : Position) {w : List UInt8} (hw : w.length = 12) :
     (encodeW p w).length = 114 := by
   simp [encodeW, encode_length p, hw]
 
+theorem encodeW_self (p : Position) :
+    encodeW p (((encode p).drop 100).take 12) = encode p := by
+  unfold encodeW
+  have hd : ((encode p).drop 100).drop 12 = (encode p).drop 112 := by
+    rw [List.drop_drop]
+  calc
+    (encode p).take 100 ++ ((encode p).drop 100).take 12 ++ (encode p).drop 112
+        = (encode p).take 100 ++ (((encode p).drop 100).take 12 ++ ((encode p).drop 100).drop 12) := by
+            rw [← hd, List.append_assoc]
+    _ = (encode p).take 100 ++ (encode p).drop 100 := by rw [List.take_append_drop]
+    _ = encode p := List.take_append_drop 100 (encode p)
+
 /-- Bytes below offset 100 (board, hand, side) are untouched by `w`. -/
 theorem encodeW_take100 (p : Position) {w : List UInt8} :
     (encodeW p w).take 100 = (encode p).take 100 := by

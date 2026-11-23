@@ -117,10 +117,11 @@ section step
 variable {p : Position} {sb fr pc mb mo cb co cap n row col : Nat} {c : Color} {t : PieceType}
   {cp iz : Bool} {L : List (List UInt8)} {m : Mem} {dr dc : Int}
 
-theorem add_step_spec (hrow : row < 9) (hcol : col < 9) (hdr : -2 ≤ dr ∧ dr ≤ 2) (hdc : -2 ≤ dc ∧ dc ≤ 2)
+theorem add_step_specW {w : List UInt8} (hw : w.length = 12)
+    (hrow : row < 9) (hcol : col < 9) (hdr : -2 ≤ dr ∧ dr ≤ 2) (hdc : -2 ≤ dc ∧ dc ≤ 2)
     (hbuf : Buf m mb mo cb co cap L) (hf : Fresh m n) (h64 : n + 4 < 2 ^ 64)
     (hsb : m sb = some (srcBytes fr pc c t row col cp iz)) (hfr : fr < 256) (hpc : pc < 256)
-    (hm : m posBlock = some (encode p))
+    (hm : m posBlock = some (encodeW p w))
     (hsb0 : sb ≠ 0) (hsbm : sb ≠ mb) (hsbc : sb ≠ cb) (hpm : posBlock ≠ mb) (hpc' : posBlock ≠ cb) :
     ∃ o s', ExS Gen.prog ⟨frameLocals Gen.add_step.params
         [posPtr' posBlock, .ptr sb 0, i32 dr, i32 dc, .ptr mb mo, .ptr cb co, .int IntTy.u64 cap], m, false⟩
@@ -204,8 +205,8 @@ theorem add_step_spec (hrow : row < 9) (hcol : col < 9) (hdr : -2 ≤ dr ∧ dr 
         (ExS.set (EvE.var (by simp [s4a, Locals.upd])))
     -- the target square's byte
     let bt := (pieceByte (p.pieceAt d)).toNat
-    have hlen : (encode p).length = 114 := by simp [encode, Gen.off_side, Gen.off_king_square, le32]
-    have hrd := readBoard hm d.val hdv
+    have hlen : (encodeW p w).length = 114 := encodeW_length p hw
+    have hrd := readBoardW hw hm d.val hdv
     let s5 : State := { s4 with locals := s4.locals.upd 12 (.int IntTy.u8 bt) }
     have e5 : ExS Gen.prog s4 stepLoad .normal s5 := by
       refine ExS.set (EvE.load (pa := .ptr posBlock (0 + 0 + d.val * 1)) (EvE.index (pb := .ptr posBlock (0 + 0))
@@ -348,5 +349,26 @@ theorem add_step_spec (hrow : row < 9) (hcol : col < 9) (hdr : -2 ≤ dr ∧ dr 
         · rw [hstep, hq]; simpa [hown'] using hbuf
         · rw [hstep, hq]; simpa [hown'] using hf
 end step
+
+
+/-- The original 114-byte form, kept for existing callers. -/
+theorem add_step_spec (hrow : row < 9) (hcol : col < 9) (hdr : -2 ≤ dr ∧ dr ≤ 2) (hdc : -2 ≤ dc ∧ dc ≤ 2)
+    (hbuf : Buf m mb mo cb co cap L) (hf : Fresh m n) (h64 : n + 4 < 2 ^ 64)
+    (hsb : m sb = some (srcBytes fr pc c t row col cp iz)) (hfr : fr < 256) (hpc : pc < 256)
+    (hm : m posBlock = some (encode p))
+    (hsb0 : sb ≠ 0) (hsbm : sb ≠ mb) (hsbc : sb ≠ cb) (hpm : posBlock ≠ mb) (hpc' : posBlock ≠ cb) :
+    ∃ o s', ExS Gen.prog ⟨frameLocals Gen.add_step.params
+        [posPtr' posBlock, .ptr sb 0, i32 dr, i32 dc, .ptr mb mo, .ptr cb co, .int IntTy.u64 cap], m, false⟩
+      Gen.add_step.body o s' ∧ (o = .normal ∨ o = .ret none) ∧
+      Buf s'.mem mb mo cb co cap (L ++ stepOut p c t fr pc row col cp iz dr dc) ∧
+      Fresh s'.mem (n + 2 * (stepOut p c t fr pc row col cp iz dr dc).length) ∧ Frame m s'.mem mb cb := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by
+    dsimp [w]
+    simp [Shogi.C.encode_length]
+  have hmW : m posBlock = some (encodeW p w) := by
+    rw [encodeW_self p]
+    exact hm
+  exact add_step_specW hw hrow hcol hdr hdc hbuf hf h64 hsb hfr hpc hmW hsb0 hsbm hsbc hpm hpc'
 
 end Shogi.C.Proofs
