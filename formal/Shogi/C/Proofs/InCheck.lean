@@ -48,57 +48,62 @@ theorem TablesIn.fresh {m : Mem} (h : TablesIn m) {b : Nat} (hb : m b = none) :
   · rw [h.g4] at hb; cases hb
   · rw [h.g5] at hb; cases hb
 
-theorem posBlock_ne_8192 {m : Mem} {p : Position} (hm : m posBlock = some (encode p))
+theorem posBlock_ne_8192W {w : List UInt8} (hw : w.length = 12) {m : Mem} {p : Position}
+    (hm : m posBlock = some (encodeW p w))
     (g : m 8192 = some Gen.global_step_attack_probes) : posBlock ≠ 8192 := by
   intro e
   rw [e, g] at hm
-  have h1 : encode p = Gen.global_step_attack_probes := (Option.some.inj hm).symm
+  have h1 : encodeW p w = Gen.global_step_attack_probes := (Option.some.inj hm).symm
   have h2 := congrArg List.length h1
-  rw [encode_length] at h2
+  rw [encodeW_length p hw] at h2
   have h3 : List.length Gen.global_step_attack_probes = 6480 := by set_option maxRecDepth 1000000 in decide
   rw [h3] at h2
   omega
 
-theorem posBlock_ne_8193 {m : Mem} {p : Position} (hm : m posBlock = some (encode p))
+theorem posBlock_ne_8193W {w : List UInt8} (hw : w.length = 12) {m : Mem} {p : Position}
+    (hm : m posBlock = some (encodeW p w))
     (g : m 8193 = some Gen.global_step_attack_probe_count) : posBlock ≠ 8193 := by
   intro e
   rw [e, g] at hm
-  have h1 : encode p = Gen.global_step_attack_probe_count := (Option.some.inj hm).symm
+  have h1 : encodeW p w = Gen.global_step_attack_probe_count := (Option.some.inj hm).symm
   have h2 := congrArg List.length h1
-  rw [encode_length] at h2
+  rw [encodeW_length p hw] at h2
   have h3 : List.length Gen.global_step_attack_probe_count = 162 := by set_option maxRecDepth 1000000 in decide
   rw [h3] at h2
   omega
 
-theorem posBlock_ne_8194 {m : Mem} {p : Position} (hm : m posBlock = some (encode p))
+theorem posBlock_ne_8194W {w : List UInt8} (hw : w.length = 12) {m : Mem} {p : Position}
+    (hm : m posBlock = some (encodeW p w))
     (g : m 8194 = some Gen.global_attack_rays) : posBlock ≠ 8194 := by
   intro e
   rw [e, g] at hm
-  have h1 : encode p = Gen.global_attack_rays := (Option.some.inj hm).symm
+  have h1 : encodeW p w = Gen.global_attack_rays := (Option.some.inj hm).symm
   have h2 := congrArg List.length h1
-  rw [encode_length] at h2
+  rw [encodeW_length p hw] at h2
   have h3 : List.length Gen.global_attack_rays = 5184 := by set_option maxRecDepth 1000000 in decide
   rw [h3] at h2
   omega
 
-theorem posBlock_ne_8195 {m : Mem} {p : Position} (hm : m posBlock = some (encode p))
+theorem posBlock_ne_8195W {w : List UInt8} (hw : w.length = 12) {m : Mem} {p : Position}
+    (hm : m posBlock = some (encodeW p w))
     (g : m 8195 = some Gen.global_attack_ray_length) : posBlock ≠ 8195 := by
   intro e
   rw [e, g] at hm
-  have h1 : encode p = Gen.global_attack_ray_length := (Option.some.inj hm).symm
+  have h1 : encodeW p w = Gen.global_attack_ray_length := (Option.some.inj hm).symm
   have h2 := congrArg List.length h1
-  rw [encode_length] at h2
+  rw [encodeW_length p hw] at h2
   have h3 : List.length Gen.global_attack_ray_length = 648 := by set_option maxRecDepth 1000000 in decide
   rw [h3] at h2
   omega
 
-theorem posBlock_ne_8196 {m : Mem} {p : Position} (hm : m posBlock = some (encode p))
+theorem posBlock_ne_8196W {w : List UInt8} (hw : w.length = 12) {m : Mem} {p : Position}
+    (hm : m posBlock = some (encodeW p w))
     (g : m 8196 = some Gen.global_attack_ray_masks) : posBlock ≠ 8196 := by
   intro e
   rw [e, g] at hm
-  have h1 : encode p = Gen.global_attack_ray_masks := (Option.some.inj hm).symm
+  have h1 : encodeW p w = Gen.global_attack_ray_masks := (Option.some.inj hm).symm
   have h2 := congrArg List.length h1
-  rw [encode_length] at h2
+  rw [encodeW_length p hw] at h2
   have h3 : List.length Gen.global_attack_ray_masks = 2592 := by set_option maxRecDepth 1000000 in decide
   rw [h3] at h2
   omega
@@ -132,8 +137,9 @@ theorem exec_alloc {s : State} {n : Nat} (ha : AllocAt s.mem n) (i size : Nat) :
 /-- **`shogi_is_in_check` refines `Position.inCheck`.** For every position
     and colour: no UB, terminates, and returns 1 iff the colour's king is
     attacked by the opponent (0 when it has no king). -/
-theorem shogi_is_in_check_refines (p : Position) (c : Color) (m : Mem) (n : Nat)
-    (hm : m posBlock = some (encode p)) (ht : TablesIn m) (ha : AllocAt m n) :
+theorem shogi_is_in_check_refinesW {w : List UInt8} (hw : w.length = 12)
+    (p : Position) (c : Color) (m : Mem) (n : Nat)
+    (hm : m posBlock = some (encodeW p w)) (ht : TablesIn m) (ha : AllocAt m n) :
     ∃ s', ExS Gen.prog ⟨frameLocals Gen.shogi_is_in_check.params [posPtr' posBlock, .int IntTy.u32 c.idx], m, false⟩
       Gen.shogi_is_in_check.body (.ret (some (if p.inCheck c then true8 else false8))) s' ∧
       (∀ x, x ≠ 0 → x ≠ n → s'.mem x = m x) ∧ s'.mem 0 = some (encodeLE 8 (n + 1)) ∧ (s'.mem n).isSome := by
@@ -154,12 +160,12 @@ theorem shogi_is_in_check_refines (p : Position) (c : Color) (m : Mem) (n : Nat)
   let m1 := (m.upd 0 (encodeLE 8 (n + 1))).upd n (List.replicate 1 0)
   let s1 : State := { s0 with mem := m1, locals := s0.locals.upd 2 (.ptr n 0) }
   have halloc : ExS Gen.prog s0 (.alloc 2 1) .normal s1 := exec_alloc ⟨ha.1, hn0, ha.2.2.1, hfree⟩ 2 1
-  have hm1 : m1 posBlock = some (encode p) := by
-    have hposb : posBlock ≠ 0 := posBlock_ne_zero ha.1 hm
+  have hm1 : m1 posBlock = some (encodeW p w) := by
+    have hposb : posBlock ≠ 0 := posBlock_ne_zeroW hw ha.1 hm
     simp only [m1]; rw [Mem.upd_ne (Ne.symm hnpos), Mem.upd_ne hposb]; exact hm
   have ht1 : TablesIn m1 := (ht.upd0 _).upd _ (by rw [Mem.upd_ne hn0]; exact hfree)
   have hob : m1 n = some (List.replicate 1 0) := Mem.upd_eq
-  have hfk := find_king_refines p c m1 n _ hm1 hob (by simp)
+  have hfk := find_king_refinesW (w := w) hw p c m1 n _ hm1 hob (by simp)
   unfold Gen.shogi_is_in_check
   simp only
   unfold Position.inCheck
@@ -174,11 +180,11 @@ theorem shogi_is_in_check_refines (p : Position) (c : Color) (m : Mem) (n : Nat)
     let s2 : State := { s1 with mem := sF.mem, locals := s1.locals.upd 3 true8 }
     have hcall1 : ExS Gen.prog s1 (.call (some 3) 19 [(.var 0), (.var 1), (.var 2)]) .normal s2 :=
       ExS.call_dst (EvArgs_of_eval (n := 4) rfl) rfl rfl hsF
-    have hmF' : sF.mem posBlock = some (encode p) := by rw [hmF, Mem.upd_ne (Ne.symm hnpos)]; exact hm1
+    have hmF' : sF.mem posBlock = some (encodeW p w) := by rw [hmF, Mem.upd_ne (Ne.symm hnpos)]; exact hm1
     have htF : TablesIn sF.mem := by rw [hmF]; exact ht1.upd_not _ (ht.fresh hfree)
     have hnF : sF.mem n = some [sq.val.toUInt8] := by
       rw [hmF, Mem.upd_eq]; simp [encodeLE, Nat.mod_eq_of_lt (show sq.val < 256 by omega)]
-    obtain ⟨sA, hsA, hsAm⟩ := square_attacked_refines p sq c.opp sF.mem hmF' htF.g1 htF.g2 htF.g3 htF.g4 htF.g5
+    obtain ⟨sA, hsA, hsAm⟩ := square_attacked_refinesW (w := w) hw p sq c.opp sF.mem hmF' htF.g1 htF.g2 htF.g3 htF.g4 htF.g5
     show ∃ s', ExS Gen.prog _ _ (.ret (some (if p.attacked sq c.opp then true8 else false8))) s' ∧ _
     generalize p.attacked sq c.opp = att at hsA ⊢
     let v4 := if att then true8 else false8
@@ -240,5 +246,45 @@ theorem shogi_is_in_check_refines (p : Position) (c : Color) (m : Mem) (n : Nat)
     · intro x a b; rw [hm4]; simp only [m1]; rw [Mem.upd_ne b, Mem.upd_ne a]
     · rw [hm4]; simp only [m1]; rw [Mem.upd_ne hn0.symm, Mem.upd_eq]
     · rw [hm4, hob]; rfl
+
+/-- Compatibility corollaries for the 114-byte encoding. -/
+theorem posBlock_ne_8192 {m : Mem} {p : Position} (hm : m posBlock = some (encode p))
+    (g : m 8192 = some Gen.global_step_attack_probes) : posBlock ≠ 8192 := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact posBlock_ne_8192W (w := w) hw (by rw [encodeW_self p]; exact hm) g
+
+theorem posBlock_ne_8193 {m : Mem} {p : Position} (hm : m posBlock = some (encode p))
+    (g : m 8193 = some Gen.global_step_attack_probe_count) : posBlock ≠ 8193 := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact posBlock_ne_8193W (w := w) hw (by rw [encodeW_self p]; exact hm) g
+
+theorem posBlock_ne_8194 {m : Mem} {p : Position} (hm : m posBlock = some (encode p))
+    (g : m 8194 = some Gen.global_attack_rays) : posBlock ≠ 8194 := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact posBlock_ne_8194W (w := w) hw (by rw [encodeW_self p]; exact hm) g
+
+theorem posBlock_ne_8195 {m : Mem} {p : Position} (hm : m posBlock = some (encode p))
+    (g : m 8195 = some Gen.global_attack_ray_length) : posBlock ≠ 8195 := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact posBlock_ne_8195W (w := w) hw (by rw [encodeW_self p]; exact hm) g
+
+theorem posBlock_ne_8196 {m : Mem} {p : Position} (hm : m posBlock = some (encode p))
+    (g : m 8196 = some Gen.global_attack_ray_masks) : posBlock ≠ 8196 := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact posBlock_ne_8196W (w := w) hw (by rw [encodeW_self p]; exact hm) g
+
+theorem shogi_is_in_check_refines (p : Position) (c : Color) (m : Mem) (n : Nat)
+    (hm : m posBlock = some (encode p)) (ht : TablesIn m) (ha : AllocAt m n) :
+    ∃ s', ExS Gen.prog ⟨frameLocals Gen.shogi_is_in_check.params [posPtr' posBlock, .int IntTy.u32 c.idx], m, false⟩
+      Gen.shogi_is_in_check.body (.ret (some (if p.inCheck c then true8 else false8))) s' ∧
+      (∀ x, x ≠ 0 → x ≠ n → s'.mem x = m x) ∧ s'.mem 0 = some (encodeLE 8 (n + 1)) ∧ (s'.mem n).isSome := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact shogi_is_in_check_refinesW (w := w) hw p c m n (by rw [encodeW_self p]; exact hm) ht ha
 
 end Shogi.C.Proofs

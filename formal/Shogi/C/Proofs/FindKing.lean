@@ -250,6 +250,17 @@ theorem posBlock_ne_zero {m : Mem} {p : Position} {n : Nat} (h0 : m 0 = some (en
   rw [h3, encode_length] at h2
   omega
 
+theorem posBlock_ne_zeroW {w : List UInt8} (hw : w.length = 12) {m : Mem} {p : Position} {n : Nat} (h0 : m 0 = some (encodeLE 8 n))
+    (hm : m posBlock = some (encodeW p w)) : posBlock ≠ 0 := by
+  intro e
+  rw [e] at hm
+  simp only [h0] at hm
+  have h1 : encodeLE 8 n = encodeW p w := Option.some.inj hm
+  have h2 := congrArg List.length h1
+  have h3 : (encodeLE 8 n).length = 8 := by simp [encodeLE]
+  rw [h3, encodeW_length p hw] at h2
+  omega
+
 /-- The position block is never the allocator block 0 (arbitrary 114-byte contents). -/
 theorem posBlock_ne_zero_of_len {m : Mem} {B : List UInt8} {n : Nat} (h0 : m 0 = some (encodeLE 8 n))
     (hm : m posBlock = some B) (hB : B.length = 114) : posBlock ≠ 0 := by
