@@ -2,7 +2,9 @@
   T8: `make_legal_probe`, part 5 — a capture adds the piece to the hand.
 -/
 import Shogi.C.Proofs.Probe4
+import Shogi.C.Proofs.R2Reads
 
+set_option maxRecDepth 1000000
 namespace Shogi.C.Proofs
 variable {posBlock : Nat}
 open MiniC Shogi Shogi.C
@@ -19,18 +21,18 @@ def capStmt : Stmt := (.seq (.seq (.call (some 10) 2 [(.var 8)]) (.seq (.call (s
 
 theorem pn5_eq : pn5 = .ite (.bin .ne (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 8)) (.const (.int ⟨32, true⟩ 0))) capStmt .skip := rfl
 
-theorem cap_spec {s : State} {pa h kb kw} {c : Color} {ub : Nat} {U : List UInt8} {q : Piece} {i : Fin 7}
+theorem cap_specW {s : State} {pa h kb kw} {w : List UInt8} (hw : w.length = 12) {c : Color} {ub : Nat} {U : List UInt8} {q : Piece} {i : Fin 7}
     (hl0 : s.locals 0 = some (posPtr' posBlock)) (hl2 : s.locals 2 = some (.ptr ub 0))
     (hl4 : s.locals 4 = some (.int IntTy.u32 c.idx)) (hl8 : s.locals 8 = some (u8 q.code))
-    (hmp : s.mem posBlock = some (enc pa h c kb kw)) (hmu : s.mem ub = some U) (hU : U.length = 20)
+    (hmp : s.mem posBlock = some (encW pa h c kb kw w)) (hmu : s.mem ub = some U) (hU : U.length = 20)
     (hpu : posBlock ≠ ub) (hro : s.ro = false) (hi : q.type.unpromote.handIndex = some i) :
     ∃ s', ExS Gen.prog s capStmt .normal s' ∧ s'.ro = s.ro ∧
-      s'.mem posBlock = some (enc pa (hupd h c i (h c i + 1)) c kb kw) ∧
+      s'.mem posBlock = some (encW pa (hupd h c i (h c i + 1)) c kb kw w) ∧
       s'.mem ub = some ((U.set 15 i.val.toUInt8).set 16 (h c i).toUInt8) ∧
       (∀ x, x ≠ posBlock → x ≠ ub → s'.mem x = s.mem x) ∧
       (∀ x, x ≠ 9 → x ≠ 10 → x ≠ 11 → x ≠ 12 → s'.locals x = s.locals x) := by
-  let P := enc pa h c kb kw
-  have hP : P.length = 114 := enc_length _ _ _ _ _
+  let P := encW pa h c kb kw w
+  have hP : P.length = 114 := by dsimp [P]; exact encW_length pa h c kb kw hw
   have hi7 := i.isLt
   -- the three helper calls
   let s1 : State := { s with locals := s.locals.upd 10 (u32 q.type.code) }
@@ -67,7 +69,8 @@ theorem cap_spec {s : State} {pa h kb kw} {c : Color} {ub : Nat} {U : List UInt8
   have l4' : t5.locals 4 = some (.int IntTy.u32 c.idx) := by
     show s4.locals 4 = _; rw [l4 4 (by decide) (by decide) (by decide) (by decide)]; exact hl4
   have hv := ev_hand_slot (s := t5) hP l0' hm5p l4' hi7 (show t5.locals 9 = _ from l9)
-  rw [enc_getD_hand] at hv
+  rw [show P.getD (81 + 7 * c.idx + i.val) 0 = (h c i).toUInt8 by
+    dsimp [P]; exact encW_getD_handG pa h c kb kw c i] at hv
   have e6 := store_int_field (s := t5) (o := 0) (b := ub) (j := 2) (t := ⟨8, false⟩) (i := 16)
     (v := (h c i).toUInt8.toNat) (blk := U.set 15 i.val.toUInt8)
     (by show s4.locals 2 = _; rw [l4 2 (by decide) (by decide) (by decide) (by decide)]; exact hl2) hm5u
@@ -81,7 +84,8 @@ theorem cap_spec {s : State} {pa h kb kw} {c : Color} {ub : Nat} {U : List UInt8
   have hm6p : m6 posBlock = some P := by simp only [m6]; rw [Mem.write_ne hpu]; exact hm5p
   let t6 : State := { s4 with mem := m6 }
   have hv' := ev_hand_slot (s := t6) hP (show t6.locals 0 = _ from l0') hm6p (show t6.locals 4 = _ from l4') hi7 (show t6.locals 9 = _ from l9)
-  rw [enc_getD_hand] at hv'
+  rw [show P.getD (81 + 7 * c.idx + i.val) 0 = (h c i).toUInt8 by
+    dsimp [P]; exact encW_getD_handG pa h c kb kw c i] at hv'
   have hb := UInt8.toNat_lt (h c i).toUInt8
   have hadd : EvE Gen.prog t6 (.cast ⟨8, false⟩ (.bin .add (some ⟨32, true⟩) (.cast ⟨32, true⟩
       (.load (.int ⟨8, false⟩) (.index (.index (.field (.var 0) 81) (.var 4) 7) (.var 9) 1)))
@@ -101,14 +105,34 @@ theorem cap_spec {s : State} {pa h kb kw} {c : Color} {ub : Nat} {U : List UInt8
   have hval : (((h c i).toUInt8.toNat + 1) % 256).toUInt8 = (h c i + 1).toUInt8 := by
     rw [toUInt8_mod]; apply UInt8.toNat_inj.mp; simp [Nat.toUInt8, UInt8.toNat_ofNat]
   let m7 := m6.write posBlock (81 + 7 * c.idx + i.val) (encodeLE 1 (((h c i).toUInt8.toNat + 1) % 256))
-  have hm7p : m7 posBlock = some (enc pa (hupd h c i (h c i + 1)) c kb kw) := by
+  have hm7p : m7 posBlock = some (encW pa (hupd h c i (h c i + 1)) c kb kw w) := by
     have hc : c.idx < 2 := by cases c <;> decide
     show (m6.write posBlock _ _) posBlock = _
-    rw [write1_set hm6p (by rw [hP]; omega), hval, enc_set_hand]
+    rw [write1_set hm6p (by rw [hP]; omega), hval]
+    simpa [P] using congrArg some (encW_set_handG pa h c kb kw hw c i (h c i + 1))
   refine ⟨{ s4 with mem := m7 }, ExS.seq (ExS.seq e1 (ExS.seq e2 (ExS.seq e3 e4))) (ExS.seq e5 (ExS.seq e6 e7)),
     rfl, hm7p, ?_, ?_, l4⟩
   · show m7 ub = _; simp only [m7]; rw [Mem.write_ne (Ne.symm hpu)]; exact hm6u
   · intro x a b; show m7 x = _
     simp only [m7, m6, m5]; rw [Mem.write_ne a, Mem.write_ne b, Mem.write_ne b]
+
+/-- Compatibility corollary for the 114-byte encoding. -/
+theorem cap_spec {s : State} {pa h kb kw} {c : Color} {ub : Nat} {U : List UInt8} {q : Piece} {i : Fin 7}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hl2 : s.locals 2 = some (.ptr ub 0))
+    (hl4 : s.locals 4 = some (.int IntTy.u32 c.idx)) (hl8 : s.locals 8 = some (u8 q.code))
+    (hmp : s.mem posBlock = some (enc pa h c kb kw)) (hmu : s.mem ub = some U) (hU : U.length = 20)
+    (hpu : posBlock ≠ ub) (hro : s.ro = false) (hi : q.type.unpromote.handIndex = some i) :
+    ∃ s', ExS Gen.prog s capStmt .normal s' ∧ s'.ro = s.ro ∧
+      s'.mem posBlock = some (enc pa (hupd h c i (h c i + 1)) c kb kw) ∧
+      s'.mem ub = some ((U.set 15 i.val.toUInt8).set 16 (h c i).toUInt8) ∧
+      (∀ x, x ≠ posBlock → x ≠ ub → s'.mem x = s.mem x) ∧
+      (∀ x, x ≠ 9 → x ≠ 10 → x ≠ 11 → x ≠ 12 → s'.locals x = s.locals x) := by
+  let w := ((enc pa h c kb kw).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [enc_length]
+  have hmpW : s.mem posBlock = some (encW pa h c kb kw w) := by
+    rw [encW_self pa h c kb kw]
+    exact hmp
+  exact cap_specW (w := w) hw hl0 hl2 hl4 hl8 hmpW hmu hU hpu hro hi
+
 
 end Shogi.C.Proofs

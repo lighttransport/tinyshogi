@@ -1,5 +1,6 @@
 import Shogi.C.Model
 import Shogi.C.Proofs.Probe1
+import Shogi.C.Proofs.PlaySpec
 namespace Shogi.C.Proofs
 open MiniC Shogi Shogi.C
 
@@ -22,5 +23,101 @@ theorem encodeW_side_bytes (p : Position) {w : List UInt8} :
   have hs := enc_side p.pieceAt p.hand p.side (kingByte p .black) (kingByte p .white)
   rw [List.take_drop] at hs
   exact hs
+/-- A 114-byte `enc` block with the 12 implementation bytes replaced by `w`. -/
+def blockW (B : Block) (w : List UInt8) : Block := B.take 100 ++ w ++ B.drop 112
+
+def encW (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
+    (kb kw : UInt8) (w : List UInt8) : Block :=
+  blockW (enc pa h sd kb kw) w
+
+theorem blockW_length {B : Block} (hB : B.length = 114) {w : List UInt8} (hw : w.length = 12) :
+    (blockW B w).length = 114 := by
+  simp [blockW, hB, hw]
+
+theorem blockW_set_lt100 {B : Block} (hB : B.length = 114) {w : List UInt8} (hw : w.length = 12)
+    (o : Nat) (v : UInt8) (ho : o < 100) :
+    (blockW B w).set o v = blockW (B.set o v) w := by
+  unfold blockW
+  rw [List.set_append_left o v (by simp [hB, hw]; omega)]
+  rw [List.set_append_left o v (by simpa [hB] using ho)]
+  rw [List.take_set]
+  have hdrop : (B.set o v).drop 112 = B.drop 112 := by
+    rw [List.drop_set]
+    rw [if_pos (by omega : o < 112)]
+  rw [hdrop]
+
+
+theorem encW_length (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
+    (kb kw : UInt8) {w : List UInt8} (hw : w.length = 12) :
+    (encW pa h sd kb kw w).length = 114 :=
+  blockW_length (enc_length pa h sd kb kw) hw
+
+theorem encW_take100 (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
+    (kb kw : UInt8) {w : List UInt8} :
+    (encW pa h sd kb kw w).take 100 = (enc pa h sd kb kw).take 100 := by
+  have hlen : (enc pa h sd kb kw).length = 114 := enc_length pa h sd kb kw
+  simp [encW, blockW, hlen, List.take_left]
+
+theorem encW_getD_lt100 (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
+    (kb kw : UInt8) {w : List UInt8} (o : Nat) (ho : o < 100) :
+    (encW pa h sd kb kw w).getD o 0 = (enc pa h sd kb kw).getD o 0 := by
+  have hkt : (enc pa h sd kb kw).getD o 0 = ((enc pa h sd kb kw).take 100).getD o 0 := by
+    simp [List.getD_eq_getElem?_getD, ho]
+  rw [hkt, ← encW_take100 (w := w) pa h sd kb kw]
+  simp [List.getD_eq_getElem?_getD, ho]
+
+theorem encW_getD_boardG (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
+    (kb kw : UInt8) {w : List UInt8} (x : Square) :
+    (encW pa h sd kb kw w).getD x.val 0 = pieceByte (pa x) := by
+  rw [encW_getD_lt100 pa h sd kb kw x.val (by omega)]
+  exact enc_getD_board pa h sd kb kw x
+
+theorem encW_getD_handG (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
+    (kb kw : UInt8) {w : List UInt8} (c : Color) (i : Fin 7) :
+    (encW pa h sd kb kw w).getD (81 + 7 * c.idx + i.val) 0 = (h c i).toUInt8 := by
+  have hc : c.idx < 2 := by cases c <;> decide
+  rw [encW_getD_lt100 pa h sd kb kw (81 + 7 * c.idx + i.val) (by omega)]
+  exact enc_getD_hand pa h sd kb kw c i
+
+theorem encW_side_bytesG (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
+    (kb kw : UInt8) {w : List UInt8} :
+    ((encW pa h sd kb kw w).drop 96).take 4 = le32 sd.idx := by
+  rw [List.take_drop, encW_take100 pa h sd kb kw]
+  have hs := enc_side pa h sd kb kw
+  rw [List.take_drop] at hs
+  exact hs
+
+theorem encW_set_handG (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
+    (kb kw : UInt8) {w : List UInt8} (hw : w.length = 12) (c : Color) (i : Fin 7) (n : Nat) :
+    ((encW pa h sd kb kw w).set (81 + 7 * c.idx + i.val) n.toUInt8) =
+      encW pa (hupd h c i n) sd kb kw w := by
+  unfold encW
+  have hc : c.idx < 2 := by cases c <;> decide
+  rw [blockW_set_lt100 (B := enc pa h sd kb kw) (by simp [enc_length]) (w := w) hw
+    (81 + 7 * c.idx + i.val) n.toUInt8 (by omega)]
+  rw [enc_set_hand pa h sd kb kw c i n]
+
+theorem encW_set_boardG (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
+    (kb kw : UInt8) {w : List UInt8} (hw : w.length = 12) (x : Square) (v : Option Piece) :
+    ((encW pa h sd kb kw w).set x.val (pieceByte v)) =
+      encW (fun y => if y = x then v else pa y) h sd kb kw w := by
+  unfold encW
+  rw [blockW_set_lt100 (B := enc pa h sd kb kw) (by simp [enc_length]) (w := w) hw
+    x.val (pieceByte v) (by omega)]
+  rw [enc_set_board pa h sd kb kw x v]
+
+theorem encW_self (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
+    (kb kw : UInt8) :
+    encW pa h sd kb kw (((enc pa h sd kb kw).drop 100).take 12) = enc pa h sd kb kw := by
+  unfold encW blockW
+  let E := enc pa h sd kb kw
+  have hd : (E.drop 100).drop 12 = E.drop 112 := by
+    rw [List.drop_drop]
+  calc
+    E.take 100 ++ (E.drop 100).take 12 ++ E.drop 112
+        = E.take 100 ++ ((E.drop 100).take 12 ++ (E.drop 100).drop 12) := by
+            rw [← hd, List.append_assoc]
+    _ = E.take 100 ++ E.drop 100 := by rw [List.take_append_drop]
+    _ = E := List.take_append_drop 100 E
 
 end Shogi.C.Proofs
