@@ -174,12 +174,12 @@ theorem flatMap_fst {α β γ : Type} (L : List (α × β)) (g : α → List γ)
 section sw
 variable {p : Position} {sb fr pc mb mo cb co cap row col : Nat} {c : Color} {cp iz : Bool}
 
-theorem swLoop_spec (t : PieceType) (f : Int) (hf : f = -1 ∨ f = 1)
+theorem swLoop_specW {w : List UInt8} (hw : w.length = 12) (t : PieceType) (f : Int) (hf : f = -1 ∨ f = 1)
     (hrow : row < 9) (hcol : col < 9) (hfr : fr < 256) (hpc : pc < 256)
     (hsb0 : sb ≠ 0) (hsbm : sb ≠ mb) (hsbc : sb ≠ cb) (hpm : posBlock ≠ mb) (hpc' : posBlock ≠ cb)
     (s : State) (L : List (List UInt8)) (n : Nat)
     (hb : Buf s.mem mb mo cb co cap L) (hfr' : Fresh s.mem n) (h64 : n + 324 < 2 ^ 64)
-    (hsb : s.mem sb = some (srcBytes fr pc c t row col cp iz)) (hm : s.mem posBlock = some (encode p))
+    (hsb : s.mem sb = some (srcBytes fr pc c t row col cp iz)) (hm : s.mem posBlock = some (encodeW p w))
     (hro : s.ro = false) (a0 : s.locals 0 = some (posPtr' posBlock)) (a16 : s.locals 16 = some (.ptr sb 0))
     (a2 : s.locals 2 = some (.ptr mb mo)) (a3 : s.locals 3 = some (.ptr cb co))
     (a4 : s.locals 4 = some (.int IntTy.u64 cap)) (a5 : s.locals 5 = some (i32 f))
@@ -203,7 +203,7 @@ theorem swLoop_spec (t : PieceType) (f : Int) (hf : f = -1 ∨ f = 1)
         Frame s.mem s'.mem mb cb := by
     intro _ ops hl hok hc
     have hlen : ops.length ≤ 8 := by have := cOps_length f t; rw [hc, List.length_map] at this; exact this
-    obtain ⟨s', e, hl', hro', hb', hf', hfr''⟩ := chain_spec (p := p) hrow hcol hfr hpc hsb0 hsbm hsbc hpm hpc'
+    obtain ⟨s', e, hl', hro', hb', hf', hfr''⟩ := chain_specW (w := w) hw (p := p) hrow hcol hfr hpc hsb0 hsbm hsbc hpm hpc'
       ops s L n hok hb hfr' (by omega) hsb hm hro a0 a16 a2 a3 a4
     refine ⟨s', wrap _ _ e hl, hro', fun x _ _ => by rw [hl'], ?_, ?_, hfr''⟩
     · rw [hc, ← flatMap_fst]; exact hb'
@@ -223,7 +223,7 @@ theorem swLoop_spec (t : PieceType) (f : Int) (hf : f = -1 ∨ f = 1)
       ExS.set (EvE_of_eval (n := 3) (by simp [evalExpr, evalUn, intOf, IntTy.toInt, Res.bind, i32, IntTy.wrap,
         IntTy.modulus, arith, IntTy.inRange, IntTy.i32]; decide))
     have h0x : ∀ x, x ≠ 19 → s0.locals x = s.locals x := fun x hx => by simp [s0, Locals.upd, hx]
-    obtain ⟨s', e', hro', hl', hb', hf', hfr''⟩ := king_outer (p := p) (c := c) (t := .king) (cp := cp) (iz := iz)
+    obtain ⟨s', e', hro', hl', hb', hf', hfr''⟩ := king_outerW (w := w) hw (p := p) (c := c) (t := .king) (cp := cp) (iz := iz)
       hrow hcol hfr hpc hsb0 hsbm hsbc hpm hpc' 3 (-1) s0 L n (by omega) (by omega) hb hfr' (by omega) hsb hm hro
       (by rw [h0x 0 (by decide)]; exact a0) (by rw [h0x 16 (by decide)]; exact a16)
       (by rw [h0x 2 (by decide)]; exact a2) (by rw [h0x 3 (by decide)]; exact a3)
@@ -238,5 +238,27 @@ theorem swLoop_spec (t : PieceType) (f : Int) (hf : f = -1 ∨ f = 1)
   case dragon => exact chainCase 0 (ops14 f) rfl (swOps_ok hf h5 14 (by decide)) rfl
 
 end sw
+
+/-- Compatibility corollary for the 114-byte encoding. -/
+theorem swLoop_spec (t : PieceType) (f : Int) (hf : f = -1 ∨ f = 1)
+    (hrow : row < 9) (hcol : col < 9) (hfr : fr < 256) (hpc : pc < 256)
+    (hsb0 : sb ≠ 0) (hsbm : sb ≠ mb) (hsbc : sb ≠ cb) (hpm : posBlock ≠ mb) (hpc' : posBlock ≠ cb)
+    (s : State) (L : List (List UInt8)) (n : Nat)
+    (hb : Buf s.mem mb mo cb co cap L) (hfr' : Fresh s.mem n) (h64 : n + 324 < 2 ^ 64)
+    (hsb : s.mem sb = some (srcBytes fr pc c t row col cp iz)) (hm : s.mem posBlock = some (encode p))
+    (hro : s.ro = false) (a0 : s.locals 0 = some (posPtr' posBlock)) (a16 : s.locals 16 = some (.ptr sb 0))
+    (a2 : s.locals 2 = some (.ptr mb mo)) (a3 : s.locals 3 = some (.ptr cb co))
+    (a4 : s.locals 4 = some (.int IntTy.u64 cap)) (a5 : s.locals 5 = some (i32 f))
+    (a10 : s.locals 10 = some (u32 t.code)) :
+    ∃ s', ExS Gen.prog s (swLoop f) .normal s' ∧ s'.ro = s.ro ∧
+      (∀ x, x ≠ 19 → x ≠ 20 → s'.locals x = s.locals x) ∧
+      Buf s'.mem mb mo cb co cap (L ++ (cOps f t).flatMap (opOut p c t fr pc row col cp iz)) ∧
+      Fresh s'.mem (n + 2 * ((cOps f t).flatMap (opOut p c t fr pc row col cp iz)).length) ∧
+      Frame s.mem s'.mem mb cb := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  have hmW : s.mem posBlock = some (encodeW p w) := by rw [encodeW_self p]; exact hm
+  exact swLoop_specW (w := w) hw t f hf hrow hcol hfr hpc hsb0 hsbm hsbc hpm hpc'
+    s L n hb hfr' h64 hsb hmW hro a0 a16 a2 a3 a4 a5 a10
 
 end Shogi.C.Proofs

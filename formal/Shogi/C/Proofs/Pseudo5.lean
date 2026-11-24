@@ -31,10 +31,10 @@ theorem pos_ne_fresh {m : Mem} {n : Nat} {blk : Block} (hf : Fresh m n) (hm : m 
 
 theorem fwd_cases (c : Color) : c.fwd = -1 ∨ c.fwd = 1 := by cases c <;> simp [Color.fwd]
 
-theorem sq_body {p : Position} {c : Color} {mb mo cb co cap : Nat} (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb)
+theorem sq_bodyW {w : List UInt8} (hw : w.length = 12) {p : Position} {c : Color} {mb mo cb co cap : Nat} (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb)
     (fr : Nat) (hfr : fr < 81) (s : State) (L : List (List UInt8)) (n : Nat)
     (hb : Buf s.mem mb mo cb co cap L) (hf : Fresh s.mem n) (h64 : n + 400 < 2 ^ 64)
-    (hm : s.mem posBlock = some (encode p)) (hro : s.ro = false)
+    (hm : s.mem posBlock = some (encodeW p w)) (hro : s.ro = false)
     (a0 : s.locals 0 = some (posPtr' posBlock)) (a1 : s.locals 1 = some (u32 c.idx))
     (a2 : s.locals 2 = some (.ptr mb mo)) (a3 : s.locals 3 = some (.ptr cb co))
     (a4 : s.locals 4 = some (.int IntTy.u64 cap)) (a5 : s.locals 5 = some (i32 c.fwd))
@@ -51,7 +51,7 @@ theorem sq_body {p : Position} {c : Color} {mb mo cb co cap : Nat} (hpm : posBlo
   let bt := bb p fr
   have hbt : bt < 256 := bb_lt p fr
   let s1 : State := { s with locals := s.locals.upd 7 (.int IntTy.u8 bt) }
-  have e1 : ExS Gen.prog s ldPiece .normal s1 := ExS.set (ev_board_u8 hfr a0 a6 hm)
+  have e1 : ExS Gen.prog s ldPiece .normal s1 := ExS.set (ev_board_u8W (w := w) hw hfr a0 a6 hm)
   have l7 : s1.locals 7 = some (.int IntTy.u8 bt) := by simp [s1, Locals.upd]
   have hz : EvE Gen.prog s1 (.bin .eq (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 7)) (.const (.int ⟨32, true⟩ 0)))
       (boolVal (decide (bt = 0))) := by
@@ -141,12 +141,12 @@ theorem sq_body {p : Position} {c : Color} {mb mo cb co cap : Nat} (hpm : posBlo
         (by simp [s5, s5a, s4, Locals.upd]) (by simp [s5, Locals.upd])
       have hnb := hb.ne_fresh hf
       have hnp := pos_ne_fresh hf hm
-      have hm6p : s6.mem posBlock = some (encode p) := by rw [hm6o posBlock (posBlock_ne_zero hf.1 hm) hnp.symm]; exact hm
+      have hm6p : s6.mem posBlock = some (encodeW p w) := by rw [hm6o posBlock (posBlock_ne_zeroW hw hf.1 hm) hnp.symm]; exact hm
       have hb6 : Buf s6.mem mb mo cb co cap L :=
         hb.frame (hm6o mb hb.mb0 hnb.1.symm) (hm6o cb hb.cb0 hnb.2.symm)
       have hs6 : ∀ x, x ≤ 6 → s6.locals x = s.locals x := fun x hx => by
         rw [hl6 x (by omega) (by omega) (by omega), hs5 x hx]
-      obtain ⟨s7, e7, hro7, hl7, hb7, hf7, hfr7⟩ := swLoop_spec (p := p) (c := c) (cp := q.type.canPromote)
+      obtain ⟨s7, e7, hro7, hl7, hb7, hf7, hfr7⟩ := swLoop_specW (w := w) hw (p := p) (c := c) (cp := q.type.canPromote)
         (iz := inZone c R) q.type c.fwd (fwd_cases c) hR hC (by omega) hqc hf.2.1 hnb.1 hnb.2 hpm hpc
         s6 L (n + 1) hb6 hf6 (by omega) hm6n hm6p (by rw [hro6]; exact hro)
         (by rw [hs6 0 (by omega)]; exact a0) l16
@@ -187,10 +187,10 @@ theorem sqStep_spec {s : State} {fr : Nat} (hfr : fr < 81) (h6 : s.locals 6 = so
 
 def boardOut (p : Position) (c : Color) (fr d : Nat) : List (List UInt8) := (List.range' fr d).flatMap (sqOut p c)
 
-theorem board_loop {p : Position} {c : Color} {mb mo cb co cap : Nat} (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb) :
+theorem board_loopW {w : List UInt8} (hw : w.length = 12) {p : Position} {c : Color} {mb mo cb co cap : Nat} (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb) :
     ∀ (d fr : Nat) (s : State) (L : List (List UInt8)) (n : Nat), fr + d = 81 →
       Buf s.mem mb mo cb co cap L → Fresh s.mem n → n + 400 * d < 2 ^ 64 →
-      s.mem posBlock = some (encode p) → s.ro = false →
+      s.mem posBlock = some (encodeW p w) → s.ro = false →
       s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (u32 c.idx) →
       s.locals 2 = some (.ptr mb mo) → s.locals 3 = some (.ptr cb co) →
       s.locals 4 = some (.int IntTy.u64 cap) → s.locals 5 = some (i32 c.fwd) →
@@ -212,14 +212,14 @@ theorem board_loop {p : Position} {c : Color} {mb mo cb co cap : Nat} (hpm : pos
   | succ d ih =>
     intro fr s L n hd hb hf h64 hm hro a0 a1 a2 a3 a4 a5 a6
     have hfr : fr < 81 := by omega
-    obtain ⟨s1, o, n1, e1, ho, hro1, hl1, hb1, hf1, hn1, hfr1⟩ := sq_body (p := p) (c := c) hpm hpc fr hfr s L n
+    obtain ⟨s1, o, n1, e1, ho, hro1, hl1, hb1, hf1, hn1, hfr1⟩ := sq_bodyW (w := w) hw (p := p) (c := c) hpm hpc fr hfr s L n
       hb hf (Nat.lt_of_le_of_lt (by omega) h64) hm hro a0 a1 a2 a3 a4 a5 a6
     let s2 : State := { s1 with locals := s1.locals.upd 6 (u8 (fr + 1)) }
     have es : ExS Gen.prog s1 sqStep .normal s2 := sqStep_spec hfr (by rw [hl1 6 (by omega)]; exact a6)
     have hl2 : ∀ x, x ≤ 5 → s2.locals x = s.locals x := fun x hx => by
       simp [s2, Locals.upd, show x ≠ 6 by omega]; exact hl1 x (by omega)
     obtain ⟨s', n', e', hro', hl', hb', hf', hn', hfr'⟩ := ih (fr + 1) s2 _ n1 (by omega) hb1 hf1 (by omega)
-      (hfr1.pos hpm hpc hm (posBlock_ne_zero hf.1 hm)) hro1
+      (hfr1.pos hpm hpc hm (posBlock_ne_zeroW hw hf.1 hm)) hro1
       (by rw [hl2 0 (by omega)]; exact a0) (by rw [hl2 1 (by omega)]; exact a1)
       (by rw [hl2 2 (by omega)]; exact a2) (by rw [hl2 3 (by omega)]; exact a3)
       (by rw [hl2 4 (by omega)]; exact a4) (by rw [hl2 5 (by omega)]; exact a5) (by simp [s2, Locals.upd])
@@ -232,9 +232,9 @@ theorem board_loop {p : Position} {c : Color} {mb mo cb co cap : Nat} (hpm : pos
 /-- Bytes `generate_pseudo_for_color(position, color, ...)` appends. -/
 def pseudoC (p : Position) (c : Color) : List (List UInt8) := boardOut p c 0 81 ++ dropsC p c
 
-theorem generate_pseudo_spec {p : Position} {c : Color} {m : Mem} {mb mo cb co cap n : Nat}
+theorem generate_pseudo_specW {w : List UInt8} (hw : w.length = 12) {p : Position} {c : Color} {m : Mem} {mb mo cb co cap n : Nat}
     {L : List (List UInt8)} (hbuf : Buf m mb mo cb co cap L) (hf : Fresh m n) (h64 : n + 40000 < 2 ^ 64)
-    (hm : m posBlock = some (encode p)) (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb) :
+    (hm : m posBlock = some (encodeW p w)) (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb) :
     ∃ s' n', ExS Gen.prog ⟨frameLocals Gen.generate_pseudo_for_color.params
         [posPtr' posBlock, u32 c.idx, .ptr mb mo, .ptr cb co, .int IntTy.u64 cap], m, false⟩
       Gen.generate_pseudo_for_color.body .normal s' ∧
@@ -256,13 +256,13 @@ theorem generate_pseudo_spec {p : Position} {c : Color} {m : Mem} {mb mo cb co c
       IntTy.modulus]))
   have hl2 : ∀ x, x ≤ 4 → s2.locals x = s0.locals x := fun x hx => by
     simp [s2, s1, Locals.upd, show x ≠ 6 by omega, show x ≠ 5 by omega]
-  obtain ⟨s3, n3, e3, hro3, hl3, hb3, hf3, hn3, hfr3⟩ := board_loop (p := p) (c := c) hpm hpc 81 0 s2 L n rfl
+  obtain ⟨s3, n3, e3, hro3, hl3, hb3, hf3, hn3, hfr3⟩ := board_loopW (w := w) hw (p := p) (c := c) hpm hpc 81 0 s2 L n rfl
     hbuf hf (Nat.lt_of_le_of_lt (by omega) h64) hm rfl
     (by rw [hl2 0 (by omega)]; rfl) (by rw [hl2 1 (by omega)]; rfl) (by rw [hl2 2 (by omega)]; rfl)
     (by rw [hl2 3 (by omega)]; rfl) (by rw [hl2 4 (by omega)]; rfl) (by simp [s2, s1, Locals.upd])
     (by simp [s2, Locals.upd])
-  obtain ⟨s4, o4, e4, ho4, hb4, hf4, hfr4⟩ := add_pseudo_drops_spec (p := p) (c := c) hb3 hf3
-    (Nat.lt_of_le_of_lt (by omega) h64) (hfr3.pos hpm hpc hm (posBlock_ne_zero hf.1 hm)) hpm hpc
+  obtain ⟨s4, o4, e4, ho4, hb4, hf4, hfr4⟩ := add_pseudo_drops_specW (w := w) hw (p := p) (c := c) hb3 hf3
+    (Nat.lt_of_le_of_lt (by omega) h64) (hfr3.pos hpm hpc hm (posBlock_ne_zeroW hw hf.1 hm)) hpm hpc
   have hl3' : ∀ x, x ≤ 4 → s3.locals x = s0.locals x := fun x hx => by
     rw [hl3 x (by omega), hl2 x hx]
   have hargs : EvArgs Gen.prog s3 [(.var 0), (.var 1), (.var 2), (.var 3), (.var 4)]
@@ -278,5 +278,18 @@ theorem generate_pseudo_spec {p : Position} {c : Color} {m : Mem} {mb mo cb co c
   refine ⟨{ s3 with mem := s4.mem }, _, ExS.seq e1 (ExS.seq (ExS.seq e2 (by rw [loop2_eq c.fwd]; exact e3))
     (ExS.call hargs rfl rfl (by rw [hro3]; exact e4) ho4)), ?_, hf4, by omega, Frame.trans hfr3 hfr4⟩
   rw [pseudoC, ← List.append_assoc]; exact hb4
+
+/-- Compatibility corollary for the 114-byte encoding. -/
+theorem generate_pseudo_spec {p : Position} {c : Color} {m : Mem} {mb mo cb co cap n : Nat}
+    {L : List (List UInt8)} (hbuf : Buf m mb mo cb co cap L) (hf : Fresh m n) (h64 : n + 40000 < 2 ^ 64)
+    (hm : m posBlock = some (encode p)) (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb) :
+    ∃ s' n', ExS Gen.prog ⟨frameLocals Gen.generate_pseudo_for_color.params
+        [posPtr' posBlock, u32 c.idx, .ptr mb mo, .ptr cb co, .int IntTy.u64 cap], m, false⟩
+      Gen.generate_pseudo_for_color.body .normal s' ∧
+      Buf s'.mem mb mo cb co cap (L ++ pseudoC p c) ∧ Fresh s'.mem n' ∧ n' ≤ n + 40000 ∧ Frame m s'.mem mb cb := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  have hmW : m posBlock = some (encodeW p w) := by rw [encodeW_self p]; exact hm
+  exact generate_pseudo_specW (w := w) hw hbuf hf h64 hmW hpm hpc
 
 end Shogi.C.Proofs

@@ -62,12 +62,12 @@ section king
 variable {p : Position} {sb fr pc mb mo cb co cap row col : Nat} {c : Color}
     {t : PieceType} {cp iz : Bool}
 
-theorem king_inner (hrow : row < 9) (hcol : col < 9) (hfr : fr < 256) (hpc : pc < 256)
+theorem king_innerW {w : List UInt8} (hw : w.length = 12) (hrow : row < 9) (hcol : col < 9) (hfr : fr < 256) (hpc : pc < 256)
     (hsb0 : sb ≠ 0) (hsbm : sb ≠ mb) (hsbc : sb ≠ cb) (hpm : posBlock ≠ mb) (hpc' : posBlock ≠ cb)
     (dr : Int) (hdr : -1 ≤ dr ∧ dr ≤ 1) :
     ∀ (d : Nat) (dc : Int) (s : State) (L : List (List UInt8)) (n : Nat), dc + d = 2 → -1 ≤ dc →
       Buf s.mem mb mo cb co cap L → Fresh s.mem n → n + 36 * d < 2 ^ 64 →
-      s.mem sb = some (srcBytes fr pc c t row col cp iz) → s.mem posBlock = some (encode p) → s.ro = false →
+      s.mem sb = some (srcBytes fr pc c t row col cp iz) → s.mem posBlock = some (encodeW p w) → s.ro = false →
       s.locals 0 = some (posPtr' posBlock) → s.locals 16 = some (.ptr sb 0) →
       s.locals 2 = some (.ptr mb mo) → s.locals 3 = some (.ptr cb co) →
       s.locals 4 = some (.int IntTy.u64 cap) → s.locals 19 = some (i32 dr) → s.locals 20 = some (i32 dc) →
@@ -95,7 +95,7 @@ theorem king_inner (hrow : row < 9) (hcol : col < 9) (hfr : fr < 256) (hpc : pc 
         Fresh s1.mem (n + 2 * ((if dr ≠ 0 ∨ dc ≠ 0 then [Op.step dr dc] else []).flatMap
           (opOut p c t fr pc row col cp iz)).length) ∧ Frame s.mem s1.mem mb cb := by
       by_cases hz : dr ≠ 0 ∨ dc ≠ 0
-      · obtain ⟨s1, e, hl1, hro1, hb1, hf1, hfr1⟩ := op_call (p := p) (Op.step dr dc) (edr := .var 19)
+      · obtain ⟨s1, e, hl1, hro1, hb1, hf1, hfr1⟩ := op_callW (w := w) hw (p := p) (Op.step dr dc) (edr := .var 19)
           (edc := .var 20) (by simp only [Op.ok]; omega) hrow hcol hb hf (by omega) hsb hfr hpc hm hsb0 hsbm hsbc
           hpm hpc' hro a0 a16 (EvE.var h19) (EvE.var h20) a2 a3 a4
         refine ⟨s1, ExS.ite (bc := true) hc (by simp [truthy_boolVal]; omega)
@@ -115,7 +115,7 @@ theorem king_inner (hrow : row < 9) (hcol : col < 9) (hfr : fr < 256) (hpc : pc 
     have es : ExS Gen.prog s1 (kStep 20) .normal s2 := incr_i32z (by omega) (by omega) (by rw [hl1]; exact h20)
     have hl2 : ∀ x, x ≠ 20 → s2.locals x = s.locals x := fun x hx => by simp [s2, Locals.upd, hx, hl1]
     obtain ⟨s', e', hro', hl', hb', hf', hfr'⟩ := ih (dc + 1) s2 _ _ (by omega) (by omega) hb1 hf1 (by omega)
-      (hfr1.keep hsb0 hsbm hsbc hsb) (hfr1.pos hpm hpc' hm (posBlock_ne_zero hf.1 hm)) (by simp [s2]; rw [hro1]; exact hro)
+      (hfr1.keep hsb0 hsbm hsbc hsb) (hfr1.pos hpm hpc' hm (posBlock_ne_zeroW hw hf.1 hm)) (by simp [s2]; rw [hro1]; exact hro)
       (by rw [hl2 0 (by decide)]; exact a0) (by rw [hl2 16 (by decide)]; exact a16)
       (by rw [hl2 2 (by decide)]; exact a2) (by rw [hl2 3 (by decide)]; exact a3)
       (by rw [hl2 4 (by decide)]; exact a4) (by rw [hl2 19 (by decide)]; exact h19) (by simp [s2, Locals.upd])
@@ -137,11 +137,11 @@ theorem flatMap_opOut_len (L : List Op) :
   | cons o r ih => have := opOut_length p c t fr pc row col cp iz o; simp only [List.flatMap_cons,
       List.length_append, List.length_cons]; omega
 
-theorem king_outer (hrow : row < 9) (hcol : col < 9) (hfr : fr < 256) (hpc : pc < 256)
+theorem king_outerW {w : List UInt8} (hw : w.length = 12) (hrow : row < 9) (hcol : col < 9) (hfr : fr < 256) (hpc : pc < 256)
     (hsb0 : sb ≠ 0) (hsbm : sb ≠ mb) (hsbc : sb ≠ cb) (hpm : posBlock ≠ mb) (hpc' : posBlock ≠ cb) :
     ∀ (d : Nat) (dr : Int) (s : State) (L : List (List UInt8)) (n : Nat), dr + d = 2 → -1 ≤ dr →
       Buf s.mem mb mo cb co cap L → Fresh s.mem n → n + 108 * d < 2 ^ 64 →
-      s.mem sb = some (srcBytes fr pc c t row col cp iz) → s.mem posBlock = some (encode p) → s.ro = false →
+      s.mem sb = some (srcBytes fr pc c t row col cp iz) → s.mem posBlock = some (encodeW p w) → s.ro = false →
       s.locals 0 = some (posPtr' posBlock) → s.locals 16 = some (.ptr sb 0) →
       s.locals 2 = some (.ptr mb mo) → s.locals 3 = some (.ptr cb co) →
       s.locals 4 = some (.int IntTy.u64 cap) → s.locals 19 = some (i32 dr) →
@@ -165,7 +165,7 @@ theorem king_outer (hrow : row < 9) (hcol : col < 9) (hfr : fr < 256) (hpc : pc 
       ExS.set (EvE_of_eval (n := 3) (by simp [evalExpr, evalUn, intOf, IntTy.toInt, Res.bind, i32, IntTy.wrap,
         IntTy.modulus, arith, IntTy.inRange, IntTy.i32]; decide))
     have h0x : ∀ x, x ≠ 20 → s0.locals x = s.locals x := fun x hx => by simp [s0, Locals.upd, hx]
-    obtain ⟨s1, e1, hro1, hl1, hb1, hf1, hfr1⟩ := king_inner (p := p) hrow hcol hfr hpc hsb0 hsbm hsbc hpm hpc'
+    obtain ⟨s1, e1, hro1, hl1, hb1, hf1, hfr1⟩ := king_innerW (w := w) hw (p := p) hrow hcol hfr hpc hsb0 hsbm hsbc hpm hpc'
       dr (by omega) 3 (-1) s0 L n (by omega) (by omega) hb hf (by omega) hsb hm hro
       (by rw [h0x 0 (by decide)]; exact a0) (by rw [h0x 16 (by decide)]; exact a16)
       (by rw [h0x 2 (by decide)]; exact a2) (by rw [h0x 3 (by decide)]; exact a3)
@@ -180,7 +180,7 @@ theorem king_outer (hrow : row < 9) (hcol : col < 9) (hfr : fr < 256) (hpc : pc 
     have hl2 : ∀ x, x ≠ 19 → x ≠ 20 → s2.locals x = s.locals x := fun x a b => by
       simp [s2, Locals.upd, a]; exact hl1' x b
     obtain ⟨s', e', hro', hl', hb', hf', hfr'⟩ := ih (dr + 1) s2 _ _ (by omega) (by omega) hb1 hf1 (by omega)
-      (hfr1.keep hsb0 hsbm hsbc hsb) (hfr1.pos hpm hpc' hm (posBlock_ne_zero hf.1 hm)) (by simp [s2]; rw [hro1]; exact hro)
+      (hfr1.keep hsb0 hsbm hsbc hsb) (hfr1.pos hpm hpc' hm (posBlock_ne_zeroW hw hf.1 hm)) (by simp [s2]; rw [hro1]; exact hro)
       (by rw [hl2 0 (by decide) (by decide)]; exact a0) (by rw [hl2 16 (by decide) (by decide)]; exact a16)
       (by rw [hl2 2 (by decide) (by decide)]; exact a2) (by rw [hl2 3 (by decide) (by decide)]; exact a3)
       (by rw [hl2 4 (by decide) (by decide)]; exact a4) (by simp [s2, Locals.upd])
@@ -192,5 +192,48 @@ theorem king_outer (hrow : row < 9) (hcol : col < 9) (hfr : fr < 256) (hpc : pc 
       rw [show ∀ a b : Nat, n + 2 * (a + b) = n + 2 * a + 2 * b from fun a b => by omega]; exact hf'
 
 end king
+
+/-- Compatibility corollaries for the 114-byte encoding. -/
+theorem king_inner (hrow : row < 9) (hcol : col < 9) (hfr : fr < 256) (hpc : pc < 256)
+    (hsb0 : sb ≠ 0) (hsbm : sb ≠ mb) (hsbc : sb ≠ cb) (hpm : posBlock ≠ mb) (hpc' : posBlock ≠ cb)
+    (dr : Int) (hdr : -1 ≤ dr ∧ dr ≤ 1) :
+    ∀ (d : Nat) (dc : Int) (s : State) (L : List (List UInt8)) (n : Nat), dc + d = 2 → -1 ≤ dc →
+      Buf s.mem mb mo cb co cap L → Fresh s.mem n → n + 36 * d < 2 ^ 64 →
+      s.mem sb = some (srcBytes fr pc c t row col cp iz) → s.mem posBlock = some (encode p) → s.ro = false →
+      s.locals 0 = some (posPtr' posBlock) → s.locals 16 = some (.ptr sb 0) →
+      s.locals 2 = some (.ptr mb mo) → s.locals 3 = some (.ptr cb co) →
+      s.locals 4 = some (.int IntTy.u64 cap) → s.locals 19 = some (i32 dr) → s.locals 20 = some (i32 dc) →
+      ∃ s', ExS Gen.prog s (.loop kBody (kStep 20)) .normal s' ∧ s'.ro = s.ro ∧
+        (∀ x, x ≠ 20 → s'.locals x = s.locals x) ∧
+        Buf s'.mem mb mo cb co cap (L ++ (kRow dr d dc).flatMap (opOut p c t fr pc row col cp iz)) ∧
+        Fresh s'.mem (n + 2 * ((kRow dr d dc).flatMap (opOut p c t fr pc row col cp iz)).length) ∧
+        Frame s.mem s'.mem mb cb := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  intro d dc st L n hdc hdcb hb hf h64 hsb hm hro a0 a16 a2 a3 a4 a19 a20
+  have hmW : st.mem posBlock = some (encodeW p w) := by rw [encodeW_self p]; exact hm
+  exact king_innerW (w := w) hw hrow hcol hfr hpc hsb0 hsbm hsbc hpm hpc' dr hdr d dc st L n
+    hdc hdcb hb hf h64 hsb hmW hro a0 a16 a2 a3 a4 a19 a20
+
+theorem king_outer (hrow : row < 9) (hcol : col < 9) (hfr : fr < 256) (hpc : pc < 256)
+    (hsb0 : sb ≠ 0) (hsbm : sb ≠ mb) (hsbc : sb ≠ cb) (hpm : posBlock ≠ mb) (hpc' : posBlock ≠ cb) :
+    ∀ (d : Nat) (dr : Int) (s : State) (L : List (List UInt8)) (n : Nat), dr + d = 2 → -1 ≤ dr →
+      Buf s.mem mb mo cb co cap L → Fresh s.mem n → n + 108 * d < 2 ^ 64 →
+      s.mem sb = some (srcBytes fr pc c t row col cp iz) → s.mem posBlock = some (encode p) → s.ro = false →
+      s.locals 0 = some (posPtr' posBlock) → s.locals 16 = some (.ptr sb 0) →
+      s.locals 2 = some (.ptr mb mo) → s.locals 3 = some (.ptr cb co) →
+      s.locals 4 = some (.int IntTy.u64 cap) → s.locals 19 = some (i32 dr) →
+      ∃ s', ExS Gen.prog s (.loop kOuter (kStep 19)) .normal s' ∧ s'.ro = s.ro ∧
+        (∀ x, x ≠ 19 → x ≠ 20 → s'.locals x = s.locals x) ∧
+        Buf s'.mem mb mo cb co cap (L ++ (kAll d dr).flatMap (opOut p c t fr pc row col cp iz)) ∧
+        Fresh s'.mem (n + 2 * ((kAll d dr).flatMap (opOut p c t fr pc row col cp iz)).length) ∧
+        Frame s.mem s'.mem mb cb := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  intro d dr' st L n hdr hdrb hb hf h64 hsb hm hro a0 a16 a2 a3 a4 a19
+  have hmW : st.mem posBlock = some (encodeW p w) := by rw [encodeW_self p]; exact hm
+  exact king_outerW (w := w) hw hrow hcol hfr hpc hsb0 hsbm hsbc hpm hpc' d dr' st L n
+    hdr hdrb hb hf h64 hsb hmW hro a0 a16 a2 a3 a4 a19
+
 
 end Shogi.C.Proofs
