@@ -206,6 +206,19 @@ block model. Implemented as follows.
 
 ### R2 — Real `ShogiPosition` blocks (1–2 w) — the core of the remaining M6
 
+**Progress (2026-11-24):** in addition to the MiniC half below, the bottom-up
+`encodeW` migration is well under way. The following modules now expose `...W`
+variants taking `{w : List UInt8} (hw : w.length = 12)` and a
+`m posBlock = some (encodeW p w)` hypothesis, with the original 114-byte names
+kept as corollaries via `encodeW_self`: `FindKing`, `AddStep`, `StepAttack`,
+`SquareAttack`, `InCheck`, `AddDrops`, `AddDrops2`, `AddSlide`, `Pseudo1`,
+`Pseudo3`, `Pseudo4`, `Pseudo5`. Supporting accessors (`encodeW_take100`,
+`encodeW_getD_lt100`, `encodeW_getD_king`, `encodeW_length`, `encodeW_self`)
+and `IsPos` live in `Shogi/C/Model.lean`. Still to migrate: `Probe3–9`,
+`Unmake`, `KS*`, `Legal*`, `RecDischarge`, `EntryPoints`, `ValidateMaterial`;
+then restate `RecSpec`, drop the `100..111` conjuncts from `FieldsOK`, and
+discharge `CopyGenSpec`.
+
 **Progress (2026-11-20):** the MiniC half is complete. `MiniC/Extend.lean`
 proves `MemExt`, all byte-level extension lemmas, the mutual fuel-induction
 `ext_step` covering every MiniC constructor (including `alloc`, `memcpy`,
