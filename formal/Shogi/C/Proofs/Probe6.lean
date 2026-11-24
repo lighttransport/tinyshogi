@@ -2,6 +2,7 @@
   T8: `make_legal_probe`, part 6 — the board-move branch.
 -/
 import Shogi.C.Proofs.Probe5
+import Shogi.C.Proofs.R2Reads
 
 namespace Shogi.C.Proofs
 variable {posBlock : Nat}
@@ -33,23 +34,23 @@ def UndoTail (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (c : C
 theorem unpromote_hand (t : PieceType) (h : t ≠ .king) : ∃ i, t.unpromote.handIndex = some i := by
   cases t <;> first | exact absurd rfl h | exact ⟨_, rfl⟩
 
-theorem probe_norm {s : State} {pa h kb kw} {c : Color} {n ub : Nat} {U : List UInt8}
+theorem probe_normW {s : State} {pa h kb kw} {w : List UInt8} (hw : w.length = 12) {c : Color} {n ub : Nat} {U : List UInt8}
     {sq d : Square} {pc : Piece} {pr : Bool}
     (hl0 : s.locals 0 = some (posPtr' posBlock)) (hl1 : s.locals 1 = some (.ptr n 0)) (hl2 : s.locals 2 = some (.ptr ub 0))
     (hl4 : s.locals 4 = some (.int IntTy.u32 c.idx))
-    (hmp : s.mem posBlock = some (enc pa h c kb kw))
+    (hmp : s.mem posBlock = some (encW pa h c kb kw w))
     (hmn : s.mem n = some [sq.val.toUInt8, d.val.toUInt8, pc.code.toUInt8, if pr then 1 else 0, 0])
     (hmu : s.mem ub = some U) (hU : U.length = 20)
     (hpu : posBlock ≠ ub) (hpn : posBlock ≠ n) (hnu : n ≠ ub) (hro : s.ro = false)
     (hsq : pa sq = some pc) (hcol : pc.color = c) (hcap : ∀ q, pa d = some q → q.type ≠ .king) :
     ∃ s' U', ExS Gen.prog s pbNorm .normal s' ∧ s'.ro = s.ro ∧
-      s'.mem posBlock = some (enc (fun y => if y = sq then none else pa y) (normHands pa h c d) c kb kw) ∧
+      s'.mem posBlock = some (encW (fun y => if y = sq then none else pa y) (normHands pa h c d) c kb kw w) ∧
       s'.mem ub = some U' ∧ U'.length = 20 ∧ U'.getD 12 0 = (movedPiece c pc pr).code.toUInt8 ∧
       U'.getD 13 0 = pieceByte (pa d) ∧ UndoTail pa h c d U U' ∧
       (∀ x, x ≠ posBlock → x ≠ ub → s'.mem x = s.mem x) ∧
       (∀ x, x ≤ 6 → s'.locals x = s.locals x) := by
-  let P := enc pa h c kb kw
-  have hP : P.length = 114 := enc_length _ _ _ _ _
+  let P := encW pa h c kb kw w
+  have hP : P.length = 114 := encW_length pa h c kb kw hw
   let MV : List UInt8 := [sq.val.toUInt8, d.val.toUInt8, pc.code.toUInt8, if pr then 1 else 0, 0]
   have hpcl := piece_code_lt pc
   have hsq81 := sq.isLt
@@ -62,14 +63,14 @@ theorem probe_norm {s : State} {pa h kb kw} {c : Color} {n ub : Nat} {U : List U
   have hfrom' : (MV.getD 0 0).toNat = sq.val := by simp [MV, toNat_toUInt8_lt sq.val (by omega)]
   rw [hfrom'] at hfrom
   have ev7 := ev_pos_u (base := 0) hP hl0 hmp (t := IntTy.u8) rfl hfrom (by omega)
-  rw [Nat.zero_add, enc_getD_board, hsq] at ev7
+  rw [Nat.zero_add, show P.getD sq.val 0 = pieceByte (pa sq) by dsimp [P]; exact encW_getD_boardG pa h c kb kw sq, hsq] at ev7
   let s1 : State := { s with locals := s.locals.upd 7 (.int IntTy.u8 (pieceByte (some pc)).toNat) }
   have e0 : ExS Gen.prog s pn0 .normal s1 := ExS.set ev7
   have hto := evMV s1 1 (by simp [s1, Locals.upd]; exact hl1) hmn (by decide)
   have hto' : (MV.getD 1 0).toNat = d.val := by simp [MV, toNat_toUInt8_lt d.val (by omega)]
   rw [hto'] at hto
   have ev8 := ev_pos_u (s := s1) (base := 0) hP (by simp [s1, Locals.upd]; exact hl0) hmp (t := IntTy.u8) rfl hto (by omega)
-  rw [Nat.zero_add, enc_getD_board] at ev8
+  rw [Nat.zero_add, show P.getD d.val 0 = pieceByte (pa d) by dsimp [P]; exact encW_getD_boardG pa h c kb kw d] at ev8
   let capb := (pieceByte (pa d)).toNat
   let s2 : State := { s1 with locals := s1.locals.upd 8 (.int IntTy.u8 capb) }
   have e1 : ExS Gen.prog s1 pn1 .normal s2 := ExS.set ev8
@@ -101,19 +102,19 @@ theorem probe_norm {s : State} {pa h kb kw} {c : Color} {n ub : Nat} {U : List U
   have e4 := st_pos_u (s := t4) (base := 0) hP (by simp [t4, s2, s1, Locals.upd]; exact hl0) hm4p
     (t := IntTy.u8) rfl hfrom4 (by omega) (ev := .cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0))) (v := 0)
     (EvE_of_eval (n := 3) (by rfl)) hro
-  let P1 := enc (fun y => if y = sq then none else pa y) h c kb kw
+  let P1 := encW (fun y => if y = sq then none else pa y) h c kb kw w
   let m5 := m4.write posBlock (0 + sq.val) (encodeLE 1 0)
   have hm5p : m5 posBlock = some P1 := by
     show (m4.write posBlock (0 + sq.val) (encodeLE 1 0)) posBlock = _
     rw [Nat.zero_add, write1_set hm4p (by rw [hP]; omega)]
-    have := enc_set_board pa h c kb kw sq none
-    simp only [pieceByte] at this; exact congrArg some this
+    have := encW_set_boardG pa h c kb kw hw sq none
+    simp only [pieceByte] at this; simpa [P, P1] using congrArg some this
   let t5 : State := { t4 with mem := m5 }
   have hm5u : m5 ub = some U3 := by simp only [m5]; rw [Mem.write_ne (Ne.symm hpu)]; exact hm4u
   have l8 : t5.locals 8 = some (.int IntTy.u8 capb) := by simp [t5, t4, s2, Locals.upd]
   obtain ⟨s6, U4, e5, hro6, hm6p, hm6u, hU4, hU412, hU413, hUT, hm6o, hl6⟩ : ∃ s6 U4,
       ExS Gen.prog t5 pn5 .normal s6 ∧ s6.ro = t5.ro ∧
-      s6.mem posBlock = some (enc (fun y => if y = sq then none else pa y) (normHands pa h c d) c kb kw) ∧
+      s6.mem posBlock = some (encW (fun y => if y = sq then none else pa y) (normHands pa h c d) c kb kw w) ∧
       s6.mem ub = some U4 ∧ U4.length = 20 ∧ U4.getD 12 0 = pieceByte (some pc) ∧
       U4.getD 13 0 = pieceByte (pa d) ∧ UndoTail pa h c d U U4 ∧
       (∀ x, x ≠ posBlock → x ≠ ub → s6.mem x = t5.mem x) ∧
@@ -138,7 +139,7 @@ theorem probe_norm {s : State} {pa h kb kw} {c : Color} {n ub : Nat} {U : List U
       have hcq : capb = q.code := by simp [capb, hpd, pieceByte, toNat_toUInt8_lt _ (piece_code_lt q)]
       have hq0 : q.code ≠ 0 := by obtain ⟨qc, qt⟩ := q; cases qc <;> cases qt <;> decide
       have hz := ev_ne0 (s := t5) (by rw [hcq]; exact piece_code_lt q) l8
-      obtain ⟨s6, ec, hro6, hp6, hu6, ho6, hl6⟩ := cap_spec (s := t5) (q := q) (i := i)
+      obtain ⟨s6, ec, hro6, hp6, hu6, ho6, hl6⟩ := cap_specW (w := w) hw (s := t5) (q := q) (i := i)
         (by simp [t5, t4, s2, s1, Locals.upd]; exact hl0) (by simp [t5, t4, s2, s1, Locals.upd]; exact hl2)
         (by simp [t5, t4, s2, s1, Locals.upd]; exact hl4) (by rw [l8, hcq]; rfl) hm5p hm5u hU3l hpu hro hi
       refine ⟨s6, (U3.set 15 i.val.toUInt8).set 16 (h c i).toUInt8,
@@ -213,5 +214,29 @@ theorem probe_norm {s : State} {pa h kb kw} {c : Color} {n ub : Nat} {U : List U
     · intro x hx
       rw [hl6 x (by omega) (by omega) (by omega) (by omega)]
       simp [t5, t4, s2, s1, Locals.upd, show x ≠ 7 by omega, show x ≠ 8 by omega]
+
+/-- Compatibility corollary for the 114-byte encoding. -/
+theorem probe_norm {s : State} {pa h kb kw} {c : Color} {n ub : Nat} {U : List UInt8}
+    {sq d : Square} {pc : Piece} {pr : Bool}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hl1 : s.locals 1 = some (.ptr n 0)) (hl2 : s.locals 2 = some (.ptr ub 0))
+    (hl4 : s.locals 4 = some (.int IntTy.u32 c.idx))
+    (hmp : s.mem posBlock = some (enc pa h c kb kw))
+    (hmn : s.mem n = some [sq.val.toUInt8, d.val.toUInt8, pc.code.toUInt8, if pr then 1 else 0, 0])
+    (hmu : s.mem ub = some U) (hU : U.length = 20)
+    (hpu : posBlock ≠ ub) (hpn : posBlock ≠ n) (hnu : n ≠ ub) (hro : s.ro = false)
+    (hsq : pa sq = some pc) (hcol : pc.color = c) (hcap : ∀ q, pa d = some q → q.type ≠ .king) :
+    ∃ s' U', ExS Gen.prog s pbNorm .normal s' ∧ s'.ro = s.ro ∧
+      s'.mem posBlock = some (enc (fun y => if y = sq then none else pa y) (normHands pa h c d) c kb kw) ∧
+      s'.mem ub = some U' ∧ U'.length = 20 ∧ U'.getD 12 0 = (movedPiece c pc pr).code.toUInt8 ∧
+      U'.getD 13 0 = pieceByte (pa d) ∧ UndoTail pa h c d U U' ∧
+      (∀ x, x ≠ posBlock → x ≠ ub → s'.mem x = s.mem x) ∧
+      (∀ x, x ≤ 6 → s'.locals x = s.locals x) := by
+  let w := ((enc pa h c kb kw).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [enc_length]
+  have hmpW : s.mem posBlock = some (encW pa h c kb kw w) := by
+    rw [encW_self pa h c kb kw]
+    exact hmp
+  exact probe_normW (w := w) hw hl0 hl1 hl2 hl4 hmpW hmn hmu hU hpu hpn hnu hro hsq hcol hcap
+
 
 end Shogi.C.Proofs

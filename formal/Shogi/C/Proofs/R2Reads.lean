@@ -87,6 +87,31 @@ theorem encW_side_bytesG (pa : Square → Option Piece) (h : Color → Fin 7 →
   rw [List.take_drop] at hs
   exact hs
 
+theorem blockW_set_ge112 {B : Block} (hB : B.length = 114) {w : List UInt8} (hw : w.length = 12)
+    (o : Nat) (v : UInt8) (ho : 112 ≤ o) :
+    (blockW B w).set o v = blockW (B.set o v) w := by
+  unfold blockW
+  rw [List.set_append_right o v (by simp [hB, hw, ho])]
+  rw [List.take_set]
+  have ht : (B.take 100).set o v = B.take 100 := by
+    rw [List.set_eq_take_append_cons_drop]
+    rw [if_neg]
+    simp [hB] at ho ⊢
+    omega
+  rw [ht]
+  rw [List.drop_set]
+  simp only [if_neg (by omega : ¬ o < 112)]
+  simp [hB, hw]
+
+theorem encW_set_king (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
+    (kb kw : UInt8) {w : List UInt8} (hw : w.length = 12) (c : Color) (v : UInt8) :
+    ((encW pa h sd kb kw w).set (112 + c.idx) v) =
+      encW pa h sd (if c = .black then v else kb) (if c = .white then v else kw) w := by
+  unfold encW
+  rw [blockW_set_ge112 (B := enc pa h sd kb kw) (by simp [enc_length]) (w := w) hw
+    (112 + c.idx) v (by omega)]
+  cases c <;> rw [enc_set_king pa h sd kb kw] <;> simp
+
 theorem encW_set_handG (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
     (kb kw : UInt8) {w : List UInt8} (hw : w.length = 12) (c : Color) (i : Fin 7) (n : Nat) :
     ((encW pa h sd kb kw w).set (81 + 7 * c.idx + i.val) n.toUInt8) =

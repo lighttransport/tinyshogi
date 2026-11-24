@@ -2,7 +2,9 @@
   T8: `make_legal_probe`, part 8 — the drop branch.
 -/
 import Shogi.C.Proofs.Probe7
+import Shogi.C.Proofs.R2Reads
 
+set_option maxRecDepth 1000000
 namespace Shogi.C.Proofs
 variable {posBlock : Nat}
 open MiniC Shogi Shogi.C
@@ -17,24 +19,24 @@ theorem sub_i32 (a b : Int) (h1 : -2147483648 ≤ a - b) (h2 : a - b < 214748364
     toInt_wrap32 a ha1 ha2, toInt_wrap32 b hb1 hb2, IntTy.inRange, IntTy.minVal, IntTy.maxVal]
   omega
 
-theorem probe_drop {s : State} {pa h kb kw} {c : Color} {n ub : Nat} {U : List UInt8} {d : Square}
+theorem probe_dropW {s : State} {pa h kb kw} {w : List UInt8} (hw : w.length = 12) {c : Color} {n ub : Nat} {U : List UInt8} {d : Square}
     {t : PieceType} {i : Fin 7}
     (hl0 : s.locals 0 = some (posPtr' posBlock)) (hl1 : s.locals 1 = some (.ptr n 0)) (hl2 : s.locals 2 = some (.ptr ub 0))
     (hl4 : s.locals 4 = some (.int IntTy.u32 c.idx))
-    (hmp : s.mem posBlock = some (enc pa h c kb kw))
+    (hmp : s.mem posBlock = some (encW pa h c kb kw w))
     (hmn : s.mem n = some [255, d.val.toUInt8, 0, 0, t.code.toUInt8])
     (hmu : s.mem ub = some U) (hU : U.length = 20)
     (hpu : posBlock ≠ ub) (hpn : posBlock ≠ n) (hnu : n ≠ ub) (hro : s.ro = false)
     (hi : t.handIndex = some i) (hh : 1 ≤ h c i) :
     ∃ s' U', ExS Gen.prog s pbDrop .normal s' ∧ s'.ro = s.ro ∧
-      s'.mem posBlock = some (enc pa (hupd h c i (h c i - 1)) c kb kw) ∧
+      s'.mem posBlock = some (encW pa (hupd h c i (h c i - 1)) c kb kw w) ∧
       s'.mem ub = some U' ∧ U'.length = 20 ∧ U'.getD 12 0 = (Piece.code ⟨c, t⟩).toUInt8 ∧
       (∀ k, k ≠ 12 → k ≠ 15 → k ≠ 16 → U'.getD k 0 = U.getD k 0) ∧
       U'.getD 15 0 = i.val.toUInt8 ∧ U'.getD 16 0 = (h c i).toUInt8 ∧
       (∀ x, x ≠ posBlock → x ≠ ub → s'.mem x = s.mem x) ∧
       (∀ x, x ≤ 4 → s'.locals x = s.locals x) := by
-  let P := enc pa h c kb kw
-  have hP : P.length = 114 := enc_length _ _ _ _ _
+  let P := encW pa h c kb kw w
+  have hP : P.length = 114 := encW_length pa h c kb kw hw
   have hcode := code_handIndex hi
   have hi7 := i.isLt
   let MV : List UInt8 := [255, d.val.toUInt8, 0, 0, t.code.toUInt8]
@@ -96,7 +98,7 @@ theorem probe_drop {s : State} {pa h kb kw} {c : Color} {n ub : Nat} {U : List U
   have l4t : t4.locals 4 = some (.int IntTy.u32 c.idx) := by simp [t4, s2, s1, Locals.upd]; exact hl4
   have l5t : t4.locals 5 = some (.int IntTy.u32 i.val) := by simp [t4, s2, s1, Locals.upd]
   have hv := ev_hand_slot_u (s := t4) hP l0t hm4p l4t hi7 l5t
-  rw [enc_getD_hand] at hv
+  rw [show P.getD (81 + 7 * c.idx + i.val) 0 = (h c i).toUInt8 by dsimp [P]; exact encW_getD_handG pa h c kb kw c i] at hv
   have st3 := store_int_field (s := t4) (o := 0) (b := ub) (j := 2) (t := ⟨8, false⟩) (i := 16)
     (v := (h c i).toUInt8.toNat) (blk := U3) l2s2 hm4u (by simp [U3, U2, hU, IntTy.bytes]) hv hro
     (encodeLE_length _ _)
@@ -110,7 +112,7 @@ theorem probe_drop {s : State} {pa h kb kw} {c : Color} {n ub : Nat} {U : List U
   -- pd4 : --hand[c][hand]
   let t5 : State := { s2 with mem := m5 }
   have hv' := ev_hand_slot_u (s := t5) hP l0t hm5p l4t hi7 l5t
-  rw [enc_getD_hand] at hv'
+  rw [show P.getD (81 + 7 * c.idx + i.val) 0 = (h c i).toUInt8 by dsimp [P]; exact encW_getD_handG pa h c kb kw c i] at hv'
   have hb := UInt8.toNat_lt (h c i).toUInt8
   have hbv : (h c i).toUInt8.toNat = h c i % 256 := by simp [Nat.toUInt8, UInt8.toNat_ofNat]
   have hsub : EvE Gen.prog t5 (.cast ⟨8, false⟩ (.bin .sub (some ⟨32, true⟩) (.cast ⟨32, true⟩
@@ -129,10 +131,11 @@ theorem probe_drop {s : State} {pa h kb kw} {c : Color} {n ub : Nat} {U : List U
     omega
   have st4 := st_hand_slot_u (s := t5) hP l0t hm5p l4t hi7 l5t hsub hro
   let m6 := m5.write posBlock (81 + 7 * c.idx + i.val) (encodeLE 1 ((h c i - 1) % 256))
-  have hm6p : m6 posBlock = some (enc pa (hupd h c i (h c i - 1)) c kb kw) := by
+  have hm6p : m6 posBlock = some (encW pa (hupd h c i (h c i - 1)) c kb kw w) := by
     have hc : c.idx < 2 := by cases c <;> decide
     show (m5.write posBlock _ _) posBlock = _
-    rw [write1_set hm5p (by rw [hP]; omega), toUInt8_mod, enc_set_hand]
+    rw [write1_set hm5p (by rw [hP]; omega), toUInt8_mod]
+    simpa [P] using congrArg some (encW_set_handG pa h c kb kw hw c i (h c i - 1))
   refine ⟨{ s2 with mem := m6 }, U3.set 16 (h c i).toUInt8,
     ExS.seq e0 (ExS.seq (ExS.seq c1 st1) (ExS.seq st2 (ExS.seq st3 st4))), rfl, hm6p, ?_, by simp [U3, U2, hU],
     ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -144,5 +147,30 @@ theorem probe_drop {s : State} {pa h kb kw} {c : Color} {n ub : Nat} {U : List U
   · intro x a b; show (m5.write posBlock _ _) x = _
     simp only [m5, m4, m3]; rw [Mem.write_ne a, Mem.write_ne b, Mem.write_ne b, Mem.write_ne b]
   · intro x hx; simp [s2, s1, Locals.upd, show x ≠ 5 by omega, show x ≠ 6 by omega]
+
+/-- Compatibility corollary for the 114-byte encoding. -/
+theorem probe_drop {s : State} {pa h kb kw} {c : Color} {n ub : Nat} {U : List UInt8} {d : Square}
+    {t : PieceType} {i : Fin 7}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hl1 : s.locals 1 = some (.ptr n 0)) (hl2 : s.locals 2 = some (.ptr ub 0))
+    (hl4 : s.locals 4 = some (.int IntTy.u32 c.idx))
+    (hmp : s.mem posBlock = some (enc pa h c kb kw))
+    (hmn : s.mem n = some [255, d.val.toUInt8, 0, 0, t.code.toUInt8])
+    (hmu : s.mem ub = some U) (hU : U.length = 20)
+    (hpu : posBlock ≠ ub) (hpn : posBlock ≠ n) (hnu : n ≠ ub) (hro : s.ro = false)
+    (hi : t.handIndex = some i) (hh : 1 ≤ h c i) :
+    ∃ s' U', ExS Gen.prog s pbDrop .normal s' ∧ s'.ro = s.ro ∧
+      s'.mem posBlock = some (enc pa (hupd h c i (h c i - 1)) c kb kw) ∧
+      s'.mem ub = some U' ∧ U'.length = 20 ∧ U'.getD 12 0 = (Piece.code ⟨c, t⟩).toUInt8 ∧
+      (∀ k, k ≠ 12 → k ≠ 15 → k ≠ 16 → U'.getD k 0 = U.getD k 0) ∧
+      U'.getD 15 0 = i.val.toUInt8 ∧ U'.getD 16 0 = (h c i).toUInt8 ∧
+      (∀ x, x ≠ posBlock → x ≠ ub → s'.mem x = s.mem x) ∧
+      (∀ x, x ≤ 4 → s'.locals x = s.locals x) := by
+  let w := ((enc pa h c kb kw).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [enc_length]
+  have hmpW : s.mem posBlock = some (encW pa h c kb kw w) := by
+    rw [encW_self pa h c kb kw]
+    exact hmp
+  exact probe_dropW (w := w) hw hl0 hl1 hl2 hl4 hmpW hmn hmu hU hpu hpn hnu hro hi hh
+
 
 end Shogi.C.Proofs
