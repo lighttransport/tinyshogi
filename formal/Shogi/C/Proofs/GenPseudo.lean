@@ -186,8 +186,8 @@ theorem legal_count_init {s : State} {n mb mo cap : Nat} {blk : Block} (hf : Fre
 
 /-- `mover = position->side_to_move; king_safety_prepare(&safety, position, mover)`
     in `generate_legal_mut_internal`. -/
-theorem legal_safety {s : State} {p : Position} {n : Nat} (h0 : s.locals 0 = some (posPtr' posBlock))
-    (hm : s.mem posBlock = some (encode p)) (ht : TablesIn s.mem) (hf : Fresh s.mem n) (h64 : n + 4000000100 < 2 ^ 64)
+theorem legal_safetyW {w : List UInt8} (hw : w.length = 12) {s : State} {p : Position} {n : Nat} (h0 : s.locals 0 = some (posPtr' posBlock))
+    (hm : s.mem posBlock = some (encodeW p w)) (ht : TablesIn s.mem) (hf : Fresh s.mem n) (h64 : n + 4000000100 < 2 ^ 64)
     (hro : s.ro = false) :
     ∃ s1 s', ExS Gen.prog s (.set 7 (.load (.int ⟨32, false⟩) (.field (.var 0) 96))) .normal s1 ∧
       ExS Gen.prog s1 (.seq (.alloc 8 84) (.call none 31 [(.var 8), (.var 0), (.var 7)])) .normal s' ∧
@@ -195,9 +195,13 @@ theorem legal_safety {s : State} {p : Position} {n : Nat} (h0 : s.locals 0 = som
       s'.locals 8 = some (.ptr n 0) ∧ (∀ x, x ≠ 7 → x ≠ 8 → s'.locals x = s.locals x) ∧ s'.ro = s.ro ∧
       (∀ b, b ≠ 0 → b ≠ n → b ≠ n + 1 → s'.mem b = s.mem b) ∧ Fresh s'.mem (n + 2) := by
   have hside : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 p.side.idx) := by
-    refine EvE.load (pa := .ptr posBlock 96) (EvE.field (EvE.var h0) (by simp [ptrAddN, posPtr', hm, encode_length])) ?_
-    simp only [load, readBytes, hm, encode_length, Ty.size, IntTy.bytes]
-    rw [if_pos (by omega), encode_enc, enc_side]
+    have hlen : (encodeW p w).length = 114 := encodeW_length p hw
+    refine EvE.load (pa := .ptr posBlock 96) (EvE.field (EvE.var h0) (by simp [ptrAddN, posPtr', hm, hlen])) ?_
+    simp only [load, readBytes, hm, hlen, Ty.size, IntTy.bytes]
+    rw [if_pos (by omega)]
+    have hside4 : (List.drop 96 (encodeW p w)).take 4 = (List.drop 96 (encode p)).take 4 := by
+      rw [List.take_drop, List.take_drop, encodeW_take100 p]
+    rw [hside4, encode_enc, enc_side]
     simp only [Res.bind_eq, Res.bind_ok, pure]
     rw [decode_le32 _ (by cases p.side <;> decide)]; rfl
   let s1 : State := { s with locals := s.locals.upd 7 (u32 p.side.idx) }
@@ -210,12 +214,12 @@ theorem legal_safety {s : State} {p : Position} {n : Nat} (h0 : s.locals 0 = som
   have hMg : ∀ g, g ≠ 0 → g ≠ n → M g = s.mem g := fun g a c => by rw [← hM, Mem.upd_ne c, Mem.upd_ne a]
   have hMn : M n = some (List.replicate 84 0) := by rw [← hM]; exact Mem.upd_eq
   have hf1 : Fresh M (n + 1) := by rw [← hM]; exact hf.after_alloc _
-  have hmM : M posBlock = some (encode p) := by rw [hMg _ (posBlock_ne_zero hf.1 hm) (Ne.symm hnp)]; exact hm
+  have hmM : M posBlock = some (encodeW p w) := by rw [hMg _ (posBlock_ne_zeroW hw hf.1 hm) (Ne.symm hnp)]; exact hm
   have tg : ∀ g, 8192 ≤ g → g ≤ 8196 → M g = s.mem g := fun g a b => hMg g (by omega)
     (hgn g (by
       rcases (show g = 8192 ∨ g = 8193 ∨ g = 8194 ∨ g = 8195 ∨ g = 8196 by omega) with h | h | h | h | h <;>
         subst h <;> simp [ht.g1, ht.g2, ht.g3, ht.g4, ht.g5]))
-  obtain ⟨sk, ek, hk, hkf, hk0⟩ := king_safety_spec p p.side hmM hMn (by simp) (by rw [tg _ (by decide) (by decide)]; exact ht.g1)
+  obtain ⟨sk, ek, hk, hkf, hk0⟩ := king_safety_specW (w := w) hw p p.side hmM hMn (by simp) (by rw [tg _ (by decide) (by decide)]; exact ht.g1)
     (by rw [tg _ (by decide) (by decide)]; exact ht.g2) (by rw [tg _ (by decide) (by decide)]; exact ht.g3)
     (by rw [tg _ (by decide) (by decide)]; exact ht.g4) (by rw [tg _ (by decide) (by decide)]; exact ht.g5)
     hf1 (by omega) hn0 hnp
@@ -295,5 +299,19 @@ theorem TablesIn.of_frame {m m' : Mem} {mb cb : Nat} (h : TablesIn m) (hf : Fram
   h.of_eq fun g a b => hf g (by omega) (by omega) (by omega) (by
     rcases (show g = 8192 ∨ g = 8193 ∨ g = 8194 ∨ g = 8195 ∨ g = 8196 by omega) with e | e | e | e | e <;>
       subst e <;> simp [h.g1, h.g2, h.g3, h.g4, h.g5])
+
+/-- Compatibility corollary for the 114-byte encoding. -/
+theorem legal_safety {s : State} {p : Position} {n : Nat} (h0 : s.locals 0 = some (posPtr' posBlock))
+    (hm : s.mem posBlock = some (encode p)) (ht : TablesIn s.mem) (hf : Fresh s.mem n) (h64 : n + 4000000100 < 2 ^ 64)
+    (hro : s.ro = false) :
+    ∃ s1 s', ExS Gen.prog s (.set 7 (.load (.int ⟨32, false⟩) (.field (.var 0) 96))) .normal s1 ∧
+      ExS Gen.prog s1 (.seq (.alloc 8 84) (.call none 31 [(.var 8), (.var 0), (.var 7)])) .normal s' ∧
+      s'.mem n = some (ksRec p p.side) ∧ s'.locals 7 = some (u32 p.side.idx) ∧
+      s'.locals 8 = some (.ptr n 0) ∧ (∀ x, x ≠ 7 → x ≠ 8 → s'.locals x = s.locals x) ∧ s'.ro = s.ro ∧
+      (∀ b, b ≠ 0 → b ≠ n → b ≠ n + 1 → s'.mem b = s.mem b) ∧ Fresh s'.mem (n + 2) := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  have hmW : s.mem posBlock = some (encodeW p w) := by rw [encodeW_self p]; exact hm
+  exact legal_safetyW (w := w) hw h0 hmW ht hf h64 hro
 
 end Shogi.C.Proofs

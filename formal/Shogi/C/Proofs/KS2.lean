@@ -49,19 +49,19 @@ def ownByte : Option Square → Nat
   | some o => o.val
   | none => 255
 
-theorem evBoard1 {s : State} {p : Position} {j k : Nat} (hk : k < 81)
+theorem evBoard1W {w : List UInt8} (hw : w.length = 12) {s : State} {p : Position} {j k : Nat} (hk : k < 81)
     (h1 : s.locals 1 = some (posPtr' posBlock)) (hj : s.locals j = some (.int IntTy.u8 k))
-    (hm : s.mem posBlock = some (encode p)) :
+    (hm : s.mem posBlock = some (encodeW p w)) :
     EvE Gen.prog s (.load (.int ⟨8, false⟩) (.index (.field (.var 1) 0) (.var j) 1)) (.int IntTy.u8 (bb p k)) := by
-  have hlen := encode_length p
+  have hlen := encodeW_length p hw
   refine EvE.load (pa := .ptr posBlock k) (EvE.index (pb := .ptr posBlock (0 + 0))
     (EvE.field (EvE.var h1) (by simp [ptrAddN, posPtr', hm, hlen])) (EvE.var hj) ?_) ?_
   · simp [IntTy.u8, ptrAddN, hm, hlen]; omega
-  · simp only [load, Ty.size, IntTy.bytes, show (8 : Nat) / 8 = 1 by rfl, readBoard hm k hk]
+  · simp only [load, Ty.size, IntTy.bytes, show (8 : Nat) / 8 = 1 by rfl, readBoardW hw hm k hk]
     simp [Res.bind, decodeLE, bb, hk]; rfl
 
 /-- The loop invariant of one ray scan. -/
-structure KInv (p : Position) (c a : Color) (t : Square) (r : Nat) (Sb : Nat) (S : List UInt8) (v0 : Val)
+structure KInv {w : List UInt8} (p : Position) (c a : Color) (t : Square) (r : Nat) (Sb : Nat) (S : List UInt8) (v0 : Val)
     (s : State) (k : Nat) (own : Option Square) : Prop where
   l0 : s.locals 0 = some v0
   l1 : s.locals 1 = some (posPtr' posBlock)
@@ -71,7 +71,7 @@ structure KInv (p : Position) (c a : Color) (t : Square) (r : Nat) (Sb : Nat) (S
   l7 : s.locals 7 = some (.int IntTy.u32 r)
   l8 : s.locals 8 = some (.int IntTy.u8 (ownByte own))
   l9 : s.locals 9 = some (.int IntTy.u8 k)
-  mp : s.mem posBlock = some (encode p)
+  mp : s.mem posBlock = some (encodeW p w)
   mS : s.mem Sb = some S
   g3 : s.mem 8194 = some Gen.global_attack_rays
   g4 : s.mem 8195 = some Gen.global_attack_ray_length
@@ -87,11 +87,11 @@ theorem ownByte_lt (o : Option Square) : ownByte o < 256 := by
   | none => decide
   | some x => have := x.isLt; simp [ownByte]; omega
 
-theorem kbody_spec {p : Position} {c a : Color} {t : Square} {r Sb : Nat} {S : List UInt8} {v0 : Val} (hr : r < 8)
+theorem kbody_spec {w : List UInt8} (hw : w.length = 12) {p : Position} {c a : Color} {t : Square} {r Sb : Nat} {S : List UInt8} {v0 : Val} (hr : r < 8)
     (ha : a = c.opp) {s : State} {k : Nat} {own : Option Square} (hk : k < (ray t (rdir r)).length)
-    (hI : KInv (posBlock := posBlock) p c a t r Sb S v0 s k own) :
+    (hI : KInv (w := w) (posBlock := posBlock) p c a t r Sb S v0 s k own) :
     ∃ o s1, ExS Gen.prog s kBody0 o s1 ∧
-      ((o = .cont ∧ s1.mem = s.mem ∧ ∃ own', KInv (posBlock := posBlock) p c a t r Sb S v0 s1 k own' ∧
+      ((o = .cont ∧ s1.mem = s.mem ∧ ∃ own', KInv (w := w) (posBlock := posBlock) p c a t r Sb S v0 s1 k own' ∧
           kres p c (rayMask a (rdir r)) ((ray t (rdir r)).drop k) own =
           kres p c (rayMask a (rdir r)) ((ray t (rdir r)).drop (k + 1)) own') ∨
        (o = .brk ∧ s1.mem Sb = some (applyK S (kres p c (rayMask a (rdir r)) ((ray t (rdir r)).drop k) own)) ∧
@@ -112,7 +112,7 @@ theorem kbody_spec {p : Position} {c a : Color} {t : Square} {r Sb : Nat} {S : L
   have hrs := evRaySq (s := s) hI.l3 hI.mS hI.Sl hI.S0 hr hk hI.l7 hI.l9 hI.g3
   let s1 : State := { s with locals := s.locals.upd 10 (.int IntTy.u8 sq.val) }
   have e0 : ExS Gen.prog s kc0 .normal s1 := ExS.set hrs
-  have hbd := evBoard1 (s := s1) (j := 10) hsq (by simp [s1, Locals.upd]; exact hI.l1) (by simp [s1, Locals.upd])
+  have hbd := evBoard1W (w := w) hw (s := s1) (j := 10) hsq (by simp [s1, Locals.upd]; exact hI.l1) (by simp [s1, Locals.upd])
     hI.mp
   let b := bb p sq.val
   have hb := bb_lt p sq.val
@@ -129,7 +129,7 @@ theorem kbody_spec {p : Position} {c a : Color} {t : Square} {r Sb : Nat} {S : L
     fun h => ExS.ite (bc := true) hcond rfl h
   have hI2 : ∀ (st : State) (o : Option Square), st.mem = s.mem → st.ro = s.ro →
       (∀ x, x ≠ 8 → x ≠ 10 → x ≠ 11 → x ≠ 12 → x ≠ 13 → x ≠ 14 → st.locals x = s.locals x) →
-      st.locals 8 = some (.int IntTy.u8 (ownByte o)) → KInv (posBlock := posBlock) p c a t r Sb S v0 st k o := by
+      st.locals 8 = some (.int IntTy.u8 (ownByte o)) → KInv (w := w) (posBlock := posBlock) p c a t r Sb S v0 st k o := by
     intro st o hm hro hl h8
     exact ⟨by rw [hl 0 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hI.l0,
       by rw [hl 1 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact hI.l1,
@@ -316,10 +316,10 @@ theorem kres_nil (p : Position) (c : Color) (mk : Nat) (own : Option Square) : k
   cases own <;> rfl
 
 /-- The scan of one ray. -/
-theorem kray_loop {p : Position} {c a : Color} {t : Square} {r Sb : Nat} {S : List UInt8} {v0 : Val} (hr : r < 8)
+theorem kray_loop {w : List UInt8} (hw : w.length = 12) {p : Position} {c a : Color} {t : Square} {r Sb : Nat} {S : List UInt8} {v0 : Val} (hr : r < 8)
     (ha : a = c.opp) :
     ∀ (d k : Nat) (s : State) (own : Option Square), k + d = (ray t (rdir r)).length →
-      KInv (posBlock := posBlock) p c a t r Sb S v0 s k own →
+      KInv (w := w) (posBlock := posBlock) p c a t r Sb S v0 s k own →
       ∃ s', ExS Gen.prog s (.loop kBody0 kStep9) .normal s' ∧
         s'.mem Sb = some (applyK S (kres p c (rayMask a (rdir r)) ((ray t (rdir r)).drop k) own)) ∧
         (∀ x, x ≠ Sb → s'.mem x = s.mem x) ∧ s'.ro = s.ro ∧
@@ -342,12 +342,12 @@ theorem kray_loop {p : Position} {c a : Color} {t : Square} {r Sb : Nat} {S : Li
   | succ d ih =>
     intro k s own hd hI
     have hk : k < (ray t (rdir r)).length := by omega
-    obtain ⟨o, s1, e1, h⟩ := kbody_spec hr ha hk hI
+    obtain ⟨o, s1, e1, h⟩ := kbody_spec (w := w) hw hr ha hk hI
     rcases h with ⟨ho, hm1, own', hI1, hres⟩ | ⟨ho, hS1, hm1, hro1, hl1⟩
     · subst ho
       let s2 : State := { s1 with locals := s1.locals.upd 9 (.int IntTy.u8 (k + 1)) }
       have es := kStep9_spec (s := s1) (by omega) hI1.l9
-      have hI2 : KInv (posBlock := posBlock) p c a t r Sb S v0 s2 (k + 1) own' :=
+      have hI2 : KInv (w := w) (posBlock := posBlock) p c a t r Sb S v0 s2 (k + 1) own' :=
         ⟨by simp [s2, Locals.upd]; exact hI1.l0, by simp [s2, Locals.upd]; exact hI1.l1, by simp [s2, Locals.upd]; exact hI1.l2,
          by simp [s2, Locals.upd]; exact hI1.l3, by simp [s2, Locals.upd]; exact hI1.l5,
          by simp [s2, Locals.upd]; exact hI1.l7, by simp [s2, Locals.upd]; exact hI1.l8,
@@ -390,11 +390,11 @@ def kStep7 : Stmt := (.set 7 (.cast ⟨32, false⟩ (.bin .add (some ⟨32, fals
 
 theorem ks_loop1_eq : Gen.king_safety_prepare_loop1 = .loop kOuter1 kStep7 := rfl
 
-theorem kouter_loop {p : Position} {c a : Color} {t : Square} {Sb : Nat} {S : List UInt8} {v0 : Val} (ha : a = c.opp) :
+theorem kouter_loop {w : List UInt8} (hw : w.length = 12) {p : Position} {c a : Color} {t : Square} {Sb : Nat} {S : List UInt8} {v0 : Val} (ha : a = c.opp) :
     ∀ (d r : Nat) (s : State), r + d = 8 →
       s.locals 0 = some v0 → s.locals 1 = some (posPtr' posBlock) → s.locals 2 = some (.int IntTy.u32 c.idx) → s.locals 3 = some (.ptr Sb 0) →
       s.locals 5 = some (.int IntTy.u32 a.idx) → s.locals 7 = some (.int IntTy.u32 r) →
-      s.mem posBlock = some (encode p) → s.mem Sb = some (ksAll p c a t S r) →
+      s.mem posBlock = some (encodeW p w) → s.mem Sb = some (ksAll p c a t S r) →
       s.mem 8194 = some Gen.global_attack_rays → s.mem 8195 = some Gen.global_attack_ray_length →
       s.mem 8196 = some Gen.global_attack_ray_masks → S.length = 84 → S.getD 0 0 = t.val.toUInt8 → s.ro = false →
       Sb ≠ posBlock → (Sb ≠ 8194 ∧ Sb ≠ 8195 ∧ Sb ≠ 8196) →
@@ -426,13 +426,13 @@ theorem kouter_loop {p : Position} {c a : Color} {t : Square} {Sb : Nat} {S : Li
     have e9 : ExS Gen.prog s0 (.set 9 (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0)))) .normal s1 :=
       ExS.set (EvE_of_eval (n := 3) (by rfl))
     have hs1 : ∀ x, x ≠ 8 → x ≠ 9 → s1.locals x = s.locals x := fun x a b => by simp [s1, s0, Locals.upd, a, b]
-    have hI : KInv (posBlock := posBlock) p c a t r Sb (ksAll p c a t S r) v0 s1 0 none :=
+    have hI : KInv (w := w) (posBlock := posBlock) p c a t r Sb (ksAll p c a t S r) v0 s1 0 none :=
       ⟨by rw [hs1 0 (by decide) (by decide)]; exact h0, by rw [hs1 1 (by decide) (by decide)]; exact h1, by rw [hs1 2 (by decide) (by decide)]; exact h2,
        by rw [hs1 3 (by decide) (by decide)]; exact h3, by rw [hs1 5 (by decide) (by decide)]; exact h5,
        by rw [hs1 7 (by decide) (by decide)]; exact h7, by simp [s1, s0, Locals.upd, ownByte],
        by simp [s1, Locals.upd], hp, hS, g3, g4, g5, by rw [kAll_len]; exact hSl, by rw [kAll_0]; exact hS0, hro,
        hSbp, hSbg⟩
-    obtain ⟨s2, e2, hS2, hm2, hro2, hl2⟩ := kray_loop hr ha (ray t (rdir r)).length 0 s1 none (by omega) hI
+    obtain ⟨s2, e2, hS2, hm2, hro2, hl2⟩ := kray_loop (w := w) hw hr ha (ray t (rdir r)).length 0 s1 none (by omega) hI
     have hdec : ∀ x, x ∈ [0, 1, 2, 3, 5] → s2.locals x = s.locals x := by
       intro x hx; simp at hx
       rw [hl2 x (by omega)]; exact hs1 x (by omega) (by omega)
@@ -483,8 +483,8 @@ def ksRec (p : Position) (c : Color) : List UInt8 :=
   | none => List.replicate 84 0
   | some k => ksAll p c c.opp k (ksInit p c k) 8
 
-theorem king_safety_spec (p : Position) (c : Color) {m : Mem} {ob n : Nat} {OB : List UInt8}
-    (hm : m posBlock = some (encode p)) (hob : m ob = some OB) (hOB : OB.length = 84)
+theorem king_safety_specW {w : List UInt8} (hw : w.length = 12) (p : Position) (c : Color) {m : Mem} {ob n : Nat} {OB : List UInt8}
+    (hm : m posBlock = some (encodeW p w)) (hob : m ob = some OB) (hOB : OB.length = 84)
     (g1 : m 8192 = some Gen.global_step_attack_probes) (g2 : m 8193 = some Gen.global_step_attack_probe_count)
     (g3 : m 8194 = some Gen.global_attack_rays) (g4 : m 8195 = some Gen.global_attack_ray_length)
     (g5 : m 8196 = some Gen.global_attack_ray_masks)
@@ -514,8 +514,8 @@ theorem king_safety_spec (p : Position) (c : Color) {m : Mem} {ob n : Nat} {OB :
   have hm20 : m2 0 = some (encodeLE 8 (n + 1)) := by
     show (m1.write n 0 Z) 0 = _; rw [Mem.write_ne hn0.symm]; simp only [m1]; rw [Mem.upd_ne hn0.symm, Mem.upd_eq]
   let s2 : State := { s1 with mem := m2 }
-  have hm2p : m2 posBlock = some (encode p) := by rw [hm2 _ (posBlock_ne_zero hf.1 hm) (Ne.symm hnp)]; exact hm
-  have hfk := find_king_refines p c m2 n Z hm2p hm2n (by simp [Z])
+  have hm2p : m2 posBlock = some (encodeW p w) := by rw [hm2 _ (posBlock_ne_zeroW hw hf.1 hm) (Ne.symm hnp)]; exact hm
+  have hfk := find_king_refinesW (w := w) hw p c m2 n Z hm2p hm2n (by simp [Z])
   have hargs : EvArgs Gen.prog s2 [(.var 1), (.var 2), (.field (.var 3) 0)] [posPtr' posBlock, .int IntTy.u32 c.idx, .ptr n 0] :=
     EvArgs.cons (EvE.var (v := posPtr' posBlock) (by simp [s2, s1, s0, Locals.upd]; rfl))
       (EvArgs.cons (EvE.var (v := .int IntTy.u32 c.idx) (by simp [s2, s1, s0, Locals.upd]; rfl))
@@ -590,12 +590,12 @@ theorem king_safety_spec (p : Position) (c : Color) {m : Mem} {ob n : Nat} {OB :
       show (s3.mem.write n _ _) x = _; rw [Mem.write_ne hx, hm3o x hx]
     have hmg : ∀ g, g ≠ 0 → m g ≠ none → m4 g = m g := fun g h0 hg => by
       rw [hm4o g (Ne.symm (hng g hg)), hm2 g h0 (Ne.symm (hng g hg))]
-    have hm4p : m4 posBlock = some (encode p) := by rw [hmg _ (posBlock_ne_zero hf.1 hm) (by rw [hm]; simp)]; exact hm
+    have hm4p : m4 posBlock = some (encodeW p w) := by rw [hmg _ (posBlock_ne_zeroW hw hf.1 hm) (by rw [hm]; simp)]; exact hm
     have l3_5 : s5.locals 3 = some (.ptr n 0) := by simp [s5, s4, Locals.upd]; exact l3'
     have hS20 : S2.getD 0 0 = k.val.toUInt8 := by simp [S2, S1, Z, List.getD_eq_getElem?_getD, List.getElem?_set]
     have hk8 := ev_blk_u8 (s := s5) (j := 3) (b := n) (B := S2) l3_5 hm4n (k := 0) (by simp [S2, S1, Z])
     rw [hS20, toNat_toUInt8_lt _ (by omega)] at hk8
-    obtain ⟨ss, es, hss⟩ := step_square_attacked_refines p k c.opp m4 hm4p
+    obtain ⟨ss, es, hss⟩ := step_square_attacked_refinesW (w := w) hw p k c.opp m4 hm4p
       (by rw [hmg _ (by decide) (by rw [g1]; simp)]; exact g1) (by rw [hmg _ (by decide) (by rw [g2]; simp)]; exact g2)
     let v := if stepAttacked p k c.opp then true8 else false8
     let s6 : State := { s5 with mem := ss.mem, locals := s5.locals.upd 6 v }
@@ -627,14 +627,14 @@ theorem king_safety_spec (p : Position) (c : Color) {m : Mem} {ob n : Nat} {OB :
     have hS3l : (ksInit p c k).length = 84 := by simp [ksInit]
     have hS30 : (ksInit p c k).getD 0 0 = k.val.toUInt8 := by
       simp [ksInit, List.getD_eq_getElem?_getD, List.getElem?_set]
-    obtain ⟨s9, e9, hS9, hm9, hro9, l09, l39⟩ := kouter_loop (p := p) (c := c) (a := c.opp) (t := k) (Sb := n)
+    obtain ⟨s9, e9, hS9, hm9, hro9, l09, l39⟩ := kouter_loop (w := w) hw (p := p) (c := c) (a := c.opp) (t := k) (Sb := n)
       (S := ksInit p c k) (v0 := .ptr ob 0)
       rfl 8 0 s8 rfl (by simp [s8, s7, s6, s5, s4, s3, s2, s1, s0, Locals.upd]; rfl)
       (by simp [s8, s7, s6, s5, s4, s3, s2, s1, s0, Locals.upd]; rfl)
       (by simp [s8, s7, s6, s5, s4, s3, s2, s1, s0, Locals.upd]; rfl)
       (by simp [s8, s7, s6, s5, s4, Locals.upd]; exact l3')
       (by simp [s8, s7, s6, s5, Locals.upd]) (by simp [s8, Locals.upd])
-      (by show m7 posBlock = _; rw [hmg7 _ (posBlock_ne_zero hf.1 hm) (by rw [hm]; simp)]; exact hm)
+      (by show m7 posBlock = _; rw [hmg7 _ (posBlock_ne_zeroW hw hf.1 hm) (by rw [hm]; simp)]; exact hm)
       (by show m7 n = _; rw [hm7n, hS3]; rfl)
       (by show m7 8194 = _; rw [hmg7 _ (by decide) (by rw [g3]; simp)]; exact g3)
       (by show m7 8195 = _; rw [hmg7 _ (by decide) (by rw [g4]; simp)]; exact g4)
@@ -656,5 +656,20 @@ theorem king_safety_spec (p : Position) (c : Color) {m : Mem} {ob n : Nat} {OB :
     · show (s9.mem.write ob 0 R) 0 = _
       rw [Mem.write_ne hob0.symm, hm9 0 hn0.symm]; show m7 0 = _
       rw [hm7o 0 hn0.symm, hm4o 0 hn0.symm]; exact hm20
+
+/-- Compatibility corollaries for the 114-byte encoding. -/
+theorem king_safety_spec (p : Position) (c : Color) {m : Mem} {ob n : Nat} {OB : List UInt8}
+    (hm : m posBlock = some (encode p)) (hob : m ob = some OB) (hOB : OB.length = 84)
+    (g1 : m 8192 = some Gen.global_step_attack_probes) (g2 : m 8193 = some Gen.global_step_attack_probe_count)
+    (g3 : m 8194 = some Gen.global_attack_rays) (g4 : m 8195 = some Gen.global_attack_ray_length)
+    (g5 : m 8196 = some Gen.global_attack_ray_masks)
+    (hf : Fresh m n) (h64 : n + 1 < 2 ^ 64) (hob0 : ob ≠ 0) (hobp : ob ≠ posBlock) :
+    ∃ s', ExS Gen.prog ⟨frameLocals Gen.king_safety_prepare.params [.ptr ob 0, posPtr' posBlock, .int IntTy.u32 c.idx], m, false⟩
+        Gen.king_safety_prepare.body (.ret none) s' ∧ s'.mem ob = some (ksRec p c) ∧
+      (∀ x, x ≠ 0 → x ≠ n → x ≠ ob → s'.mem x = m x) ∧ s'.mem 0 = some (encodeLE 8 (n + 1)) := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  have hmW : m posBlock = some (encodeW p w) := by rw [encodeW_self p]; exact hm
+  exact king_safety_specW (w := w) hw p c hmW hob hOB g1 g2 g3 g4 g5 hf h64 hob0 hobp
 
 end Shogi.C.Proofs
