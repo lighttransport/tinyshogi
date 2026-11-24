@@ -48,6 +48,7 @@ import Shogi.C.Proofs.Probe6
 import Shogi.C.Proofs.Probe7
 import Shogi.C.Proofs.Probe8
 import Shogi.C.Proofs.Probe9
+import Shogi.C.Proofs.R2Reads
 import Shogi.C.Proofs.Unmake
 import Shogi.C.Proofs.KS1
 import Shogi.C.Proofs.KS2
