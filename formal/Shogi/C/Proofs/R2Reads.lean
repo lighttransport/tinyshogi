@@ -52,6 +52,22 @@ theorem encW_length (pa : Square → Option Piece) (h : Color → Fin 7 → Nat)
     (encW pa h sd kb kw w).length = 114 :=
   blockW_length (enc_length pa h sd kb kw) hw
 
+/-- The first 96 bytes and the last 2 bytes of `enc` do not depend on the
+    side byte at offset 96..99. -/
+theorem enc_take96_color_independent (pa : Square → Option Piece) (h : Color → Fin 7 → Nat)
+    (sd sd' : Color) (kb kw : UInt8) :
+    (enc pa h sd kb kw).take 96 = (enc pa h sd' kb kw).take 96 := by
+  unfold enc
+  repeat rw [List.take_append]
+  simp [le32]
+
+theorem enc_drop112_color_independent (pa : Square → Option Piece) (h : Color → Fin 7 → Nat)
+    (sd sd' : Color) (kb kw : UInt8) :
+    (enc pa h sd kb kw).drop 112 = (enc pa h sd' kb kw).drop 112 := by
+  unfold enc
+  repeat rw [List.drop_append]
+  simp [le32]
+
 theorem encW_take100 (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
     (kb kw : UInt8) {w : List UInt8} :
     (encW pa h sd kb kw w).take 100 = (enc pa h sd kb kw).take 100 := by
@@ -102,6 +118,37 @@ theorem blockW_set_ge112 {B : Block} (hB : B.length = 114) {w : List UInt8} (hw 
   rw [List.drop_set]
   simp only [if_neg (by omega : ¬ o < 112)]
   simp [hB, hw]
+
+theorem encW_set_side (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd sd' : Color)
+    (kb kw : UInt8) {w : List UInt8} (hw : w.length = 12) :
+    (encW pa h sd kb kw w).take 96 ++ encodeLE 4 sd'.idx ++ (encW pa h sd kb kw w).drop 100 =
+      encW pa h sd' kb kw w := by
+  have hside : ((enc pa h sd' kb kw).take 100).drop 96 = encodeLE 4 sd'.idx := by
+    rw [← List.take_drop (i := 4) (j := 96) (l := enc pa h sd' kb kw)]
+    simpa [le32, encodeLE, Nat.div_div_eq_div_mul] using enc_side pa h sd' kb kw
+  have ht100 : (enc pa h sd' kb kw).take 100 =
+      (enc pa h sd' kb kw).take 96 ++ encodeLE 4 sd'.idx := by
+    rw [← List.take_append_drop 96 ((enc pa h sd' kb kw).take 100)]
+    rw [List.take_take]
+    rw [hside]
+    simp
+  unfold encW blockW
+  have hE := enc_length pa h sd kb kw
+  rw [List.take_append_of_le_length (l₁ := (enc pa h sd kb kw).take 100 ++ w)
+    (l₂ := (enc pa h sd kb kw).drop 112) (i := 96) (by simp [hw, hE])]
+  rw [List.drop_append_of_le_length (l₁ := (enc pa h sd kb kw).take 100 ++ w)
+    (l₂ := (enc pa h sd kb kw).drop 112) (i := 100) (by simp [hw, hE])]
+  rw [List.take_append_of_le_length (l₁ := (enc pa h sd kb kw).take 100)
+    (l₂ := w) (i := 96) (by simp [hE])]
+  rw [List.drop_append_of_le_length (l₁ := (enc pa h sd kb kw).take 100)
+    (l₂ := w) (i := 100) (by simp [hE])]
+  rw [List.take_take]
+  rw [List.drop_take]
+  simp
+  rw [ht100]
+  rw [enc_take96_color_independent pa h sd sd' kb kw]
+  rw [enc_drop112_color_independent pa h sd' sd kb kw]
+  simp
 
 theorem encW_set_king (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
     (kb kw : UInt8) {w : List UInt8} (hw : w.length = 12) (c : Color) (v : UInt8) :
