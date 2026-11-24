@@ -66,31 +66,36 @@ theorem ev_bor_shl {s : State} {j k a i : Nat} {ti : IntTy} (ha : a < 2 ^ 32) (h
     Res.bind, hti, MiniC.guard, Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt h2, Nat.mod_eq_of_lt hor,
     show (i : Int) < 32 by omega]
 
-theorem ev_hand {s : State} {p : Position} {c : Color} {i : Nat} (hi : i < 7)
+theorem ev_handW {w : List UInt8} (hw : w.length = 12) {s : State} {p : Position} {c : Color} {i : Nat} (hi : i < 7)
     (h0 : s.locals 0 = some (posPtr' posBlock)) (h1 : s.locals 1 = some (.int IntTy.u32 c.idx))
-    (h9 : s.locals 9 = some (.int IntTy.u32 i)) (hm : s.mem posBlock = some (encode p)) :
+    (h9 : s.locals 9 = some (.int IntTy.u32 i)) (hm : s.mem posBlock = some (encodeW p w)) :
     EvE Gen.prog s (.load (.int ⟨8, false⟩) (.index (.index (.field (.var 0) 81) (.var 1) 7) (.var 9) 1))
       (.int IntTy.u8 (hb p c i)) := by
   have hc : c.idx < 2 := by cases c <;> decide
-  have hlen := encode_length p
+  have hlen := encodeW_length p hw
+  have heq : (encodeW p w).getD (81 + 7 * c.idx + i) 0 = (encode p).getD (81 + 7 * c.idx + i) 0 :=
+    encodeW_getD_lt100 (w := w) p (81 + 7 * c.idx + i) (by omega)
+  have heqN : ((encodeW p w)[81 + 7 * c.idx + i]?.getD 0).toNat =
+      ((encode p)[81 + 7 * c.idx + i]?.getD 0).toNat :=
+    congrArg UInt8.toNat (by simpa [List.getD_eq_getElem?_getD] using heq)
   refine EvE.load (pa := .ptr posBlock (0 + 81 + c.idx * 7 + i * 1))
     (EvE.index (pb := .ptr posBlock (0 + 81 + c.idx * 7))
       (EvE.index (pb := .ptr posBlock (0 + 81)) (EvE.field (EvE.var h0) (by simp [ptrAddN, posPtr', hm, hlen]))
-        (EvE.var h1) (by simp [IntTy.u32, ptrAddN, hm, hlen]; omega))
-      (EvE.var h9) (by simp [IntTy.u32, ptrAddN, hm, hlen]; omega)) ?_
+        (EvE.var h1) (by simp [IntTy.u32, ptrAddN, hm, hlen, List.getD_eq_getElem?_getD, heq, heqN]; omega))
+      (EvE.var h9) (by simp [IntTy.u32, ptrAddN, hm, hlen, List.getD_eq_getElem?_getD, heq, heqN]; omega)) ?_
   simp only [load, Ty.size, IntTy.bytes, show (8 : Nat) / 8 = 1 by rfl]
   rw [readByte hm _ (by rw [hlen]; omega)]
-  simp [Res.bind, decodeLE, hb, IntTy.u8, Nat.mul_comm]
+  simp [Res.bind, decodeLE, hb, IntTy.u8, Nat.mul_comm, List.getD_eq_getElem?_getD, heq, heqN]
 
 def handBody : Stmt := (.ite (.bin .lt (some ⟨32, false⟩) (.var 9) (.const (.int ⟨32, false⟩ 7))) (.ite (.bin .ne (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.index (.index (.field (.var 0) 81) (.var 1) 7) (.var 9) 1))) (.const (.int ⟨32, true⟩ 0))) (.set 6 (.cast ⟨32, false⟩ (.bin .bor (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 6)) (.cast ⟨32, false⟩ (.bin .shl (some ⟨32, false⟩) (.const (.int ⟨32, false⟩ 1)) (.var 9)))))) .skip) .brk)
 def handStep : Stmt := (.set 9 (.cast ⟨32, false⟩ (.bin .add (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 9)) (.const (.int ⟨32, false⟩ 1)))))
 
 theorem add_pseudo_drops_loop0_eq : Gen.add_pseudo_drops_loop0 = .loop handBody handStep := rfl
 
-theorem hand_loop (p : Position) (c : Color) :
+theorem hand_loopW {w : List UInt8} (hw : w.length = 12) (p : Position) (c : Color) :
     ∀ d i (s : State), i + d = 7 → s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (.int IntTy.u32 c.idx) →
       s.locals 9 = some (.int IntTy.u32 i) → s.locals 6 = some (.int IntTy.u32 (actUpTo p c i)) →
-      s.mem posBlock = some (encode p) →
+      s.mem posBlock = some (encodeW p w) →
       ∃ s', ExS Gen.prog s (.loop handBody handStep) .normal s' ∧ s'.mem = s.mem ∧ s'.ro = s.ro ∧
         s'.locals 6 = some (.int IntTy.u32 (actUpTo p c 7)) ∧ ∀ x, x ≠ 6 → x ≠ 9 → s'.locals x = s.locals x := by
   intro d
@@ -110,7 +115,7 @@ theorem hand_loop (p : Position) (c : Color) :
       apply EvE_of_eval (n := 4)
       simp [evalExpr, h9, evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.u32, Res.bind, hi7]
     have hbl : hb p c i < 256 := UInt8.toNat_lt _
-    have hne := ev_ne0e hbl (ev_hand hi7 h0 h1 h9 hm)
+    have hne := ev_ne0e hbl (ev_handW (w := w) hw hi7 h0 h1 h9 hm)
     have hlt := actUpTo_lt p c i
     have h128 : actUpTo p c i < 2 ^ 32 := Nat.lt_of_lt_of_le hlt (Nat.pow_le_pow_right (by decide) (by omega))
     -- the body sets local 6 to the next accumulator
@@ -140,15 +145,15 @@ theorem hand_loop (p : Position) (c : Color) :
       by rw [hro']; simp [s2]; exact hs1ro, h6', fun x a b => ?_⟩
     rw [ho' x a b]; simp [s2, Locals.upd, b]; exact hs1o x a
 
-theorem ev_board_i32 {s : State} {p : Position} {j k : Nat} (hk : k < 81)
+theorem ev_board_i32W {w : List UInt8} (hw : w.length = 12) {s : State} {p : Position} {j k : Nat} (hk : k < 81)
     (h0 : s.locals 0 = some (posPtr' posBlock)) (hj : s.locals j = some (.int IntTy.i32 k))
-    (hm : s.mem posBlock = some (encode p)) :
+    (hm : s.mem posBlock = some (encodeW p w)) :
     EvE Gen.prog s (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 0) (.var j) 1)) (.int IntTy.u8 (bb p k)) := by
-  have hlen := encode_length p
+  have hlen := encodeW_length p hw
   refine EvE.load (pa := .ptr posBlock k) (EvE.index (pb := .ptr posBlock (0 + 0))
     (EvE.field (EvE.var h0) (by simp [ptrAddN, posPtr', hm, hlen])) (EvE.var hj) ?_) ?_
   · simp [IntTy.i32, ptrAdd, hm, hlen, IntTy.toInt, show ¬ (2147483648 ≤ k) by omega]; omega
-  · simp only [load, Ty.size, IntTy.bytes, show (8 : Nat) / 8 = 1 by rfl, readBoard hm k hk]
+  · simp only [load, Ty.size, IntTy.bytes, show (8 : Nat) / 8 = 1 by rfl, readBoardW hw hm k hk]
     simp [Res.bind, decodeLE, bb, hk]; rfl
 
 theorem ev_eq_u8 {s : State} {e1 e2 : Expr} {a b : Nat} (ha : a < 256) (hb : b < 256)
@@ -178,10 +183,10 @@ def pawnStep : Stmt := (.set 10 (.cast ⟨32, true⟩ (.bin .add (some ⟨32, tr
 
 theorem add_pseudo_drops_loop1_eq : Gen.add_pseudo_drops_loop1 = .loop pawnBody pawnStep := rfl
 
-theorem pawn_loop (p : Position) (K : Nat) (hK : K < 256) :
+theorem pawn_loopW {w : List UInt8} (hw : w.length = 12) (p : Position) (K : Nat) (hK : K < 256) :
     ∀ d k (s : State), k + d = 81 → s.locals 0 = some (posPtr' posBlock) → s.locals 7 = some (.int IntTy.u8 K) →
       s.locals 10 = some (.int IntTy.i32 k) → s.locals 5 = some (.int IntTy.u32 (pawnUpTo p K k)) →
-      s.mem posBlock = some (encode p) →
+      s.mem posBlock = some (encodeW p w) →
       ∃ s', ExS Gen.prog s (.loop pawnBody pawnStep) .normal s' ∧ s'.mem = s.mem ∧ s'.ro = s.ro ∧
         s'.locals 5 = some (.int IntTy.u32 (pawnUpTo p K 81)) ∧
         ∀ x, x ≠ 5 → x ≠ 10 → x ≠ 11 → s'.locals x = s.locals x := by
@@ -203,7 +208,7 @@ theorem pawn_loop (p : Position) (K : Nat) (hK : K < 256) :
       simp [evalExpr, h10, evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.i32, Res.bind, IntTy.toInt,
         show ¬ (2147483648 ≤ k) by omega, show (k : Int) < 81 by omega]
     have hbl : bb p k < 256 := bb_lt p k
-    have heq := ev_eq_u8 hbl hK (ev_board_i32 hk81 h0 h10 hm) (EvE.var h7)
+    have heq := ev_eq_u8 hbl hK (ev_board_i32W (w := w) hw hk81 h0 h10 hm) (EvE.var h7)
     have hlt := pawnUpTo_lt p K k
     have h32 : pawnUpTo p K k < 2 ^ 32 := Nat.lt_of_lt_of_le hlt (Nat.pow_le_pow_right (by decide) (by omega))
     obtain ⟨s1, eb, hs1m, hs1ro, hs1l5, hs1o⟩ : ∃ s1, ExS Gen.prog s pawnBody .normal s1 ∧ s1.mem = s.mem ∧
@@ -430,5 +435,46 @@ theorem bit_loop {to mb mo cb co cap : Nat} (hto : to < 256) :
       rw [show n + 2 * ((dropBits k (a &&& (a - 1))).length + 1) = n + 1 + 1 + 2 * (dropBits k (a &&& (a - 1))).length
         by omega]; exact hf'
     · intro x a1 a2 a3; rw [hl' x a1 a2 a3, hl3]; simp [s2, s1, Locals.upd, a1, a2, a3]
+
+/-- Compatibility corollaries for the 114-byte encoding. -/
+theorem ev_hand {s : State} {p : Position} {c : Color} {i : Nat} (hi : i < 7)
+    (h0 : s.locals 0 = some (posPtr' posBlock)) (h1 : s.locals 1 = some (.int IntTy.u32 c.idx))
+    (h9 : s.locals 9 = some (.int IntTy.u32 i)) (hm : s.mem posBlock = some (encode p)) :
+    EvE Gen.prog s (.load (.int ⟨8, false⟩) (.index (.index (.field (.var 0) 81) (.var 1) 7) (.var 9) 1))
+      (.int IntTy.u8 (hb p c i)) := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact ev_handW (w := w) hw hi h0 h1 h9 (by rw [encodeW_self p]; exact hm)
+
+theorem ev_board_i32 {s : State} {p : Position} {j k : Nat} (hk : k < 81)
+    (h0 : s.locals 0 = some (posPtr' posBlock)) (hj : s.locals j = some (.int IntTy.i32 k))
+    (hm : s.mem posBlock = some (encode p)) :
+    EvE Gen.prog s (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 0) (.var j) 1)) (.int IntTy.u8 (bb p k)) := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact ev_board_i32W (w := w) hw hk h0 hj (by rw [encodeW_self p]; exact hm)
+
+theorem hand_loop (p : Position) (c : Color) :
+    ∀ d i (s : State), i + d = 7 → s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (.int IntTy.u32 c.idx) →
+      s.locals 9 = some (.int IntTy.u32 i) → s.locals 6 = some (.int IntTy.u32 (actUpTo p c i)) →
+      s.mem posBlock = some (encode p) →
+      ∃ s', ExS Gen.prog s (.loop handBody handStep) .normal s' ∧ s'.mem = s.mem ∧ s'.ro = s.ro ∧
+        s'.locals 6 = some (.int IntTy.u32 (actUpTo p c 7)) ∧ ∀ x, x ≠ 6 → x ≠ 9 → s'.locals x = s.locals x := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  intro d i st hd h0 h1 h9 h6 hm
+  exact hand_loopW (w := w) hw p c d i st hd h0 h1 h9 h6 (by rw [encodeW_self p]; exact hm)
+
+theorem pawn_loop (p : Position) (K : Nat) (hK : K < 256) :
+    ∀ d k (s : State), k + d = 81 → s.locals 0 = some (posPtr' posBlock) → s.locals 7 = some (.int IntTy.u8 K) →
+      s.locals 10 = some (.int IntTy.i32 k) → s.locals 5 = some (.int IntTy.u32 (pawnUpTo p K k)) →
+      s.mem posBlock = some (encode p) →
+      ∃ s', ExS Gen.prog s (.loop pawnBody pawnStep) .normal s' ∧ s'.mem = s.mem ∧ s'.ro = s.ro ∧
+        s'.locals 5 = some (.int IntTy.u32 (pawnUpTo p K 81)) ∧
+        ∀ x, x ≠ 5 → x ≠ 10 → x ≠ 11 → s'.locals x = s.locals x := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  intro d k st hkd h0 h7 h10 h5 hm
+  exact pawn_loopW (w := w) hw p K hK d k st hkd h0 h7 h10 h5 (by rw [encodeW_self p]; exact hm)
 
 end Shogi.C.Proofs
