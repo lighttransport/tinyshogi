@@ -3,6 +3,8 @@
 -/
 import Shogi.C.Proofs.AddDrops
 
+set_option maxHeartbeats 0
+set_option maxRecDepth 1000000
 namespace Shogi.C.Proofs
 variable {posBlock : Nat}
 open MiniC Shogi Shogi.C
@@ -121,15 +123,15 @@ theorem allowedC_le (act : Nat) (pf : Bool) (c : Color) (r : Nat) : allowedC act
     · exact Nat.le_trans Nat.and_le_left h1
     · exact h1
 
-theorem ev_board_u8 {s : State} {p : Position} {j k : Nat} (hk : k < 81)
+theorem ev_board_u8W {w : List UInt8} (hw : w.length = 12) {s : State} {p : Position} {j k : Nat} (hk : k < 81)
     (h0 : s.locals 0 = some (posPtr' posBlock)) (hj : s.locals j = some (.int IntTy.u8 k))
-    (hm : s.mem posBlock = some (encode p)) :
+    (hm : s.mem posBlock = some (encodeW p w)) :
     EvE Gen.prog s (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 0) (.var j) 1)) (.int IntTy.u8 (bb p k)) := by
-  have hlen := encode_length p
+  have hlen := encodeW_length p hw
   refine EvE.load (pa := .ptr posBlock k) (EvE.index (pb := .ptr posBlock (0 + 0))
     (EvE.field (EvE.var h0) (by simp [ptrAddN, posPtr', hm, hlen])) (EvE.var hj) ?_) ?_
   · simp [IntTy.u8, ptrAddN, hm, hlen, IntTy.toInt]; omega
-  · simp only [load, Ty.size, IntTy.bytes, show (8 : Nat) / 8 = 1 by rfl, readBoard hm k hk]
+  · simp only [load, Ty.size, IntTy.bytes, show (8 : Nat) / 8 = 1 by rfl, readBoardW hw hm k hk]
     simp [Res.bind, decodeLE, bb, hk]; rfl
 
 /-- What one empty-or-occupied square contributes. -/
@@ -148,14 +150,14 @@ theorem cellOut_length (p : Position) (c : Color) (act pfm r col : Nat) : (cellO
 
 def cellStmt : Stmt := .seq sq3 (.seq occ3 (.seq (.set 16 (.var 6)) (.seq pf3 (.seq row3 (.loop bitBody .skip)))))
 
-theorem cell_spec {s : State} {p : Position} {c : Color} {act pfm r col mb mo cb co cap n : Nat}
+theorem cell_specW {w : List UInt8} (hw : w.length = 12) {s : State} {p : Position} {c : Color} {act pfm r col mb mo cb co cap n : Nat}
     {L : List (List UInt8)} (hact : act < 128) (hpfm : pfm < 2 ^ 32) (hr : r < 9) (hcol : col < 9)
     (h0 : s.locals 0 = some (posPtr' posBlock)) (h1 : s.locals 1 = some (.int IntTy.u32 c.idx))
     (h2 : s.locals 2 = some (.ptr mb mo)) (h3 : s.locals 3 = some (.ptr cb co))
     (h4 : s.locals 4 = some (.int IntTy.u64 cap))
     (h5 : s.locals 5 = some (.int IntTy.u32 pfm)) (h6 : s.locals 6 = some (.int IntTy.u32 act))
     (h12 : s.locals 12 = some (.int IntTy.i32 r)) (h13 : s.locals 13 = some (.int IntTy.i32 col))
-    (hm : s.mem posBlock = some (encode p)) (hro : s.ro = false)
+    (hm : s.mem posBlock = some (encodeW p w)) (hro : s.ro = false)
     (hb : Buf s.mem mb mo cb co cap L) (hf : Fresh s.mem n) (h64 : n + 16 < 2 ^ 64) :
     ∃ s' o, ExS Gen.prog s cellStmt o s' ∧ (o = .normal ∨ o = .cont) ∧
       Buf s'.mem mb mo cb co cap (L ++ cellOut p c act pfm r col) ∧
@@ -172,7 +174,7 @@ theorem cell_spec {s : State} {p : Position} {c : Color} {act pfm r col mb mo cb
       (ExS.set (EvE.var (by simp [sA, Locals.upd])))
   have hB : ∀ x, x ≠ 14 → x ≠ 15 → sB.locals x = s.locals x := fun x a b => by simp [sB, sA, Locals.upd, a, b]
   have hB14 : sB.locals 14 = some (.int IntTy.u8 (r * 9 + col)) := by simp [sB, Locals.upd, u8]
-  have hne := ev_ne0e (bb_lt p _) (ev_board_u8 (s := sB) hto (by rw [hB 0 (by decide) (by decide)]; exact h0)
+  have hne := ev_ne0e (bb_lt p _) (ev_board_u8W (w := w) hw (s := sB) hto (by rw [hB 0 (by decide) (by decide)]; exact h0)
     hB14 hm)
   by_cases hocc : bb p (r * 9 + col) ≠ 0
   · have hc : cellOut p c act pfm r col = [] := by simp [cellOut, hocc]
@@ -222,7 +224,7 @@ def colsOut (p : Position) (c : Color) (act pfm r col d : Nat) : List (List UInt
 
 theorem body3_eq : body3 = .ite (.bin .lt (some ⟨32, true⟩) (.var 13) (.const (.int ⟨32, true⟩ 9))) cellStmt .brk := rfl
 
-theorem col_loop {p : Position} {c : Color} {act pfm r mb mo cb co cap : Nat}
+theorem col_loopW {w : List UInt8} (hw : w.length = 12) {p : Position} {c : Color} {act pfm r mb mo cb co cap : Nat}
     (hact : act < 128) (hpfm : pfm < 2 ^ 32) (hr : r < 9) (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb) :
     ∀ d col (s : State) (L : List (List UInt8)) n, col + d = 9 →
       s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (.int IntTy.u32 c.idx) →
@@ -230,7 +232,7 @@ theorem col_loop {p : Position} {c : Color} {act pfm r mb mo cb co cap : Nat}
       s.locals 4 = some (.int IntTy.u64 cap) →
       s.locals 5 = some (.int IntTy.u32 pfm) → s.locals 6 = some (.int IntTy.u32 act) →
       s.locals 12 = some (.int IntTy.i32 r) → s.locals 13 = some (.int IntTy.i32 col) →
-      s.mem posBlock = some (encode p) → s.ro = false →
+      s.mem posBlock = some (encodeW p w) → s.ro = false →
       Buf s.mem mb mo cb co cap L → Fresh s.mem n → n + 16 * d < 2 ^ 64 →
       ∃ s', ExS Gen.prog s (.loop body3 step3) .normal s' ∧
         Buf s'.mem mb mo cb co cap (L ++ colsOut p c act pfm r col d) ∧
@@ -255,7 +257,7 @@ theorem col_loop {p : Position} {c : Color} {act pfm r mb mo cb co cap : Nat}
       simp [evalExpr, h13, evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.i32, IntTy.toInt, Res.bind,
         show ¬ (2147483648 ≤ col) by omega]
       rw [decide_eq_true (by omega : (col : Int) < 9)]
-    obtain ⟨s1, o, e1, ho, hb1, hf1, hfr1, hro1, hl1⟩ := cell_spec (p := p) (c := c) (act := act) (pfm := pfm)
+    obtain ⟨s1, o, e1, ho, hb1, hf1, hfr1, hro1, hl1⟩ := cell_specW (w := w) hw (p := p) (c := c) (act := act) (pfm := pfm)
       (r := r) (col := col) hact hpfm hr hcol h0 h1 h2 h3 h4 h5 h6 h12 h13 hm hro hb hf (by omega)
     have hlen := cellOut_length p c act pfm r col
     have hl1' : ∀ x, x ≠ 13 → x ≠ 14 → x ≠ 15 → x ≠ 16 → x ≠ 17 → x ≠ 18 → s1.locals x = s.locals x :=
@@ -274,7 +276,7 @@ theorem col_loop {p : Position} {c : Color} {act pfm r mb mo cb co cap : Nat}
       (by rw [hl2 5 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h5)
       (by rw [hl2 6 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h6)
       (by rw [hl2 12 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h12)
-      (by simp [s2, Locals.upd]) (hfr1.pos hpm hpc hm (posBlock_ne_zero hf.1 hm)) hro1 hb1 hf1 (by omega)
+      (by simp [s2, Locals.upd]) (hfr1.pos hpm hpc hm (posBlock_ne_zeroW hw hf.1 hm)) hro1 hb1 hf1 (by omega)
     have hout : colsOut p c act pfm r col (d + 1) = cellOut p c act pfm r col ++ colsOut p c act pfm r (col + 1) d := by
       simp [colsOut, List.range'_succ]
     refine ⟨s', ExS.loop_next (by rw [body3_eq]; exact ExS.ite (bc := true) hcond rfl e1) ho es e', ?_, ?_,
@@ -306,7 +308,7 @@ theorem colsOut_length (p : Position) (c : Color) (act pfm r col : Nat) :
     simp only [colsOut, List.range'_succ, List.flatMap_cons, List.length_append] at this ⊢
     omega
 
-theorem row_loop {p : Position} {c : Color} {act pfm mb mo cb co cap : Nat}
+theorem row_loopW {w : List UInt8} (hw : w.length = 12) {p : Position} {c : Color} {act pfm mb mo cb co cap : Nat}
     (hact : act < 128) (hpfm : pfm < 2 ^ 32) (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb) :
     ∀ d r (s : State) (L : List (List UInt8)) n, r + d = 9 →
       s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (.int IntTy.u32 c.idx) →
@@ -314,7 +316,7 @@ theorem row_loop {p : Position} {c : Color} {act pfm mb mo cb co cap : Nat}
       s.locals 4 = some (.int IntTy.u64 cap) →
       s.locals 5 = some (.int IntTy.u32 pfm) → s.locals 6 = some (.int IntTy.u32 act) →
       s.locals 12 = some (.int IntTy.i32 r) →
-      s.mem posBlock = some (encode p) → s.ro = false →
+      s.mem posBlock = some (encodeW p w) → s.ro = false →
       Buf s.mem mb mo cb co cap L → Fresh s.mem n → n + 144 * d < 2 ^ 64 →
       ∃ s', ExS Gen.prog s (.loop body4 step4) .normal s' ∧
         Buf s'.mem mb mo cb co cap (L ++ rowsOut p c act pfm r d) ∧
@@ -341,7 +343,7 @@ theorem row_loop {p : Position} {c : Color} {act pfm mb mo cb co cap : Nat}
     let s0 : State := { s with locals := s.locals.upd 13 (.int IntTy.i32 0) }
     have e0 : ExS Gen.prog s (.set 13 (.const (.int ⟨32, true⟩ 0))) .normal s0 := ExS.set (EvE.const _)
     have hs0 : ∀ x, x ≠ 13 → s0.locals x = s.locals x := fun x hx => by simp [s0, Locals.upd, hx]
-    obtain ⟨s1, e1, hb1, hf1, hfr1, hro1, hl1⟩ := col_loop (p := p) (c := c) (act := act) (pfm := pfm) (r := r)
+    obtain ⟨s1, e1, hb1, hf1, hfr1, hro1, hl1⟩ := col_loopW (w := w) hw (p := p) (c := c) (act := act) (pfm := pfm) (r := r)
       hact hpfm hr hpm hpc 9 0 s0 L n (by omega)
       (by rw [hs0 0 (by decide)]; exact h0) (by rw [hs0 1 (by decide)]; exact h1)
       (by rw [hs0 2 (by decide)]; exact h2) (by rw [hs0 3 (by decide)]; exact h3)
@@ -365,7 +367,7 @@ theorem row_loop {p : Position} {c : Color} {act pfm mb mo cb co cap : Nat}
       (by rw [hl2 4 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h4)
       (by rw [hl2 5 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h5)
       (by rw [hl2 6 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h6)
-      (by simp [s2, Locals.upd]) (hfr1.pos hpm hpc hm (posBlock_ne_zero hf.1 hm)) hro1 hb1 hf1 (by omega)
+      (by simp [s2, Locals.upd]) (hfr1.pos hpm hpc hm (posBlock_ne_zeroW hw hf.1 hm)) hro1 hb1 hf1 (by omega)
     have hout : rowsOut p c act pfm r (d + 1) = colsOut p c act pfm r 0 9 ++ rowsOut p c act pfm (r + 1) d := by
       simp [rowsOut, List.range'_succ]
     refine ⟨s', ExS.loop_next (ExS.ite (bc := true) hcond rfl (ExS.seq e0 e1)) (Or.inl rfl) es e', ?_, ?_,
@@ -393,9 +395,9 @@ theorem rowsOut_length (p : Position) (c : Color) (act pfm r : Nat) :
 
 theorem pawn_code_lt (c : Color) : Piece.code ⟨c, .pawn⟩ < 256 := by cases c <;> decide
 
-theorem add_pseudo_drops_spec {p : Position} {c : Color} {m : Mem} {mb mo cb co cap n : Nat}
+theorem add_pseudo_drops_specW {w : List UInt8} (hw : w.length = 12) {p : Position} {c : Color} {m : Mem} {mb mo cb co cap n : Nat}
     {L : List (List UInt8)} (hbuf : Buf m mb mo cb co cap L) (hf : Fresh m n) (h64 : n + 1296 < 2 ^ 64)
-    (hm : m posBlock = some (encode p)) (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb) :
+    (hm : m posBlock = some (encodeW p w)) (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb) :
     ∃ s' o, ExS Gen.prog ⟨frameLocals Gen.add_pseudo_drops.params
         [posPtr' posBlock, .int IntTy.u32 c.idx, .ptr mb mo, .ptr cb co, .int IntTy.u64 cap], m, false⟩
       Gen.add_pseudo_drops.body o s' ∧ (o = .normal ∨ o = .ret none) ∧
@@ -424,7 +426,7 @@ theorem add_pseudo_drops_spec {p : Position} {c : Color} {m : Mem} {mb mo cb co 
       (ExS.set (EvE.var (by simp [sc, Locals.upd])))
   have ee : ExS Gen.prog sd (.set 9 (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0)))) .normal se :=
     ExS.set (EvE_of_eval (n := 3) (by simp [evalExpr, evalCast, IntTy.u32, IntTy.toInt, Res.bind, IntTy.wrap, IntTy.modulus]))
-  obtain ⟨sf, ef, hfm, hfro, hf6, hfo⟩ := hand_loop p c 7 0 se rfl rfl rfl (by simp [se, Locals.upd])
+  obtain ⟨sf, ef, hfm, hfro, hf6, hfo⟩ := hand_loopW (w := w) hw p c 7 0 se rfl rfl rfl (by simp [se, Locals.upd])
     (by simp [se, sd, sc, sb, Locals.upd, actUpTo]) hm
   have hfx : ∀ x, x ≠ 5 → x ≠ 6 → x ≠ 7 → x ≠ 8 → x ≠ 9 → sf.locals x = s0.locals x := fun x a b c d e => by
     rw [hfo x b e]; simp [se, sd, sc, sb, sa, Locals.upd, a, b, c, d, e]
@@ -448,7 +450,7 @@ theorem add_pseudo_drops_spec {p : Position} {c : Color} {m : Mem} {mb mo cb co 
     · rw [hfm]; exact Frame.refl _ _ _
   · let sg : State := { sf with locals := sf.locals.upd 10 (.int IntTy.i32 0) }
     have hg : ∀ x, x ≠ 10 → sg.locals x = sf.locals x := fun x hx => by simp [sg, Locals.upd, hx]
-    obtain ⟨sh, eh, hhm, hhro, hh5, hho⟩ := pawn_loop p K hK 81 0 sg rfl
+    obtain ⟨sh, eh, hhm, hhro, hh5, hho⟩ := pawn_loopW (w := w) hw p K hK 81 0 sg rfl
       (by rw [hg 0 (by decide), hfx 0 (by decide) (by decide) (by decide) (by decide) (by decide)]; rfl)
       (by rw [hg 7 (by decide), hfo 7 (by decide) (by decide)]; simp [se, sd, Locals.upd, u8])
       (by simp [sg, Locals.upd])
@@ -461,7 +463,7 @@ theorem add_pseudo_drops_spec {p : Position} {c : Color} {m : Mem} {mb mo cb co 
         si.locals x = s0.locals x := fun x a b c d e f g h => by
       simp [si, Locals.upd, h]; rw [hho x a f g, hg x f, hfx x a b c d e]
     have hmi : si.mem = m := by simp [si]; rw [hhm]; simp [sg]; rw [hfm]
-    obtain ⟨s', e', hb', hf', hfr', _⟩ := row_loop (p := p) (c := c) (act := act) (pfm := pfm) hact hpfm hpm hpc
+    obtain ⟨s', e', hb', hf', hfr', _⟩ := row_loopW (w := w) hw (p := p) (c := c) (act := act) (pfm := pfm) hact hpfm hpm hpc
       9 0 si L n rfl
       (by rw [hi 0 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; rfl)
       (by rw [hi 1 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)]; rfl)
@@ -478,3 +480,25 @@ theorem add_pseudo_drops_spec {p : Position} {c : Color} {m : Mem} {mb mo cb co 
     · rw [hd]; exact hb'
     · rw [hd]; exact hf'
     · rw [hmi] at hfr'; exact hfr'
+
+
+/-- Compatibility corollaries for the 114-byte encoding. -/
+theorem ev_board_u8 {s : State} {p : Position} {j k : Nat} (hk : k < 81)
+    (h0 : s.locals 0 = some (posPtr' posBlock)) (hj : s.locals j = some (.int IntTy.u8 k))
+    (hm : s.mem posBlock = some (encode p)) :
+    EvE Gen.prog s (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 0) (.var j) 1)) (.int IntTy.u8 (bb p k)) := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact ev_board_u8W (w := w) hw hk h0 hj (by rw [encodeW_self p]; exact hm)
+
+theorem add_pseudo_drops_spec {p : Position} {c : Color} {m : Mem} {mb mo cb co cap n : Nat}
+    {L : List (List UInt8)} (hbuf : Buf m mb mo cb co cap L) (hf : Fresh m n) (h64 : n + 1296 < 2 ^ 64)
+    (hm : m posBlock = some (encode p)) (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb) :
+    ∃ s' o, ExS Gen.prog ⟨frameLocals Gen.add_pseudo_drops.params
+        [posPtr' posBlock, .int IntTy.u32 c.idx, .ptr mb mo, .ptr cb co, .int IntTy.u64 cap], m, false⟩
+      Gen.add_pseudo_drops.body o s' ∧ (o = .normal ∨ o = .ret none) ∧
+      Buf s'.mem mb mo cb co cap (L ++ dropsC p c) ∧
+      Fresh s'.mem (n + 2 * (dropsC p c).length) ∧ Frame m s'.mem mb cb := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Shogi.C.encode_length]
+  exact add_pseudo_drops_specW (w := w) hw hbuf hf h64 (by rw [encodeW_self p]; exact hm) hpm hpc
