@@ -6,18 +6,18 @@
 import Shogi.C.Proofs.LegalProbe
 
 namespace Shogi.C.Proofs
-variable {posBlock : Nat}
+variable {posBlock : Nat} {w : List UInt8}
 open MiniC Shogi Shogi.C Shogi.Tables
 
 theorem iter_slow {s : State} {p : Position} {m : Move} {pb i n Sb mb mo cb co cap : Nat} {PB : List UInt8}
-    {L : List (List UInt8)} (hS : p.Shaped) (hK : KingsUnique p) (hm : m ∈ p.pseudoMoves) (fuel rem : Nat)
-    (hrec : Position.isPawnDrop m → (p.play m).inCheck (p.play m).side → RecSpec (posBlock := posBlock) fuel (rem - recDelta) (p.play m))
+    {L : List (List UInt8)} (hw : w.length = 12) (hS : p.Shaped) (hK : KingsUnique p) (hm : m ∈ p.pseudoMoves) (fuel rem : Nat)
+    (hrec : Position.isPawnDrop m → (p.play m).inCheck (p.play m).side → RecSpec (posBlock := posBlock) (w := w) fuel (rem - recDelta) (p.play m))
     (hl0 : s.locals 0 = some (posPtr' posBlock)) (hl1 : s.locals 1 = some (.ptr mb mo)) (hl2 : s.locals 2 = some (.int IntTy.u64 cap))
     (hl3 : s.locals 3 = some (.int IntTy.u8 1))
     (hl4 : s.locals 4 = some (.ptr pb 0)) (hl6 : s.locals 6 = some (.ptr cb co))
     (hl7 : s.locals 7 = some (.int IntTy.u32 p.side.idx))
     (hl8 : s.locals 8 = some (.ptr Sb 0)) (hl9 : s.locals 9 = some (.int IntTy.u64 i))
-    (hpos : s.mem posBlock = some (encode p)) (hpb : s.mem pb = some PB) (hi : 5 * i + 5 ≤ PB.length)
+    (hpos : s.mem posBlock = some (encodeW p w)) (hpb : s.mem pb = some PB) (hi : 5 * i + 5 ≤ PB.length)
     (hmv : (PB.drop (5 * i)).take 5 = moveBytes p m) (hSb : s.mem Sb = some (ksRec p p.side))
     (hbuf : Buf s.mem mb mo cb co cap L) (htab : TablesIn s.mem) (hf : Fresh s.mem n)
     (hnc : p.inCheck p.side.opp = false) (h64 : n + rem + 2000000 < 2 ^ 64) (hglobalp : (n + 6) + 401 * (rem - recDelta) < 2 ^ 64) (hrembig : recDelta ≤ rem) (hremub : rem ≤ 200 * recDelta)
@@ -26,7 +26,7 @@ theorem iter_slow {s : State} {p : Position} {m : Move} {pb i n Sb mb mo cb co c
     ∃ s', ExS Gen.prog s (.seq lp0 (.seq lp1 (.seq lp2 (.seq lp3 (.seq lp4 (.seq lp5 (.seq lp6 (.seq lp7
         (.seq lp8 lp9))))))))) .normal s' ∧
       Buf s'.mem mb mo cb co cap (L ++ (if specKeep p fuel m then [moveBytes p m] else [])) ∧
-      s'.mem posBlock = some (encode p) ∧ s'.ro = false ∧ (∀ x, x < 10 → s'.locals x = s.locals x) ∧
+      s'.mem posBlock = some (encodeW p w) ∧ s'.ro = false ∧ (∀ x, x < 10 → s'.locals x = s.locals x) ∧
       Frame s.mem s'.mem mb cb ∧ ∃ f, Fresh s'.mem f ∧ f ≤ n + recCharge (rem - recDelta + 30) p m := by
   have hnpb : n ≠ pb := fun e => by rw [← e, hf.2.2 n (Nat.le_refl _)] at hpb; cases hpb
   have hnS : n ≠ Sb := fun e => by rw [← e, hf.2.2 n (Nat.le_refl _)] at hSb; cases hSb
@@ -40,8 +40,8 @@ theorem iter_slow {s : State} {p : Position} {m : Move} {pb i n Sb mb mo cb co c
   have hMl : (moveBytes p m).length = 5 := by cases m <;> rfl
   have hm1n : m1 n = some (moveBytes p m) := by
     simp only [m1]; rw [write_some Mem.upd_eq]; simp [wrb, hMl]
-  have hP0 : posBlock ≠ 0 := posBlock_ne_zero hf.1 hpos
-  obtain ⟨s2, e1, hm2, hro2, l11, hl2'⟩ := np_spec (s := s1) hm (by simp [s1, Locals.upd]; exact hl0)
+  have hP0 : posBlock ≠ 0 := posBlock_ne_zeroW hw hf.1 hpos
+  obtain ⟨s2, e1, hm2, hro2, l11, hl2'⟩ := np_spec (s := s1) hw hm (by simp [s1, Locals.upd]; exact hl0)
     (by simp [s1, Locals.upd]; exact hl8) (by show m1 Sb = _; rw [hm1o Sb hS0 (Ne.symm hnS)]; exact hSb)
     (by simp [s1, Locals.upd]) hm1n (by show m1 posBlock = _; rw [hm1o _ hP0 (Ne.symm hnp')]; exact hpos)
   have e2 := pd_spec (s := s2) (p := p) (m := m) (n := n) (by rw [hl2' 10 (by omega)]; simp [s1, Locals.upd])
@@ -62,8 +62,8 @@ theorem iter_slow {s : State} {p : Position} {m : Move} {pb i n Sb mb mo cb co c
       by rw [k _ (by decide) (by rw [htab.g3]; simp)]; exact htab.g3,
       by rw [k _ (by decide) (by rw [htab.g4]; simp)]; exact htab.g4,
       by rw [k _ (by decide) (by rw [htab.g5]; simp)]; exact htab.g5⟩
-  have hI : PInv s3 p mb mo cb co cap n L :=
-    ⟨by rw [hl3' 0 (by omega)]; exact hl0, by rw [hl3' 1 (by omega)]; exact hl1, by rw [hl3' 2 (by omega)]; exact hl2,
+  have hI : PInv (w := w) s3 p mb mo cb co cap n L :=
+    ⟨hw, by rw [hl3' 0 (by omega)]; exact hl0, by rw [hl3' 1 (by omega)]; exact hl1, by rw [hl3' 2 (by omega)]; exact hl2,
      by rw [hl3' 6 (by omega)]; exact hl6, by rw [hl3' 7 (by omega)]; exact hl7,
      by simp [s3, Locals.upd]; rw [hl2' 10 (by omega)]; simp [s1, Locals.upd],
      by rw [hm3, hm1o _ hP0 (Ne.symm hnp')]; exact hpos, hbuf3, htab3,
@@ -106,14 +106,14 @@ theorem iter_slow {s : State} {p : Position} {m : Move} {pb i n Sb mb mo cb co c
     when the spec's `legalAux (fuel + 1)` test does** (given the recursive
     reply count for checking pawn drops), and leaves the position unchanged. -/
 theorem iter_one {s : State} {p : Position} {m : Move} {pb i n Sb mb mo cb co cap : Nat} {PB : List UInt8}
-    {L : List (List UInt8)} (hS : p.Shaped) (hK : KingsUnique p) (hm : m ∈ p.pseudoMoves) (fuel rem : Nat)
-    (hrec : Position.isPawnDrop m → (p.play m).inCheck (p.play m).side → RecSpec (posBlock := posBlock) fuel (rem - recDelta) (p.play m))
+    {L : List (List UInt8)} (hw : w.length = 12) (hS : p.Shaped) (hK : KingsUnique p) (hm : m ∈ p.pseudoMoves) (fuel rem : Nat)
+    (hrec : Position.isPawnDrop m → (p.play m).inCheck (p.play m).side → RecSpec (posBlock := posBlock) (w := w) fuel (rem - recDelta) (p.play m))
     (hl0 : s.locals 0 = some (posPtr' posBlock)) (hl1 : s.locals 1 = some (.ptr mb mo)) (hl2 : s.locals 2 = some (.int IntTy.u64 cap))
     (hl3 : s.locals 3 = some (.int IntTy.u8 1))
     (hl4 : s.locals 4 = some (.ptr pb 0)) (hl6 : s.locals 6 = some (.ptr cb co))
     (hl7 : s.locals 7 = some (.int IntTy.u32 p.side.idx))
     (hl8 : s.locals 8 = some (.ptr Sb 0)) (hl9 : s.locals 9 = some (.int IntTy.u64 i))
-    (hpos : s.mem posBlock = some (encode p)) (hpb : s.mem pb = some PB) (hi : 5 * i + 5 ≤ PB.length)
+    (hpos : s.mem posBlock = some (encodeW p w)) (hpb : s.mem pb = some PB) (hi : 5 * i + 5 ≤ PB.length)
     (hmv : (PB.drop (5 * i)).take 5 = moveBytes p m) (hSb : s.mem Sb = some (ksRec p p.side))
     (hbuf : Buf s.mem mb mo cb co cap L) (htab : TablesIn s.mem) (hf : Fresh s.mem n)
     (hnc : p.inCheck p.side.opp = false) (h64 : n + rem + 2000000 < 2 ^ 64) (hglobalp : (n + 6) + 401 * (rem - recDelta) < 2 ^ 64) (hrembig : recDelta ≤ rem) (hremub : rem ≤ 200 * recDelta)
@@ -121,21 +121,21 @@ theorem iter_one {s : State} {p : Position} {m : Move} {pb i n Sb mb mo cb co ca
     ∃ o s', ExS Gen.prog s (.seq lp0 (.seq lp1 (.seq lp2 (.seq lp3 (.seq lp4 (.seq lp5 (.seq lp6 (.seq lp7
         (.seq lp8 lp9))))))))) o s' ∧ (o = .normal ∨ o = .cont) ∧
       Buf s'.mem mb mo cb co cap (L ++ (if specKeep p fuel m then [moveBytes p m] else [])) ∧
-      s'.mem posBlock = some (encode p) ∧ s'.ro = false ∧ (∀ x, x < 10 → s'.locals x = s.locals x) ∧
+      s'.mem posBlock = some (encodeW p w) ∧ s'.ro = false ∧ (∀ x, x < 10 → s'.locals x = s.locals x) ∧
       Frame s.mem s'.mem mb cb ∧ ∃ f, Fresh s'.mem f ∧ f ≤ n + recCharge (rem - recDelta + 30) p m := by
   by_cases hfast : needsProbeC (ksRec p p.side) p m = false ∧ Position.isPawnDrop m = false
-  · obtain ⟨s', e', hb', hf2, hl2, hfr, hro'⟩ := iter_fast (.seq lp4 (.seq lp5 (.seq lp6 (.seq lp7 (.seq lp8 lp9))))) hm hl0 hl1 hl2
+  · obtain ⟨s', e', hb', hf2, hl2, hfr, hro'⟩ := iter_fast hw (.seq lp4 (.seq lp5 (.seq lp6 (.seq lp7 (.seq lp8 lp9))))) hm hl0 hl1 hl2
       hl4 hl6 hl8 hl9 hpos hpb hi hmv hSb hbuf hf (by omega) hro hpb0 hS0 hfast.1 hfast.2
     have hk : specKeep p fuel m = true := by
       have := cKeep_eq p hS hK fuel m hm
       unfold cKeep at this
       rw [if_pos (by simp [hfast.1, hfast.2])] at this
       exact this.symm
-    exact ⟨.cont, s', e', Or.inr rfl, by rw [hk]; simpa using hb', hfr.pos hpm hpc hpos (posBlock_ne_zero hf.1 hpos), hro', hl2, hfr,
+    exact ⟨.cont, s', e', Or.inr rfl, by rw [hk]; simpa using hb', hfr.pos hpm hpc hpos (posBlock_ne_zeroW hw hf.1 hpos), hro', hl2, hfr,
       ⟨n + 2, hf2, by have hrc : 7 ≤ recCharge (rem - recDelta + 30) p m := (by unfold recCharge; split <;> omega); omega⟩⟩
   · have hslow : needsProbeC (ksRec p p.side) p m = true ∨ Position.isPawnDrop m = true := by
       cases h1 : needsProbeC (ksRec p p.side) p m <;> cases h2 : Position.isPawnDrop m <;> simp_all
-    obtain ⟨s', e', hb', hp', hx⟩ := iter_slow hS hK hm fuel rem hrec hl0 hl1 hl2 hl3 hl4 hl6 hl7 hl8 hl9 hpos hpb hi hmv hSb
+    obtain ⟨s', e', hb', hp', hx⟩ := iter_slow hw hS hK hm fuel rem hrec hl0 hl1 hl2 hl3 hl4 hl6 hl7 hl8 hl9 hpos hpb hi hmv hSb
       hbuf htab hf hnc h64 hglobalp hrembig hremub hro hpb0 hS0 hpm hpc hslow
     exact ⟨.normal, s', e', Or.inl rfl, hb', hp', hx⟩
 

@@ -8,7 +8,7 @@ set_option maxRecDepth 100000
 set_option maxHeartbeats 4000000
 
 namespace Shogi.C.Proofs
-variable {posBlock : Nat}
+variable {posBlock : Nat} {w : List UInt8}
 open MiniC Shogi Shogi.C Shogi.Tables
 
 /-- The budget decrease per uchifuzume recursion level.  The child of a
@@ -28,13 +28,14 @@ def recCharge (charge : Nat) (p : Position) (m : Move) : Nat :=
 
 
 structure PInv (s : State) (p : Position) (mb mo cb co cap n : Nat) (L : List (List UInt8)) : Prop where
+  hw : w.length = 12
   l0 : s.locals 0 = some (posPtr' posBlock)
   l1 : s.locals 1 = some (.ptr mb mo)
   l2 : s.locals 2 = some (.int IntTy.u64 cap)
   l6 : s.locals 6 = some (.ptr cb co)
   l7 : s.locals 7 = some (.int IntTy.u32 p.side.idx)
   l10 : s.locals 10 = some (.ptr n 0)
-  mp : s.mem posBlock = some (encode p)
+  mp : s.mem posBlock = some (encodeW p w)
   buf : Buf s.mem mb mo cb co cap L
   tab : TablesIn s.mem
   ro : s.ro = false
@@ -42,17 +43,17 @@ structure PInv (s : State) (p : Position) (mb mo cb co cap n : Nat) (L : List (L
 theorem probe_path (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv : Move) (hm : mv ∈ p.pseudoMoves)
     (hpd : Position.isPawnDrop mv = false)
     {s : State} {mb mo cb co cap n e3 : Nat} {L : List (List UInt8)}
-    (hI : PInv (posBlock := posBlock) s p mb mo cb co cap n L) (hn : s.mem n = some (moveBytes p mv)) (hf : Fresh s.mem (n + 1))
+    (hI : PInv (posBlock := posBlock) (w := w) s p mb mo cb co cap n L) (hn : s.mem n = some (moveBytes p mv)) (hf : Fresh s.mem (n + 1))
     (h64 : n + 8 < 2 ^ 64) (hn0 : n ≠ 0) (hl3 : s.locals 3 = some (.int IntTy.u8 e3))
     (hl11 : s.locals 11 = some (u8 1)) (hl17 : s.locals 17 = some (u8 0)) (hnmb : n ≠ mb) (hncb : n ≠ cb) (he3 : e3 < 256)
     (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb) :
     ∃ s', ExS Gen.prog s (.seq lp3 (.seq lp4 (.seq lp5 (.seq lp6 (.seq lp7 (.seq lp8 lp9)))))) .normal s' ∧
       Buf s'.mem mb mo cb co cap (L ++ (if (p.play mv).inCheck p.side then [] else [moveBytes p mv])) ∧
-      s'.mem posBlock = some (encode p) ∧ s'.ro = false ∧ (∀ x, x < 10 → s'.locals x = s.locals x) ∧
+      s'.mem posBlock = some (encodeW p w) ∧ s'.ro = false ∧ (∀ x, x < 10 → s'.locals x = s.locals x) ∧
       (∀ x, x ≠ 0 → x ≠ mb → x ≠ cb → s.mem x ≠ none → s'.mem x = s.mem x) ∧
       ∃ f, Fresh s'.mem f ∧ f ≤ n + 6 := by
   have hMl : (moveBytes p mv).length = 5 := by cases mv <;> rfl
-  have hnp : n ≠ posBlock := fun e => by rw [e, hI.mp] at hn; have := congrArg (Option.map List.length) hn; simp [encode_length, hMl] at this
+  have hnp : n ≠ posBlock := fun e => by rw [e, hI.mp] at hn; have := congrArg (Option.map List.length) hn; simp [encodeW_length _ hI.hw, hMl] at this
   -- lp3: the fast path is not taken
   have hc3 : EvE Gen.prog s (.land (.un .lnot ⟨32, true⟩ (.var 11)) (.un .lnot ⟨32, true⟩ (.var 17))) (boolVal false) := by
     have := evB_and' (evB_not (EvE.var hl11) (truthy_u8 _)) (truthy_boolVal _)
@@ -71,8 +72,8 @@ theorem probe_path (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv : Mov
   have hpu : posBlock ≠ ub := fun e => by
     have := hf.2.2 ub (Nat.le_refl _); rw [← e, hI.mp] at this; cases this
   -- lp5: make_legal_probe
-  obtain ⟨s5p, e5p, hp5, ho5, hro5, ⟨U, hU, hR⟩, hf5⟩ := make_probe_spec p hS hK mv hm (M := m1) (mvb := n) (ub := ub)
-    (UB := List.replicate 20 0) (by rw [hm1 _ (posBlock_ne_zero hf.1 hI.mp) hpu]; exact hI.mp)
+  obtain ⟨s5p, e5p, hp5, ho5, hro5, ⟨U, hU, hR⟩, hf5⟩ := make_probe_specW (w := w) hI.hw p hS hK mv hm (M := m1) (mvb := n) (ub := ub)
+    (UB := List.replicate 20 0) (by rw [hm1 _ (posBlock_ne_zeroW hI.hw hf.1 hI.mp) hpu]; exact hI.mp)
     (by rw [hm1 _ hn0 (by omega)]; exact hn) Mem.upd_eq (by simp) hf4 (by omega) hn0 hub0 hpu
   let s5 : State := { s4 with mem := s5p.mem }
   have e5 : ExS Gen.prog s4 lp5 .normal s5 :=
@@ -87,12 +88,12 @@ theorem probe_path (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv : Mov
     show s5p.mem x = _; rw [ho5 x a hx2 hxu b, hm1 x a hxu]
   have htab5 : TablesIn s5.mem := by
     have ht := hI.tab
-    exact ⟨by rw [hkeep5 _ (by decide) (posBlock_ne_8192 hI.mp ht.g1).symm (by rw [ht.g1]; simp)]; exact ht.g1,
-      by rw [hkeep5 _ (by decide) (posBlock_ne_8193 hI.mp ht.g2).symm (by rw [ht.g2]; simp)]; exact ht.g2,
-      by rw [hkeep5 _ (by decide) (posBlock_ne_8194 hI.mp ht.g3).symm (by rw [ht.g3]; simp)]; exact ht.g3,
-      by rw [hkeep5 _ (by decide) (posBlock_ne_8195 hI.mp ht.g4).symm (by rw [ht.g4]; simp)]; exact ht.g4,
-      by rw [hkeep5 _ (by decide) (posBlock_ne_8196 hI.mp ht.g5).symm (by rw [ht.g5]; simp)]; exact ht.g5⟩
-  obtain ⟨s6p, e6p, ho6, h06, hn6⟩ := shogi_is_in_check_refines (p.play mv) p.side s5.mem (n + 3) hp5 htab5
+    exact ⟨by rw [hkeep5 _ (by decide) (posBlock_ne_8192W (w := w) hI.hw hI.mp ht.g1).symm (by rw [ht.g1]; simp)]; exact ht.g1,
+      by rw [hkeep5 _ (by decide) (posBlock_ne_8193W (w := w) hI.hw hI.mp ht.g2).symm (by rw [ht.g2]; simp)]; exact ht.g2,
+      by rw [hkeep5 _ (by decide) (posBlock_ne_8194W (w := w) hI.hw hI.mp ht.g3).symm (by rw [ht.g3]; simp)]; exact ht.g3,
+      by rw [hkeep5 _ (by decide) (posBlock_ne_8195W (w := w) hI.hw hI.mp ht.g4).symm (by rw [ht.g4]; simp)]; exact ht.g4,
+      by rw [hkeep5 _ (by decide) (posBlock_ne_8196W (w := w) hI.hw hI.mp ht.g5).symm (by rw [ht.g5]; simp)]; exact ht.g5⟩
+  obtain ⟨s6p, e6p, ho6, h06, hn6⟩ := shogi_is_in_check_refinesW hI.hw (p.play mv) p.side s5.mem (n + 3) hp5 htab5
     (hf5.allocAt (by omega))
   let ic := (p.play mv).inCheck p.side
   let v20 := if ic then true8 else false8
@@ -152,14 +153,14 @@ theorem probe_path (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv : Mov
     ExS.seq (ExS.ite (bc := false) hc7f rfl (ExS.set (EvE.const _)))
       (ExS.ite (bc := false) (EvE.var (v := .int ⟨32, true⟩ 0) (by simp [s7, Locals.upd])) rfl ExS.skip)
   have hm7 : s7.mem = s6p.mem := rfl
-  have hp7 : s7.mem posBlock = some (encode (p.play mv)) := by
-    have hple : posBlock ≤ n := by have := posBlock_lt_of_fresh hf hI.mp; omega
-    rw [hm7, ho6 _ (posBlock_ne_zero hf.1 hI.mp) (by have := posBlock_lt_of_fresh hf hI.mp; omega)]; exact hp5
+  have hp7 : s7.mem posBlock = some (encodeW (p.play mv) w) := by
+    have hple : posBlock ≤ n := by have := posBlock_lt_of_freshW hf hI.mp; omega
+    rw [hm7, ho6 _ (posBlock_ne_zeroW hI.hw hf.1 hI.mp) (by have := posBlock_lt_of_freshW hf hI.mp; omega)]; exact hp5
   have hu7 : s7.mem ub = some U := by rw [hm7, ho6 _ hub0 (by omega)]; exact hU
   have hf7 : Fresh s7.mem (n + 4) := by
     refine ⟨by rw [hm7]; exact h06, by omega, fun x hx => ?_⟩
     rw [hm7, ho6 x (by omega) (by omega)]; exact hf5.2.2 x (by omega)
-  obtain ⟨su, eu, hpu8, hou, hfu⟩ := unmake_spec p hS hK mv hm hp7 hu7 hR hf7 (by omega) hub0 hpu
+  obtain ⟨su, eu, hpu8, hou, hfu⟩ := unmake_specW (w := w) hI.hw p hS hK mv hm hp7 hu7 hR hf7 (by omega) hub0 hpu
   let s8 : State := { s7 with mem := su.mem }
   have e8 : ExS Gen.prog s7 lp8 .normal s8 :=
     ExS.call (vs := [posPtr' posBlock, .ptr ub 0])
@@ -192,7 +193,7 @@ theorem probe_path (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv : Mov
         (EvArgs.cons (EvE.var (by simp [s8, s7, s6, s6a, s5, s4, Locals.upd]; exact hI.l2))
         (EvArgs.cons (EvE.var l10) EvArgs.nil)))
     · simp only [ic] at hic; rw [hic]; simpa using hbA
-    · exact hfrA.pos hpm hpc hpu8 (posBlock_ne_zero hfu.1 hpu8)
+    · exact hfrA.pos hpm hpc hpu8 (posBlock_ne_zeroW hI.hw hfu.1 hpu8)
     · exact hI.ro
     · intro x hx; simp [s8, s7, s6, s6a, s5, s4, Locals.upd, show x ≠ 22 by omega, show x ≠ 19 by omega,
         show x ≠ 20 by omega, show x ≠ 18 by omega]
@@ -316,7 +317,7 @@ theorem sum_charge_le (charge : Nat) (hch : 7 ≤ charge) (α : Type) (test : α
     obligation `(k + 6) + (rem - recDelta) + 2000000 < 2^64` follows from the
     parent's `k + rem + 2000000 < 2^64` because `6 ≤ recDelta`. -/
 def RecSpec (fuel : Nat) (rem : Nat) (q : Position) : Prop :=
-  ∀ (M : Mem) (rb k : Nat), M posBlock = some (encode q) → TablesIn M → Fresh M k → ReplyBuf (posBlock := posBlock) M rb →
+  ∀ (M : Mem) (rb k : Nat), M posBlock = some (encodeW q w) → TablesIn M → Fresh M k → ReplyBuf (posBlock := posBlock) M rb →
     q.inCheck q.side.opp = false →
     k + rem + 2000000 < 2 ^ 64 →
     k + 401 * rem < 2 ^ 64 →
@@ -324,7 +325,7 @@ def RecSpec (fuel : Nat) (rem : Nat) (q : Position) : Prop :=
     ∃ s' cnt k', ExS Gen.prog ⟨frameLocals Gen.generate_legal_mut_internal.params
         [posPtr' posBlock, .ptr rb 0, .int IntTy.u64 7200, .int IntTy.u8 1], M, false⟩
       Gen.generate_legal_mut_internal.body (.ret (some (.int IntTy.u64 cnt))) s' ∧
-      (cnt ≠ 0 ↔ !(Position.legalAux fuel q).isEmpty) ∧ s'.mem posBlock = some (encode q) ∧
+      (cnt ≠ 0 ↔ !(Position.legalAux fuel q).isEmpty) ∧ s'.mem posBlock = some (encodeW q w) ∧
       Fresh s'.mem k' ∧ k' ≤ k + rem ∧
       (∀ x, x ≠ 0 → x ≠ rb → x < k → x ≠ posBlock → M x ≠ none → s'.mem x = M x)
 
@@ -362,20 +363,20 @@ theorem fresh_not_table {M : Mem} {k b : Nat} (hf : Fresh M k) (ht : TablesIn M)
 
 theorem probe_path_drop (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv : Move) (hm : mv ∈ p.pseudoMoves)
     (hpd : Position.isPawnDrop mv = true) (fuel rem : Nat)
-    (hrec : (p.play mv).inCheck (p.play mv).side → RecSpec (posBlock := posBlock) fuel (rem - recDelta) (p.play mv))
+    (hrec : (p.play mv).inCheck (p.play mv).side → RecSpec (posBlock := posBlock) (w := w) fuel (rem - recDelta) (p.play mv))
     {s : State} {mb mo cb co cap n e3 : Nat} {L : List (List UInt8)}
-    (hI : PInv (posBlock := posBlock) s p mb mo cb co cap n L) (hn : s.mem n = some (moveBytes p mv)) (hf : Fresh s.mem (n + 1))
+    (hI : PInv (posBlock := posBlock) (w := w) s p mb mo cb co cap n L) (hn : s.mem n = some (moveBytes p mv)) (hf : Fresh s.mem (n + 1))
     (h64 : n + rem + 2000000 < 2 ^ 64) (hglobalp : (n + 6) + 401 * (rem - recDelta) < 2 ^ 64)
     (hrembig : recDelta ≤ rem) (hremub : rem ≤ 200 * recDelta) (hn0 : n ≠ 0) (hl3 : s.locals 3 = some (.int IntTy.u8 e3))
     {a11 : Nat} (hl11 : s.locals 11 = some (u8 a11)) (hl17 : s.locals 17 = some (u8 1)) (hnmb : n ≠ mb) (hncb : n ≠ cb) (he3 : e3 = 1)
     (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb) :
     ∃ s', ExS Gen.prog s (.seq lp3 (.seq lp4 (.seq lp5 (.seq lp6 (.seq lp7 (.seq lp8 lp9)))))) .normal s' ∧
       Buf s'.mem mb mo cb co cap (L ++ (if specKeep p fuel mv then [moveBytes p mv] else [])) ∧
-      s'.mem posBlock = some (encode p) ∧ s'.ro = false ∧ (∀ x, x < 10 → s'.locals x = s.locals x) ∧
+      s'.mem posBlock = some (encodeW p w) ∧ s'.ro = false ∧ (∀ x, x < 10 → s'.locals x = s.locals x) ∧
       (∀ x, x ≠ 0 → x ≠ mb → x ≠ cb → s.mem x ≠ none → s'.mem x = s.mem x) ∧
       ∃ f, Fresh s'.mem f ∧ f ≤ n + recCharge (rem - recDelta + 30) p mv := by
   have hMl : (moveBytes p mv).length = 5 := by cases mv <;> rfl
-  have hnp : n ≠ posBlock := fun e => by rw [e, hI.mp] at hn; have := congrArg (Option.map List.length) hn; simp [encode_length, hMl] at this
+  have hnp : n ≠ posBlock := fun e => by rw [e, hI.mp] at hn; have := congrArg (Option.map List.length) hn; simp [encodeW_length _ hI.hw, hMl] at this
   -- lp3: the fast path is not taken
   have hc3 : EvE Gen.prog s (.land (.un .lnot ⟨32, true⟩ (.var 11)) (.un .lnot ⟨32, true⟩ (.var 17))) (boolVal false) := by
     have := evB_and' (evB_not (EvE.var hl11) (truthy_u8 _)) (truthy_boolVal _)
@@ -394,8 +395,8 @@ theorem probe_path_drop (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv 
   have hpu : posBlock ≠ ub := fun e => by
     have := hf.2.2 ub (Nat.le_refl _); rw [← e, hI.mp] at this; cases this
   -- lp5: make_legal_probe
-  obtain ⟨s5p, e5p, hp5, ho5, hro5, ⟨U, hU, hR⟩, hf5⟩ := make_probe_spec p hS hK mv hm (M := m1) (mvb := n) (ub := ub)
-    (UB := List.replicate 20 0) (by rw [hm1 _ (posBlock_ne_zero hf.1 hI.mp) hpu]; exact hI.mp)
+  obtain ⟨s5p, e5p, hp5, ho5, hro5, ⟨U, hU, hR⟩, hf5⟩ := make_probe_specW (w := w) hI.hw p hS hK mv hm (M := m1) (mvb := n) (ub := ub)
+    (UB := List.replicate 20 0) (by rw [hm1 _ (posBlock_ne_zeroW hI.hw hf.1 hI.mp) hpu]; exact hI.mp)
     (by rw [hm1 _ hn0 (by omega)]; exact hn) Mem.upd_eq (by simp) hf4 (by omega) hn0 hub0 hpu
   let s5 : State := { s4 with mem := s5p.mem }
   have e5 : ExS Gen.prog s4 lp5 .normal s5 :=
@@ -410,12 +411,12 @@ theorem probe_path_drop (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv 
     show s5p.mem x = _; rw [ho5 x a hx2 hxu b, hm1 x a hxu]
   have htab5 : TablesIn s5.mem := by
     have ht := hI.tab
-    exact ⟨by rw [hkeep5 _ (by decide) (posBlock_ne_8192 hI.mp ht.g1).symm (by rw [ht.g1]; simp)]; exact ht.g1,
-      by rw [hkeep5 _ (by decide) (posBlock_ne_8193 hI.mp ht.g2).symm (by rw [ht.g2]; simp)]; exact ht.g2,
-      by rw [hkeep5 _ (by decide) (posBlock_ne_8194 hI.mp ht.g3).symm (by rw [ht.g3]; simp)]; exact ht.g3,
-      by rw [hkeep5 _ (by decide) (posBlock_ne_8195 hI.mp ht.g4).symm (by rw [ht.g4]; simp)]; exact ht.g4,
-      by rw [hkeep5 _ (by decide) (posBlock_ne_8196 hI.mp ht.g5).symm (by rw [ht.g5]; simp)]; exact ht.g5⟩
-  obtain ⟨s6p, e6p, ho6, h06, hn6⟩ := shogi_is_in_check_refines (p.play mv) p.side s5.mem (n + 3) hp5 htab5
+    exact ⟨by rw [hkeep5 _ (by decide) (posBlock_ne_8192W (w := w) hI.hw hI.mp ht.g1).symm (by rw [ht.g1]; simp)]; exact ht.g1,
+      by rw [hkeep5 _ (by decide) (posBlock_ne_8193W (w := w) hI.hw hI.mp ht.g2).symm (by rw [ht.g2]; simp)]; exact ht.g2,
+      by rw [hkeep5 _ (by decide) (posBlock_ne_8194W (w := w) hI.hw hI.mp ht.g3).symm (by rw [ht.g3]; simp)]; exact ht.g3,
+      by rw [hkeep5 _ (by decide) (posBlock_ne_8195W (w := w) hI.hw hI.mp ht.g4).symm (by rw [ht.g4]; simp)]; exact ht.g4,
+      by rw [hkeep5 _ (by decide) (posBlock_ne_8196W (w := w) hI.hw hI.mp ht.g5).symm (by rw [ht.g5]; simp)]; exact ht.g5⟩
+  obtain ⟨s6p, e6p, ho6, h06, hn6⟩ := shogi_is_in_check_refinesW hI.hw (p.play mv) p.side s5.mem (n + 3) hp5 htab5
     (hf5.allocAt (by omega))
   let ic := (p.play mv).inCheck p.side
   let v20 := if ic then true8 else false8
@@ -470,15 +471,15 @@ theorem probe_path_drop (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv 
   -- the unmake / keep tail, shared by all outcomes of `lp7`
   have tail : ∀ (s7 : State) (U' : List UInt8) (kf : Nat) (keep : Bool), ExS Gen.prog s6 lp7 .normal s7 →
       s7.locals 19 = some (u8 (if keep then 1 else 0)) → (∀ x, x < 19 → s7.locals x = s6.locals x) →
-      s7.mem posBlock = some (encode (p.play mv)) → s7.mem ub = some U → Fresh s7.mem kf → kf + 100000 < 2 ^ 64 →
+      s7.mem posBlock = some (encodeW (p.play mv) w) → s7.mem ub = some U → Fresh s7.mem kf → kf + 100000 < 2 ^ 64 →
       (∀ x, x ≠ 0 → x ≠ posBlock → s.mem x ≠ none → s7.mem x = s.mem x) → s7.ro = false →
       ∃ s', ExS Gen.prog s (.seq lp3 (.seq lp4 (.seq lp5 (.seq lp6 (.seq lp7 (.seq lp8 lp9)))))) .normal s' ∧
         Buf s'.mem mb mo cb co cap (L ++ (if keep then [moveBytes p mv] else [])) ∧
-        s'.mem posBlock = some (encode p) ∧ s'.ro = false ∧ (∀ x, x < 10 → s'.locals x = s.locals x) ∧
+        s'.mem posBlock = some (encodeW p w) ∧ s'.ro = false ∧ (∀ x, x < 10 → s'.locals x = s.locals x) ∧
         (∀ x, x ≠ 0 → x ≠ mb → x ≠ cb → s.mem x ≠ none → s'.mem x = s.mem x) ∧
         ∃ f, Fresh s'.mem f ∧ f ≤ kf + 2 := by
     intro s7 U' kf keep e7 l19k hl7 hp7 hu7 hf7 hkf hk7 hro7
-    obtain ⟨su, eu, hpu8, hou, hfu⟩ := unmake_spec p hS hK mv hm hp7 hu7 hR hf7 (by omega) hub0 hpu
+    obtain ⟨su, eu, hpu8, hou, hfu⟩ := unmake_specW (w := w) hI.hw p hS hK mv hm hp7 hu7 hR hf7 (by omega) hub0 hpu
     let s8 : State := { s7 with mem := su.mem }
     have l0_7 : s7.locals 0 = some (posPtr' posBlock) := by rw [hl7 0 (by omega)]; simp [s6, s6a, s5, s4, Locals.upd]; exact hI.l0
     have e8 : ExS Gen.prog s7 lp8 .normal s8 :=
@@ -514,7 +515,7 @@ theorem probe_path_drop (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv 
       obtain ⟨sA, eA, hbA, hfA, hfrA⟩ := add_move_spec hbuf8 hrd hfu (by omega) hn0
       refine ⟨{ s8 with mem := sA.mem }, hpre (ExS.ite (bc := true) (EvE.var l19') (by simp [hk]; rfl)
         (ExS.call (vs := [.ptr mb mo, .ptr cb co, .int IntTy.u64 cap, .ptr n 0]) ?_ rfl rfl
-          (by rw [show s8.ro = false from hro7]; exact eA) (Or.inl rfl))), by simpa using hbA, hfrA.pos hpm hpc hpu8 (posBlock_ne_zero hfu.1 hpu8),
+          (by rw [show s8.ro = false from hro7]; exact eA) (Or.inl rfl))), by simpa using hbA, hfrA.pos hpm hpc hpu8 (posBlock_ne_zeroW hI.hw hfu.1 hpu8),
           hro7, fun x hx => ?_, fun x a b c d => ?_, ⟨_, hfA, by omega⟩⟩
       rotate_left
       · rw [show ({ s8 with mem := sA.mem } : State).locals x = s7.locals x from rfl, lx x (by omega)]
@@ -530,9 +531,9 @@ theorem probe_path_drop (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv 
         (EvArgs.cons (EvE.var (by rw [lx 2 (by omega)]; simp [s6, s6a, s5, s4, Locals.upd]; exact hI.l2))
         (EvArgs.cons (EvE.var (by rw [lx 10 (by omega)]; exact l10)) EvArgs.nil)))
   have hm6 : s6.mem = s6p.mem := rfl
-  have hp6 : s6.mem posBlock = some (encode (p.play mv)) := by
-    have hple : posBlock ≤ n := by have := posBlock_lt_of_fresh hf hI.mp; omega
-    rw [hm6, ho6 _ (posBlock_ne_zero hf.1 hI.mp) (by have := posBlock_lt_of_fresh hf hI.mp; omega)]; exact hp5
+  have hp6 : s6.mem posBlock = some (encodeW (p.play mv) w) := by
+    have hple : posBlock ≤ n := by have := posBlock_lt_of_freshW hf hI.mp; omega
+    rw [hm6, ho6 _ (posBlock_ne_zeroW hI.hw hf.1 hI.mp) (by have := posBlock_lt_of_freshW hf hI.mp; omega)]; exact hp5
   have hu6 : s6.mem ub = some U := by rw [hm6, ho6 _ hub0 (by omega)]; exact hU
   have hf6 : Fresh s6.mem (n + 4) := by
     refine ⟨by rw [hm6]; exact h06, by omega, fun x hx => ?_⟩
@@ -544,9 +545,9 @@ theorem probe_path_drop (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv 
     rw [hic] at hc7
     have hqs : EvE Gen.prog s6 (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (.int IntTy.u32 q.side.idx) := by
       have l0 : s6.locals 0 = some (posPtr' posBlock) := by simp [s6, s6a, s5, s4, Locals.upd]; exact hI.l0
-      refine EvE.load (pa := .ptr posBlock 96) (EvE.field (EvE.var l0) (by simp [ptrAddN, posPtr', hp6, encode_length])) ?_
-      simp only [load, readBytes, hp6, encode_length, Ty.size, IntTy.bytes]
-      rw [if_pos (by omega), encode_enc, enc_side]
+      refine EvE.load (pa := .ptr posBlock 96) (EvE.field (EvE.var l0) (by simp [ptrAddN, posPtr', hp6, encodeW_length _ hI.hw])) ?_
+      simp only [load, readBytes, hp6, encodeW_length _ hI.hw, Ty.size, IntTy.bytes]
+      rw [if_pos (by omega), encodeW_side_bytes]
       simp only [Res.bind_eq, Res.bind_ok, pure]
       rw [decode_le32 _ (by cases q.side <;> decide)]; rfl
     have htab6 : TablesIn s6.mem := by
@@ -559,7 +560,7 @@ theorem probe_path_drop (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv 
         by rw [k _ (by decide) (by rw [ht.g3]; simp) (ne3 _ (by rw [ht.g3]; simp))]; exact ht.g3,
         by rw [k _ (by decide) (by rw [ht.g4]; simp) (ne3 _ (by rw [ht.g4]; simp))]; exact ht.g4,
         by rw [k _ (by decide) (by rw [ht.g5]; simp) (ne3 _ (by rw [ht.g5]; simp))]; exact ht.g5⟩
-    obtain ⟨sc, ecp, hoc, h0c, _⟩ := shogi_is_in_check_refines q q.side s6.mem (n + 4) hp6 htab6
+    obtain ⟨sc, ecp, hoc, h0c, _⟩ := shogi_is_in_check_refinesW hI.hw q q.side s6.mem (n + 4) hp6 htab6
       (hf6.allocAt (by omega))
     let icq := q.inCheck q.side
     let sc1 : State := { s6 with mem := sc.mem, locals := s6.locals.upd 21 (if icq then true8 else false8) }
@@ -583,7 +584,7 @@ theorem probe_path_drop (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv 
     have hlc : ∀ x, x < 19 → sc2.locals x = s6.locals x := fun x hx => hlc' x (by omega)
     have l19c : sc2.locals 19 = some (u8 (if !ic then 1 else 0)) := by
       rw [hlc' 19 (by omega)]; exact l19
-    have hpc2 : sc2.mem posBlock = some (encode q) := by rw [hmc _ (posBlock_ne_zero hf.1 hI.mp) (by have := posBlock_lt_of_fresh hf hI.mp; omega)]; exact hp6
+    have hpc2 : sc2.mem posBlock = some (encodeW q w) := by rw [hmc _ (posBlock_ne_zeroW hI.hw hf.1 hI.mp) (by have := posBlock_lt_of_freshW hf hI.mp; omega)]; exact hp6
     have huc2 : sc2.mem ub = some U := by rw [hmc _ hub0 (by omega)]; exact hu6
     have hfc2 : Fresh sc2.mem (n + 5) := by
       refine ⟨h0c, by omega, fun x hx => ?_⟩
@@ -615,11 +616,11 @@ theorem probe_path_drop (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv 
         simp only [ma]; rw [Mem.upd_ne b, Mem.upd_ne a]
       have hfa : Fresh ma (n + 6) := hfc2.after_alloc _
       have hta : TablesIn ma := (htc2.upd0 _).upd _ (by rw [Mem.upd_ne (by omega)]; exact hfc2.2.2 _ (Nat.le_refl _))
-      have hpa : ma posBlock = some (encode q) := by rw [hma _ (posBlock_ne_zero hf.1 hI.mp) (by have := posBlock_lt_of_fresh hf hI.mp; omega)]; exact hpc2
+      have hpa : ma posBlock = some (encodeW q w) := by rw [hma _ (posBlock_ne_zeroW hI.hw hf.1 hI.mp) (by have := posBlock_lt_of_freshW hf hI.mp; omega)]; exact hpc2
       have hrb : ReplyBuf (posBlock := posBlock) ma rb := by
         refine ⟨List.replicate 36000 0, Mem.upd_eq, by simp only [List.length_replicate]; omega, ?_, ?_, ?_⟩
         · simp only [rb]; omega
-        · have := posBlock_lt_of_fresh hf hI.mp; omega
+        · have := posBlock_lt_of_freshW hf hI.mp; omega
         · exact fresh_not_table hfc2 htc2 (by simp only [rb]; omega)
       obtain ⟨sr, cnt, kf, er, hcnt, hpr, hfr, hkb, hor⟩ := hrec hicq ma rb (n + 6) hpa hta hfa hrb (by simpa [Position.play, PieceType.handIndex, ic] using hic)
         (by

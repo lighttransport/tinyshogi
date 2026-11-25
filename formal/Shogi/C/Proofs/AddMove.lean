@@ -50,6 +50,10 @@ theorem posBlock_lt_of_fresh {m : Mem} {p : Position} {n : Nat} (hf : Fresh m n)
     (hm : m posBlock = some (encode p)) : posBlock < n :=
   Fresh.lt hf (by rw [hm]; simp)
 
+theorem posBlock_lt_of_freshW {w : List UInt8} {m : Mem} {p : Position} {n : Nat} (hf : Fresh m n)
+    (hm : m posBlock = some (encodeW p w)) : posBlock < n :=
+  Fresh.lt hf (by rw [hm]; simp)
+
 /-- After `alloc` of block `n`. -/
 theorem Fresh.after_alloc {m : Mem} {n : Nat} (h : Fresh m n) (blk : Block) :
     Fresh ((m.upd 0 (encodeLE 8 (n + 1))).upd n blk) (n + 1) := by

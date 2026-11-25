@@ -24,9 +24,15 @@
   (see PLAN.md, M6).
 -/
 import Shogi.C.Proofs.LegalMain
+import Shogi.C.Proofs.R2Reads
+import Shogi.C.Proofs.RecDischarge
+import MiniC.Extend
 
+
+set_option maxHeartbeats 1000000
+set_option maxRecDepth 1000000
 namespace Shogi.C.Proofs
-variable {posBlock : Nat}
+variable {posBlock : Nat} {w : List UInt8}
 open MiniC Shogi Shogi.C
 variable {m : Mem} {b o o' n : Nat} {bs : List UInt8} {blk : Block}
 
@@ -123,13 +129,13 @@ theorem readBytes_write_window (hb : m b = some blk) (hfit : o + bs.length ≤ b
     writes the bytes of a reordering of `legalAux (fuel + 1) p`, returns its length, and
     leaves the position block unchanged.  The recursive uchifuzume replies are assumed
     via `hrec`. -/
-theorem shogi_generate_legal_mut_spec (p : Position) (hS : p.Shaped) (hK : KingsUnique p)
+theorem shogi_generate_legal_mut_spec {w : List UInt8} (hwW : w.length = 12) (p : Position) (hS : p.Shaped) (hK : KingsUnique p)
     (hw : ∀ i, p.hand p.side i < 256) (fuel : Nat)
     (rem : Nat)
     (hrec : ∀ mv ∈ p.pseudoMoves, Position.isPawnDrop mv →
-      (p.play mv).inCheck (p.play mv).side → RecSpec (posBlock := posBlock) fuel (rem - recDelta) (p.play mv))
+      (p.play mv).inCheck (p.play mv).side → RecSpec (posBlock := posBlock) (w := w) fuel (rem - recDelta) (p.play mv))
     {m : Mem} {n cap mb mo : Nat} {blk : Block}
-    (hm : m posBlock = some (encode p)) (ht : TablesIn m) (hf : Fresh m n)
+    (hm : m posBlock = some (encodeW p w)) (ht : TablesIn m) (hf : Fresh m n)
     (hnc : p.inCheck p.side.opp = false)
     (h64 : n + rem + 2000000 < 2 ^ 64)
     (hglobal : n + 401 * rem < 2 ^ 64)
@@ -141,7 +147,7 @@ theorem shogi_generate_legal_mut_spec (p : Position) (hS : p.Shaped) (hK : Kings
       ExS Gen.prog ⟨frameLocals Gen.shogi_generate_legal_mut.params
           [posPtr' posBlock, .ptr mb mo, .int IntTy.u64 cap], m, false⟩
         Gen.shogi_generate_legal_mut.body (.ret (some (.int ⟨64, false⟩ K.length))) s' ∧
-      Buf s'.mem mb mo cb 0 cap K ∧ s'.mem posBlock = some (encode p) ∧
+      Buf s'.mem mb mo cb 0 cap K ∧ s'.mem posBlock = some (encodeW p w) ∧
       (∀ x, x ≠ 0 → x ≠ mb → x < n → x ≠ posBlock → m x ≠ none → s'.mem x = m x) ∧
       ∃ f, Fresh s'.mem f ∧ f ≤ n + rem := by
   let s0 : State := ⟨frameLocals Gen.shogi_generate_legal_mut.params
@@ -167,7 +173,7 @@ theorem shogi_generate_legal_mut_spec (p : Position) (hS : p.Shaped) (hK : Kings
         (EvArgs.cons (EvE.var rfl)
           (EvArgs.cons hne EvArgs.nil)))
   obtain ⟨K, hperm, s', cb, e, hb, hp, hframe, f, hf, hfl⟩ :=
-    generate_legal_refines (fuel := fuel) (mb := mb) (mo := mo) (cap := cap)
+    generate_legal_refines (w := w) hwW (fuel := fuel) (mb := mb) (mo := mo) (cap := cap)
       hS hK hw hcap7200 rem hrec hm ht hf hnc h64 hglobal hrembig hremub hmb hlen hmb0 hcap hpm hmbt
   have e1 : ExS Gen.prog s0
       (.call (some 3) Gen.fid_generate_legal_mut_internal
@@ -243,6 +249,7 @@ theorem shogi_position_copy_active_spec {M : Mem} {src dst : Nat} {SB DB : Block
       (∀ x, x ≠ dst → s'.mem x = M x) ∧
       readBytes s'.mem dst 0 81 = .ok (SB.take 81) ∧
       readBytes s'.mem dst 81 14 = .ok ((SB.drop 81).take 14) ∧
+      readBytes s'.mem dst 95 1 = .ok ((DB.drop 95).take 1) ∧
       readBytes s'.mem dst 96 4 = .ok ((SB.drop 96).take 4) ∧
       readBytes s'.mem dst 100 4 = .ok ((SB.drop 100).take 4) ∧
       readBytes s'.mem dst 104 8 = .ok ((SB.drop 104).take 8) ∧
@@ -723,6 +730,46 @@ theorem shogi_position_copy_active_spec {M : Mem} {src dst : Nat} {SB DB : Block
   have pb100ca : readBytes m4 dst 96 4 = readBytes m3 dst 96 4 :=
     readBytes_write_disjoint hd3 (by rw [hL3, encodeLE_length]; omega)
       (Or.inl (by omega))
+  have pb369845b95 : readBytes m12 dst 95 1 = readBytes m11 dst 95 1 :=
+    readBytes_write_disjoint hd11 (by
+      have hl := take_length_of_le (l := SB.drop 36984) (n := h') (by
+        simp [List.length_drop, hlen]; omega)
+      rw [hL11, hl]; omega)
+      (Or.inl (by omega))
+  have pb328885b95 : readBytes m11 dst 95 1 = readBytes m10 dst 95 1 :=
+    readBytes_write_disjoint hd10 (by
+      have hl := take_length_of_le (l := SB.drop 32888) (n := h') (by
+        simp [List.length_drop, hlen]; omega)
+      rw [hL10, hl]; omega)
+      (Or.inl (by omega))
+  have pb1205b95 : readBytes m10 dst 95 1 = readBytes m9 dst 95 1 :=
+    readBytes_write_disjoint hd9 (by
+      have hl := take_length_of_le (l := SB.drop 120) (n := 8 * h') (by
+        simp [List.length_drop, hlen]; omega)
+      rw [hL9, hl]; omega)
+      (Or.inl (by omega))
+  have pb410805b95 : readBytes m9 dst 95 1 = readBytes m7 dst 95 1 :=
+    readBytes_write_disjoint hd7 (by rw [hL7, encodeLE_length]; omega)
+      (Or.inl (by omega))
+  have pb113cb95 : readBytes m7 dst 95 1 = readBytes m6 dst 95 1 :=
+    readBytes_write_disjoint hd6 (by rw [hL6, encodeLE_length]; omega)
+      (Or.inl (by omega))
+  have pb112cb95 : readBytes m6 dst 95 1 = readBytes m5 dst 95 1 :=
+    readBytes_write_disjoint hd5 (by rw [hL5, encodeLE_length]; omega)
+      (Or.inl (by omega))
+  have pb104cb95 : readBytes m5 dst 95 1 = readBytes m4 dst 95 1 :=
+    readBytes_write_disjoint hd4 (by rw [hL4, encodeLE_length]; omega)
+      (Or.inl (by omega))
+  have pb100cb95 : readBytes m4 dst 95 1 = readBytes m3 dst 95 1 :=
+    readBytes_write_disjoint hd3 (by rw [hL3, encodeLE_length]; omega)
+      (Or.inl (by omega))
+  have hb95 : readBytes m12 dst 95 1 = .ok ((DB.drop 95).take 1) := by
+    have pb96cb95 : readBytes m3 dst 95 1 = readBytes m2 dst 95 1 :=
+      readBytes_write_disjoint hd2 (by
+        simp [List.length_append, List.length_take, List.length_drop, hlen, hlen', encodeLE_length])
+        (Or.inl (by omega))
+    rw [pb369845b95, pb328885b95, pb1205b95, pb410805b95, pb113cb95, pb112cb95, pb104cb95, pb100cb95, pb96cb95]
+    simp [readBytes, hd2, List.length_append, List.length_take, List.length_drop, hlen, hlen']
   have hb96 : readBytes m12 dst 96 4 = .ok ((SB.drop 96).take 4) := by
     rw [pb369845a, pb328885a, pb1205a, pb410805a, pb113ca, pb112ca, pb104ca, pb100ca]
     have h1 : (encodeLE 4 (decodeLE ((SB.drop 96).take 4))).length = 4 := by
@@ -975,7 +1022,7 @@ theorem shogi_position_copy_active_spec {M : Mem} {src dst : Nat} {SB DB : Block
   have eChain : ExS Gen.prog s0 Gen.shogi_position_copy_active.body .normal { s12 with mem := m12 } := by
     refine ExS.seq e0 (ExS.seq e1 (ExS.seq e2 (ExS.seq e3 (ExS.seq e4 (ExS.seq e5
       (ExS.seq e6 (ExS.seq e7 (ExS.seq e8 (ExS.seq e9 (ExS.seq e10 (ExS.seq e11 (ExS.seq e12 e13))))))))))))
-  refine ⟨s', eChain, hfin, hb81, hb81_95, hb96, hb100, hb104, hb112, hb113, hb120, hb32888, hb36984, hb41080,
+  refine ⟨s', eChain, hfin, hb81, hb81_95, hb95, hb96, hb100, hb104, hb112, hb113, hb120, hb32888, hb36984, hb41080,
     blk12, hd12, hL12⟩
 
 
@@ -992,13 +1039,117 @@ theorem take_drop_of_prefix {α : Type _} {l l' : List α} {len o n : Nat}
       _ = (l').take (o + n) := by rw [h]
   rw [ht]
 
+theorem prefix100_of_fields (p : Position) {WB : List UInt8} (hWBL : WB.length = 41088)
+  (h81 : WB.take 81 = (encode p).take 81)
+  (h8114 : (WB.drop 81).take 14 = ((encode p).drop 81).take 14)
+  (h95 : (WB.drop 95).take 1 = ((encode p).drop 95).take 1)
+  (h96 : (WB.drop 96).take 4 = ((encode p).drop 96).take 4) :
+  WB.take 100 = (encode p).take 100 := by
+  have hlenE : (encode p).length = 114 := Shogi.C.encode_length p
+  have h81p : ∀ i (hi : i < 81), WB[i]'(by rw [hWBL]; omega) =
+      (encode p)[i]'(by rw [hlenE]; omega) := by
+    intro i hi
+    have hh := congrArg (fun l : List UInt8 => l.getD i 0) h81
+    have hget : WB.getD i 0 = (encode p).getD i 0 := by
+      simpa [List.getD_eq_getElem?_getD, hi] using hh
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [hWBL]; omega),
+      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [hlenE]; omega)] at hget
+    exact hget
+  have h8114p : ∀ j (hj : j < 14), (WB.drop 81)[j]'(by simp [hWBL]; omega) =
+      ((encode p).drop 81)[j]'(by simp [hlenE]; omega) := by
+    intro j hj
+    have hh := congrArg (fun l : List UInt8 => l.getD j 0) h8114
+    have hget : (WB.drop 81).getD j 0 = ((encode p).drop 81).getD j 0 := by
+      simpa [List.getD_eq_getElem?_getD, hj] using hh
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hWBL]; omega),
+      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hlenE]; omega)] at hget
+    exact hget
+  have h96p : ∀ j (hj : j < 4), (WB.drop 96)[j]'(by simp [hWBL]; omega) =
+      ((encode p).drop 96)[j]'(by simp [hlenE]; omega) := by
+    intro j hj
+    have hh := congrArg (fun l : List UInt8 => l.getD j 0) h96
+    have hget : (WB.drop 96).getD j 0 = ((encode p).drop 96).getD j 0 := by
+      simpa [List.getD_eq_getElem?_getD, hj] using hh
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hWBL]; omega),
+      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hlenE]; omega)] at hget
+    exact hget
+  have h95p : (WB.drop 95)[0]'(by simp [hWBL]) = ((encode p).drop 95)[0]'(by simp [hlenE]) := by
+    have hh := congrArg (fun l : List UInt8 => l.getD 0 0) h95
+    have hget : (WB.drop 95).getD 0 0 = ((encode p).drop 95).getD 0 0 := by simpa using hh
+    rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hWBL]),
+      List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hlenE])] at hget
+    exact hget
+  apply List.ext_getElem
+  · simp [hWBL, hlenE]
+  · intro i h1 h2
+    have hi100 : i < 100 := by simpa [hWBL] using h1
+    simp only [List.getElem_take]
+    by_cases hlt81 : i < 81
+    · exact h81p i hlt81
+    · by_cases hlt95 : i < 95
+      · have hj : i - 81 < 14 := by omega
+        have hh := h8114p (i - 81) hj
+        have heq : 81 + (i - 81) = i := by omega
+        simpa [List.getElem_drop, heq] using hh
+      · by_cases hEq95 : i = 95
+        · subst i
+          simpa [List.getElem_drop] using h95p
+        · have hj : i - 96 < 4 := by omega
+          have hh := h96p (i - 96) hj
+          have heq : 96 + (i - 96) = i := by omega
+          simpa [List.getElem_drop, heq] using hh
+
+theorem take114_eq_encodeW (p : Position) {WB : List UInt8} (hWBL : WB.length = 41088)
+  (hpref100 : WB.take 100 = (encode p).take 100)
+  (h112 : (WB.drop 112).take 1 = ((encode p).drop 112).take 1)
+  (h113 : (WB.drop 113).take 1 = ((encode p).drop 113).take 1) :
+  WB.take 114 = encodeW p ((WB.drop 100).take 12) := by
+  have hlenE : (encode p).length = 114 := Shogi.C.encode_length p
+  have hsplit : WB.take 114 = WB.take 100 ++ (WB.drop 100).take 12 ++ (WB.drop 112).take 2 := by
+    apply List.ext_getElem
+    · simp [hWBL, List.length_take, List.length_append, List.length_drop]
+    · intro i h1 h2
+      simp only [List.getElem_take, List.getElem_append, List.getElem_drop]
+      by_cases hi100 : i < 100
+      · simp [hWBL, hi100]
+        intro h; omega
+      · by_cases hi112 : i < 112
+        · have heq : 100 + (i - 100) = i := by omega
+          simp [hWBL, hi100, hi112, heq]
+        · have heq1 : 100 + 12 + (i - 112) = i := by omega
+          simp [hWBL, hi112, heq1]
+  have hlast : (WB.drop 112).take 2 = (encode p).drop 112 := by
+    apply List.ext_getElem
+    · simp [hWBL, hlenE]
+    · intro i h1 h2
+      simp only [List.getElem_take]
+      cases i with
+      | zero =>
+        have hh := congrArg (fun l : List UInt8 => l.getD 0 0) h112
+        have hget : (WB.drop 112).getD 0 0 = ((encode p).drop 112).getD 0 0 := by simpa using hh
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hWBL]),
+          List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hlenE])] at hget
+        exact hget
+      | succ i =>
+        cases i with
+        | zero =>
+          have hh := congrArg (fun l : List UInt8 => l.getD 0 0) h113
+          have hget : (WB.drop 113).getD 0 0 = ((encode p).drop 113).getD 0 0 := by simpa using hh
+          rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hWBL]),
+            List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by simp [hlenE])] at hget
+          simpa [List.getElem_drop] using hget
+        | succ i =>
+          have hi2 : Nat.succ (Nat.succ i) < 2 := by simpa [hWBL] using h1
+          omega
+  rw [hsplit, hpref100, hlast]
+  rfl
+
 /-- The seven field-byte reads of the 114-byte prefix that the internal generator needs. -/
 def FieldsOK (p : Position) (m : Mem) (b : Nat) : Prop :=
   readBytes m b 0 81 = .ok ((encode p).take 81) ∧
   readBytes m b 81 14 = .ok (((encode p).drop 81).take 14) ∧
+  readBytes m b 95 1 = .ok (((encode p).drop 95).take 1) ∧
   readBytes m b 96 4 = .ok (((encode p).drop 96).take 4) ∧
-  readBytes m b 100 4 = .ok (((encode p).drop 100).take 4) ∧
-  readBytes m b 104 8 = .ok (((encode p).drop 104).take 8) ∧
   readBytes m b 112 1 = .ok (((encode p).drop 112).take 1) ∧
   readBytes m b 113 1 = .ok (((encode p).drop 113).take 1)
 
@@ -1006,9 +1157,8 @@ def FieldsOK (p : Position) (m : Mem) (b : Nat) : Prop :=
 theorem source_fields (p : Position) {SB : Block} (hpref : SB.take (encode p).length = encode p) :
     SB.take 81 = (encode p).take 81 ∧
     (SB.drop 81).take 14 = ((encode p).drop 81).take 14 ∧
+    (SB.drop 95).take 1 = ((encode p).drop 95).take 1 ∧
     (SB.drop 96).take 4 = ((encode p).drop 96).take 4 ∧
-    (SB.drop 100).take 4 = ((encode p).drop 100).take 4 ∧
-    (SB.drop 104).take 8 = ((encode p).drop 104).take 8 ∧
     (SB.drop 112).take 1 = ((encode p).drop 112).take 1 ∧
     (SB.drop 113).take 1 = ((encode p).drop 113).take 1 := by
   have hlen : (encode p).length = 114 := encode_length p
@@ -1022,8 +1172,8 @@ theorem source_fields (p : Position) {SB : Block} (hpref : SB.take (encode p).le
       (SB.drop o).take n = ((encode p).drop o).take n := by
     rw [← hpref]
     exact take_drop_of_prefix rfl (by rwa [hlen])
-  exact ⟨t81, f 81 14 (by decide), f 96 4 (by decide), f 100 4 (by decide),
-    f 104 8 (by decide), f 112 1 (by decide), f 113 1 (by decide)⟩
+  exact ⟨t81, f 81 14 (by decide), f 95 1 (by decide), f 96 4 (by decide),
+    f 112 1 (by decide), f 113 1 (by decide)⟩
 
 /-- The internal generator's contract on a full-size copied work block.
     This is the one gap left in the fid 38 bridge: it holds for the 114-byte
@@ -1033,8 +1183,12 @@ def CopyGenSpec (fuel : Nat) (p : Position) (cap : Nat) : Prop :=
   ∀ (M : Mem) (work moves n : Nat) (WB MB : Block),
     M work = some WB → WB.length = 41088 → FieldsOK p M work →
     M moves = some MB → cap * 5 ≤ MB.length →
-    TablesIn M → Fresh M n →
-    n + 1000000000 < 2 ^ 64 →
+    TablesIn M → Fresh M n → n < 2 ^ 63 → n + 1000000000 < 2 ^ 64 →
+    p.inCheck p.side.opp = false →
+    (∀ {w : List UInt8}, w.length = 12 → ∀ mv ∈ p.pseudoMoves, Position.isPawnDrop mv →
+      (p.play mv).inCheck (p.play mv).side →
+      RecSpec (posBlock := work) (w := w) fuel
+        (recBigEnough + 36 * recDelta - recDelta) (p.play mv)) →
     work ≠ 0 → moves ≠ 0 → moves ≠ work →
     (work < 8192 ∨ 8196 < work) → (moves < 8192 ∨ 8196 < moves) →
     ∃ K : List (List UInt8), ∃ cnt s' cb,
@@ -1044,15 +1198,121 @@ def CopyGenSpec (fuel : Nat) (p : Position) (cap : Nat) : Prop :=
         Gen.generate_legal_mut_internal.body (.ret (some (.int IntTy.u64 cnt))) s' ∧
       Buf s'.mem moves 0 cb 0 cap K
 
+/-- A `Buf` is preserved when every block is extended to a prefix-superset. -/
+theorem Buf.of_memExt {m m' : Mem} {mb mo cb co cap : Nat} {L : List (List UInt8)}
+    (h : MiniC.MemExt m m') (hb : Buf m mb mo cb co cap L) : Buf m' mb mo cb co cap L := by
+  rcases hb.cnt with ⟨cblk, hc, hclen, hcv⟩
+  rcases hb.buf with ⟨blk, hbm, hblen, hbv⟩
+  rcases h.of_some hc with ⟨T, hc'⟩
+  rcases h.of_some hbm with ⟨T', hbm'⟩
+  refine ⟨⟨cblk ++ T, hc', by rw [List.length_append]; omega, ?_⟩,
+    ⟨blk ++ T', hbm', by rw [List.length_append]; omega, ?_⟩, hb.len, hb.ne, hb.mb0, hb.cb0, hb.cap64⟩
+  · rw [List.drop_append, Nat.sub_eq_zero_of_le (by omega : co ≤ cblk.length), List.drop_zero]
+    rw [List.take_append_of_le_length (by simp [List.length_drop]; omega)]
+    exact hcv
+  · rw [List.drop_append, Nat.sub_eq_zero_of_le (by omega : mo ≤ blk.length), List.drop_zero]
+    rw [List.take_append_of_le_length (by simp [List.length_drop]; omega)]
+    exact hbv
+
+/-- **`CopyGenSpec` is discharged**: a full 41088-byte `ShogiPosition` block
+    whose fields agree with `encode p` outside the 12 implementation bytes
+    behaves like the 114-byte `encodeW p w` block. -/
+theorem CopyGenSpec_discharge {posBlock : Nat} (fuel : Nat) (p : Position)
+    (hS : p.Shaped) (hK : KingsUnique p) (hwands : ∀ i : Fin 7, p.hand p.side i < 256)
+    (cap : Nat) (hcap7200 : 7200 ≤ cap) (hcap64 : cap < 2 ^ 64) :
+    CopyGenSpec fuel p cap := by
+  intro M work moves n WB MB hWB hWBL hFields hMB hMBlen ht hf hn h64 hnc hrec
+    hwork0 hmoves0 hmoveswork hworktable hmovestable
+  let w := (WB.drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [hWBL]
+  rcases hFields with ⟨hF81, hF8114, hF95, hF96, hF112, hF113⟩
+  have h81 : WB.take 81 = (encode p).take 81 := by
+    simpa [FieldsOK, readBytes, hWB, hWBL] using hF81
+  have h8114 : (WB.drop 81).take 14 = ((encode p).drop 81).take 14 := by
+    simpa [FieldsOK, readBytes, hWB, hWBL] using hF8114
+  have h95 : (WB.drop 95).take 1 = ((encode p).drop 95).take 1 := by
+    simpa [FieldsOK, readBytes, hWB, hWBL] using hF95
+  have h96 : (WB.drop 96).take 4 = ((encode p).drop 96).take 4 := by
+    simpa [FieldsOK, readBytes, hWB, hWBL] using hF96
+  have h112 : (WB.drop 112).take 1 = ((encode p).drop 112).take 1 := by
+    simpa [FieldsOK, readBytes, hWB, hWBL] using hF112
+  have h113 : (WB.drop 113).take 1 = ((encode p).drop 113).take 1 := by
+    simpa [FieldsOK, readBytes, hWB, hWBL] using hF113
+  have hpref100 : WB.take 100 = (encode p).take 100 :=
+    prefix100_of_fields p hWBL h81 h8114 h95 h96
+  have hpref114 : WB.take 114 = encodeW p w :=
+    take114_eq_encodeW p hWBL hpref100 h112 h113
+  let m0 : Mem := M.upd work (encodeW p w)
+  have hm0p : m0 work = some (encodeW p w) := by dsimp [m0]; rw [Mem.upd_eq]
+  have hworklt : work < n := hf.lt (by rw [hWB]; simp)
+  have hworkNotTable : work ≠ 8192 ∧ work ≠ 8193 ∧ work ≠ 8194 ∧ work ≠ 8195 ∧ work ≠ 8196 := by
+    rcases (show work < 8192 ∨ 8196 < work from by omega) with h | h <;> omega
+  have ht0 : TablesIn m0 := by dsimp [m0]; exact ht.upd_not (encodeW p w) hworkNotTable
+  have hf0 : Fresh m0 n := by
+    refine ⟨?_, hf.2.1, fun x hx => ?_⟩
+    · dsimp [m0]; rw [Mem.upd_ne (Ne.symm hwork0)]; exact hf.1
+    · dsimp [m0]; by_cases hxw : x = work
+      · subst x; exfalso; omega
+      · rw [Mem.upd_ne hxw]; exact hf.2.2 x hx
+  have hm0moves : m0 moves = some MB := by
+    dsimp [m0]; rw [Mem.upd_ne hmoveswork]; exact hMB
+  have hExt : MiniC.MemExt m0 M := by
+    intro b
+    by_cases hb : b = work
+    · subst b
+      refine Or.inr ?_
+      refine ⟨encodeW p w, WB.drop 114, ?_, ?_⟩
+      · dsimp [m0]; rw [Mem.upd_eq]
+      · have hWBsplit : WB = encodeW p w ++ WB.drop 114 := by
+          calc
+            WB = WB.take 114 ++ WB.drop 114 := (List.take_append_drop 114 WB).symm
+            _ = encodeW p w ++ WB.drop 114 := by rw [hpref114]
+        rw [← hWBsplit]
+        exact hWB
+    · cases hbM : M b with
+      | none =>
+        left
+        constructor
+        · dsimp [m0]; rw [Mem.upd_ne hb]; exact hbM
+        · rfl
+      | some B =>
+        right
+        refine ⟨B, [], ?_, ?_⟩
+        · dsimp [m0]; rw [Mem.upd_ne hb, hbM]
+        · simpa using hbM
+  have hrembig : recDelta ≤ recBigEnough + 36 * recDelta := by
+    unfold recDelta recBigEnough; omega
+  have hremub : recBigEnough + 36 * recDelta ≤ 200 * recDelta := by
+    unfold recDelta recBigEnough; omega
+  have h64gen : n + (recBigEnough + 36 * recDelta) + 2000000 < 2 ^ 64 := by
+    unfold recBigEnough recDelta
+    omega
+  have hglobal : n + 401 * (recBigEnough + 36 * recDelta) < 2 ^ 64 := by
+    unfold recBigEnough recDelta
+    omega
+  have hpm0 : work ≠ moves := by
+    intro e; apply hmoveswork; exact e.symm
+  obtain ⟨K, hperm, s1, cb, e0, hb0, hp0, hframe0, f, hf1, hfl⟩ :=
+    generate_legal_refines (posBlock := work) (w := w) hw (fuel := fuel) (mb := moves) (mo := 0) (cap := cap)
+      hS hK hwands hcap7200 (recBigEnough + 36 * recDelta) (hrec hw) hm0p ht0 hf0 hnc h64gen hglobal
+      hrembig hremub hm0moves (by omega) hmoves0 hcap64 hpm0 hmovestable
+  obtain ⟨s', eM, hrel⟩ := MiniC.ExS_mem_ext hExt e0
+  exact ⟨K, K.length, s', cb, hperm, eM, Buf.of_memExt hrel.2.2 hb0⟩
+
 /-- `shogi_generate_legal` (fid 38): guard, allocate the work block, copy the
     position into it, run the internal generator there and return its count.
     The internal call is carried as the explicit hypothesis `CopyGenSpec`;
     discharging it is the remaining full-block generalisation of
     `generate_legal_refines`. -/
 theorem shogi_generate_legal_spec (p : Position) (hS : p.Shaped) (hK : KingsUnique p)
-    (hw : ∀ i, p.hand p.side i < 256) (fuel : Nat) (cap : Nat)
+    (hw : ∀ i : Fin 7, p.hand p.side i < 256) (fuel : Nat) (cap : Nat)
     (Hcall : CopyGenSpec fuel p cap) (hcap7200 : 7200 ≤ cap) (hcap64 : cap < 2 ^ 64)
     {M : Mem} {pos moves n : Nat} {SB MB : Block}
+    (hn : n < 2 ^ 63) (hn1 : n + 1 < 2 ^ 63) (hnc : p.inCheck p.side.opp = false)
+    (hrec : ∀ {w : List UInt8}, w.length = 12 → ∀ mv ∈ p.pseudoMoves, Position.isPawnDrop mv →
+      (p.play mv).inCheck (p.play mv).side →
+      RecSpec (posBlock := n) (w := w) fuel
+        (recBigEnough + 36 * recDelta - recDelta) (p.play mv))
     (hsrc : M pos = some SB) (hlen : SB.length = 41088)
     (hpref : SB.take (encode p).length = encode p)
     (ht : TablesIn M) (hf : Fresh M n)
@@ -1107,8 +1367,10 @@ theorem shogi_generate_legal_spec (p : Position) (hS : p.Shaped) (hK : KingsUniq
   let t3 := t2.2
   let hb81_95 := t3.1
   let t4 := t3.2
-  let hb96 := t4.1
-  let t5 := t4.2
+  let hb95 := t4.1
+  let t4b := t4.2
+  let hb96 := t4b.1
+  let t5 := t4b.2
   let hb100 := t5.1
   let t6 := t5.2
   let hb104 := t6.1
@@ -1134,18 +1396,45 @@ theorem shogi_generate_legal_spec (p : Position) (hS : p.Shaped) (hK : KingsUniq
   have hcopy : ExS Gen.prog s1 (.call none 37 [(.var 3), (.var 0)]) .normal s2 := by
     have hf37 : Gen.prog Gen.fid_shogi_position_copy_active = some Gen.shogi_position_copy_active := rfl
     have hlen37 : Gen.shogi_position_copy_active.params.length = 2 := rfl
-    exact ExS.call hargs1 hf37 hlen37 (by simpa [s2, s1] using ec) (Or.inl rfl)
+    dsimp only [s1, s2]
+    exact ExS.call hargs1 hf37 hlen37 ec (Or.inl rfl)
   have hprefF := source_fields p hpref
-  rcases hprefF with ⟨t81, t81_14, t96, t100, t104, t112, t113⟩
+  rcases hprefF with ⟨t81, t81_14, t95, t96, t112, t113⟩
+  have hbyte95 : ((List.replicate 41088 (0 : UInt8)).drop 95).take 1 = ((encode p).drop 95).take 1 := by
+    have hdb : ((List.replicate 41088 (0 : UInt8)).drop 95).take 1 = ([0] : List UInt8) := by simp
+    have henc : ((encode p).drop 95).take 1 = ([0] : List UInt8) := by
+      apply List.ext_getElem
+      · simp [Shogi.C.encode_length]
+      · intro i h1 h2
+        have hi1 : i < 1 := by simpa [Shogi.C.encode_length] using h1
+        have hi0 : i = 0 := by omega
+        subst i
+        have hh : (encode p)[95]'(by rw [Shogi.C.encode_length]; omega) = 0 := by
+          unfold encode
+          simp only [Gen.off_side, Gen.off_king_square]
+          simp [List.length_map, List.length_finRange, le32]
+        simpa [List.getElem_drop] using hh
+    exact hdb.trans henc.symm
   have hFields : FieldsOK p s2.mem n := by
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simpa [s2, sc, t81] using hb81
-    · simpa [s2, sc, t81_14] using hb81_95
-    · simpa [s2, sc, t96] using hb96
-    · simpa [s2, sc, t100] using hb100
-    · simpa [s2, sc, t104] using hb104
-    · simpa [s2, sc, t112] using hb112
-    · simpa [s2, sc, t113] using hb113
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+    · change readBytes sc.mem n 0 81 = .ok ((encode p).take 81)
+      rw [← t81]
+      exact hb81
+    · change readBytes sc.mem n 81 14 = .ok (((encode p).drop 81).take 14)
+      rw [← t81_14]
+      exact hb81_95
+    · change readBytes sc.mem n 95 1 = .ok (((encode p).drop 95).take 1)
+      rw [← hbyte95]
+      exact hb95
+    · change readBytes sc.mem n 96 4 = .ok (((encode p).drop 96).take 4)
+      rw [← t96]
+      exact hb96
+    · change readBytes sc.mem n 112 1 = .ok (((encode p).drop 112).take 1)
+      rw [← t112]
+      exact hb112
+    · change readBytes sc.mem n 113 1 = .ok (((encode p).drop 113).take 1)
+      rw [← t113]
+      exact hb113
   have hmoves_lt_n : moves < n := hf.lt (by rw [hmoves]; simp)
   have hmoves_ne_n : moves ≠ n := by omega
   have hmoves2 : s2.mem moves = some MB := by
@@ -1182,8 +1471,10 @@ theorem shogi_generate_legal_spec (p : Position) (hS : p.Shaped) (hK : KingsUniq
       rw [Mem.upd_ne (by omega : x ≠ n), Mem.upd_ne (by omega : x ≠ 0)]
       exact hf.2.2 x (by omega)
   obtain ⟨K, cnt, s3, cb, hperm, ecall, hbuf⟩ :=
-    Hcall s2.mem n moves (n + 1) WB MB hWBC hWBL hFields hmoves2 hlenM ht2 hf2
-      h64succ hn0 hmoves0 hmoves_ne_n
+    Hcall s2.mem n moves (n + 1) WB MB hWBC hWBL hFields hmoves2 hlenM ht2 hf2 hn1 h64succ hnc (by
+      intro w hw mv hmv hpd hc
+      exact hrec hw mv hmv hpd hc)
+      hn0 hmoves0 hmoves_ne_n
       (fresh_not_table hf ht (Nat.le_refl n)) hmbt
   have hencarg : EvE Gen.prog s2 (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
       (.const (.int ⟨32, true⟩ 1)) (.const (.int ⟨32, true⟩ 0)))) (.int IntTy.u8 1) := by

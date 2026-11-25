@@ -3,9 +3,10 @@
   computes `needsProbeC`.
 -/
 import Shogi.C.Proofs.FastGlue
+import Shogi.C.Proofs.R2Reads
 
 namespace Shogi.C.Proofs
-variable {posBlock : Nat}
+variable {posBlock : Nat} {w : List UInt8}
 open MiniC Shogi Shogi.C Shogi.Tables
 
 section bools
@@ -81,10 +82,10 @@ theorem pd_spec {s : State} {p : Position} {m : Move} {n : Nat}
   rw [hval] at hall
   exact ExS.set hall
 
-theorem np_spec {s : State} {p : Position} {m : Move} {n Sb : Nat} (hm : m ∈ p.pseudoMoves)
+theorem np_spec {s : State} {p : Position} {m : Move} {n Sb : Nat} (hw : w.length = 12) (hm : m ∈ p.pseudoMoves)
     (hl0 : s.locals 0 = some (posPtr' posBlock)) (hl8 : s.locals 8 = some (.ptr Sb 0)) (hSb : s.mem Sb = some (ksRec p p.side))
     (hl10 : s.locals 10 = some (.ptr n 0)) (hn : s.mem n = some (moveBytes p m))
-    (hpos : s.mem posBlock = some (encode p)) :
+    (hpos : s.mem posBlock = some (encodeW p w)) :
     ∃ s', ExS Gen.prog s npSeg .normal s' ∧ s'.mem = s.mem ∧ s'.ro = s.ro ∧
       s'.locals 11 = some (u8 (if needsProbeC (ksRec p p.side) p m then 1 else 0)) ∧
       (∀ x, x < 11 → s'.locals x = s.locals x) := by
@@ -161,9 +162,9 @@ theorem np_spec {s : State} {p : Position} {m : Move} {n Sb : Nat} (hm : m ∈ p
       -- the type of the moving piece
       have hfrom := ev_blk_u8 hl10 hn (k := 0) (by omega)
       rw [hm0] at hfrom
-      have hle := encode_length p
-      have hbd := ev_pos_u (base := 0) (P := encode p) hle hl0 hpos (t := IntTy.u8) rfl hfrom (by omega)
-      rw [Nat.zero_add, encode_board p sq.val hsq] at hbd
+      have hle := encodeW_length p hw
+      have hbd := ev_pos_u (base := 0) (P := encodeW p w) hle hl0 hpos (t := IntTy.u8) rfl hfrom (by omega)
+      rw [Nat.zero_add, encodeW_getD_board p (w := w) sq] at hbd
       simp only [Fin.eta, hpc, pieceByte] at hbd
       rw [toNat_toUInt8_lt _ (piece_code_lt pc)] at hbd
       let t1 : State := { s with locals := s.locals.upd 12 (u32 pc.type.code) }

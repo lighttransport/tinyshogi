@@ -7,7 +7,7 @@ set_option maxRecDepth 100000
 set_option maxHeartbeats 4000000
 
 namespace Shogi.C.Proofs
-variable {posBlock : Nat}
+variable {posBlock : Nat} {w : List UInt8}
 open MiniC Shogi Shogi.C Shogi.Tables
 
 def keepBytes (p : Position) (fuel : Nat) (Ms : List Move) : List (List UInt8) :=
@@ -20,10 +20,10 @@ def RB : Nat := 1000000100
 def loopBudget (charge : Nat) : Nat := 7200 * 7 + charge + 2000000200
 
 theorem legal_loop {p : Position} {fuel : Nat} {Ms : List Move} {pb cntb Sb mb mo cb co cap : Nat}
-    {PB CB : List UInt8} (hS : p.Shaped) (hK : KingsUnique p)
+    {PB CB : List UInt8} (hw : w.length = 12) (hS : p.Shaped) (hK : KingsUnique p)
     (hMs : ∀ m ∈ Ms, m ∈ p.pseudoMoves)
     (rem0 n0 : Nat) (hglobal : n0 + 400 * rem0 < 2 ^ 64) (hrembig : recDelta ≤ rem0) (hrem0ub : rem0 ≤ 200 * recDelta)
-    (hrec : ∀ m ∈ Ms, Position.isPawnDrop m → (p.play m).inCheck (p.play m).side → RecSpec (posBlock := posBlock) fuel (rem0 - recDelta) (p.play m))
+    (hrec : ∀ m ∈ Ms, Position.isPawnDrop m → (p.play m).inCheck (p.play m).side → RecSpec (posBlock := posBlock) (w := w) fuel (rem0 - recDelta) (p.play m))
     (hcnt : Ms.length < 2 ^ 64) (hPB : 5 * Ms.length ≤ PB.length)
     (hmv : ∀ j (hj : j < Ms.length), (PB.drop (5 * j)).take 5 = moveBytes p Ms[j])
     (hpb0 : pb ≠ 0) (hS0 : Sb ≠ 0) (hc0 : cntb ≠ 0) (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb)
@@ -34,12 +34,12 @@ theorem legal_loop {p : Position} {fuel : Nat} {Ms : List Move} {pb cntb Sb mb m
       s.locals 3 = some (.int IntTy.u8 1) → s.locals 4 = some (.ptr pb 0) → s.locals 5 = some (.ptr cntb 0) →
       s.locals 6 = some (.ptr cb co) → s.locals 7 = some (.int IntTy.u32 p.side.idx) →
       s.locals 8 = some (.ptr Sb 0) → s.locals 9 = some (.int IntTy.u64 i) →
-      s.mem posBlock = some (encode p) → s.mem pb = some PB → s.mem Sb = some (ksRec p p.side) →
+      s.mem posBlock = some (encodeW p w) → s.mem pb = some PB → s.mem Sb = some (ksRec p p.side) →
       s.mem cntb = some CB → readBytes s.mem cntb 0 8 = .ok (encodeLE 8 Ms.length) →
       Buf s.mem mb mo cb co cap L → TablesIn s.mem → Fresh s.mem n → p.inCheck p.side.opp = false →
       ((Ms.drop i).map (recCharge (rem0 - recDelta + 30) p)).sum + 2000000200 ≤ rem → n + rem ≤ n0 + rem0 → s.ro = false →
       ∃ s', ExS Gen.prog s (.loop lpBody lpStep) .normal s' ∧
-        Buf s'.mem mb mo cb co cap (L ++ keepBytes p fuel (Ms.drop i)) ∧ s'.mem posBlock = some (encode p) ∧
+        Buf s'.mem mb mo cb co cap (L ++ keepBytes p fuel (Ms.drop i)) ∧ s'.mem posBlock = some (encodeW p w) ∧
         s'.locals 6 = s.locals 6 ∧ Frame s.mem s'.mem mb cb ∧
         ∃ f, Fresh s'.mem f ∧ f ≤ n + rem := by
   have hcond : ∀ (s : State) (i : Nat), s.locals 9 = some (.int IntTy.u64 i) → s.locals 5 = some (.ptr cntb 0) →
@@ -72,7 +72,7 @@ theorem legal_loop {p : Position} {fuel : Nat} {Ms : List Move} {pb cntb Sb mb m
         unfold recDelta at hrembig hrem0ub ⊢
         omega
       exact Nat.lt_of_le_of_lt hle hglobal
-    obtain ⟨o, s1, e1, ho, hb1, hp1, hro1, hl1, hfr1, f, hf1, hfb⟩ := iter_one hS hK (hMs m hmi) fuel rem0 (hrec m hmi)
+    obtain ⟨o, s1, e1, ho, hb1, hp1, hro1, hl1, hfr1, f, hf1, hfb⟩ := iter_one hw hS hK (hMs m hmi) fuel rem0 (hrec m hmi)
       h0 h1 h2 h3 h4 h6 h7 h8 h9 hp hpb (by omega) (hmv i hi) hSb hb ht hf hnc h64iter hglobalp hrembig hrem0ub hro hpb0 hS0 hpm hpc
     let s2 : State := { s1 with locals := s1.locals.upd 9 (.int IntTy.u64 (i + 1)) }
     have es : ExS Gen.prog s1 lpStep .normal s2 := by

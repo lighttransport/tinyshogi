@@ -5,9 +5,10 @@ import Shogi.C.Proofs.GenPseudo
 import Shogi.C.Proofs.OneCheckDrop
 import Shogi.MoveCount
 
+set_option maxHeartbeats 8000000
 namespace Shogi.C.Proofs
 set_option maxRecDepth 200000
-variable {posBlock : Nat}
+variable {posBlock : Nat} {w : List UInt8}
 open MiniC Shogi Shogi.C
 
 theorem Buf.of_eq {m m' : Mem} {mb mo cb co cap : Nat} {L : List (List UInt8)} (h : Buf m mb mo cb co cap L)
@@ -26,11 +27,11 @@ theorem readBytes_of_eq {m m' : Mem} {b : Nat} (h : m' b = m b) (o k : Nat) :
     `RecSpec` for the checking pawn drops only (the C recurses exactly there)
     and at most 7200 pseudo moves. -/
 theorem generate_legal_main {p : Position} {fuel : Nat} {m : Mem} {n mb mo cap : Nat} {blk : Block}
-    (hS : p.Shaped) (hK : KingsUnique p) (hw : ∀ i, p.hand p.side i < 256)
+    (hwW : w.length = 12) (hS : p.Shaped) (hK : KingsUnique p) (hw : ∀ i, p.hand p.side i < 256)
     (rem : Nat)
     (hrec : ∀ mv ∈ p.pseudoMoves, Position.isPawnDrop mv →
-      (p.play mv).inCheck (p.play mv).side → RecSpec (posBlock := posBlock) fuel (rem - recDelta) (p.play mv))
-    (hm : m posBlock = some (encode p)) (ht : TablesIn m) (hf : Fresh m n)
+      (p.play mv).inCheck (p.play mv).side → RecSpec (posBlock := posBlock) (w := w) fuel (rem - recDelta) (p.play mv))
+    (hm : m posBlock = some (encodeW p w)) (ht : TablesIn m) (hf : Fresh m n)
     (hnc : p.inCheck p.side.opp = false)
     (h64 : n + rem + 2000000 < 2 ^ 64)
     (hglobal : n + 401 * rem < 2 ^ 64)
@@ -41,7 +42,7 @@ theorem generate_legal_main {p : Position} {fuel : Nat} {m : Mem} {n mb mo cap :
       ⟨frameLocals Gen.generate_legal_mut_internal.params [posPtr' posBlock, .ptr mb mo, .int IntTy.u64 cap, .int IntTy.u8 1],
         m, false⟩ Gen.generate_legal_mut_internal.body
       (.ret (some (.int ⟨64, false⟩ (min (keepBytes p fuel Ms).length cap)))) s' ∧
-      Buf s'.mem mb mo cb 0 cap (keepBytes p fuel Ms) ∧ s'.mem posBlock = some (encode p) ∧
+      Buf s'.mem mb mo cb 0 cap (keepBytes p fuel Ms) ∧ s'.mem posBlock = some (encodeW p w) ∧
       (∀ x, x ≠ 0 → x ≠ mb → x < n → x ≠ posBlock → m x ≠ none → s'.mem x = m x) ∧
       ∃ f, Fresh s'.mem f ∧ f ≤ n + rem := by
   obtain ⟨Ms, hperm, hpc⟩ := pseudoC_moves p hw
@@ -55,10 +56,10 @@ theorem generate_legal_main {p : Position} {fuel : Nat} {m : Mem} {n mb mo cap :
   have hmbn : mb < n := hf.lt (by rw [hmb]; simp)
   -- prologue
   obtain ⟨sa, sb, ea, eb, hbP, hfP, l4, l5, lP, roP, frP⟩ := legal_prologue (s := s0) hf (by unfold recDelta at hrembig; omega) rfl
-  have hmP : sb.mem posBlock = some (encode p) := by rw [frP _ (posBlock_ne_zero hf.1 hm) (by omega) (by omega)]; exact hm
+  have hmP : sb.mem posBlock = some (encodeW p w) := by rw [frP _ (posBlock_ne_zeroW hwW hf.1 hm) (by omega) (by omega)]; exact hm
   have l0 : sb.locals 0 = some (posPtr' posBlock) := by rw [lP 0 (by decide) (by decide)]; rfl
   -- pseudo generation
-  obtain ⟨sc, n1, ec, lc, roc, hbc, hfc, hn1, frc⟩ := legal_call_pseudo (p := p) l0 l4 l5 hbP hfP
+  obtain ⟨sc, n1, ec, lc, roc, hbc, hfc, hn1, frc⟩ := legal_call_pseudoW (w := w) hwW (p := p) l0 l4 l5 hbP hfP
     (by unfold recDelta at hrembig; omega) hmP (by omega) (by omega) (by rw [roP])
   rw [hpc] at hbc
   obtain ⟨hrc, PB, hPB, hPBl, hmv⟩ := buf_bridge hbc hMl
@@ -66,8 +67,8 @@ theorem generate_legal_main {p : Position} {fuel : Nat} {m : Mem} {n mb mo cap :
   have hmc : sc.mem mb = some blk := by
     rw [frc mb hmb0 (by omega) (by omega) (by rw [frP _ hmb0 (by omega) (by omega)]; show m mb ≠ none; rw [hmb]; simp),
       frP _ hmb0 (by omega) (by omega)]; exact hmb
-  have hmcP : sc.mem posBlock = some (encode p) := by
-    rw [frc _ (posBlock_ne_zero hf.1 hm) (by omega) (by omega) (by rw [hmP]; simp)]; exact hmP
+  have hmcP : sc.mem posBlock = some (encodeW p w) := by
+    rw [frc _ (posBlock_ne_zeroW hwW hf.1 hm) (by omega) (by omega) (by rw [hmP]; simp)]; exact hmP
   have htc : TablesIn sc.mem := (ht.of_eq fun g a b => frP g (by omega) (by omega) (by omega)).of_frame frc
     (Or.inr (by omega)) (Or.inr (by omega))
   -- count = 0
@@ -75,8 +76,8 @@ theorem generate_legal_main {p : Position} {fuel : Nat} {m : Mem} {n mb mo cap :
     (by rw [roc, roP]) hmc hlen hmb0 hcap
   have kd : ∀ b, b ≠ 0 → b ≠ n1 → sd.mem b = sc.mem b := frd
   -- mover and king safety
-  obtain ⟨se, sf, ee, ef, hSb, l7, l8, lf, rof, frf, hff⟩ := legal_safety (s := sd) (p := p) (n := n1 + 1)
-    (by rw [ld 0 (by decide), lc, l0]) (by rw [kd _ (posBlock_ne_zero hf.1 hm) (by omega)]; exact hmcP)
+  obtain ⟨se, sf, ee, ef, hSb, l7, l8, lf, rof, frf, hff⟩ := legal_safetyW (w := w) hwW (s := sd) (p := p) (n := n1 + 1)
+    (by rw [ld 0 (by decide), lc, l0]) (by rw [kd _ (posBlock_ne_zeroW hwW hf.1 hm) (by omega)]; exact hmcP)
     (htc.of_eq fun g a b => kd g (by omega) (by omega)) hfd (by unfold recDelta at hrembig; omega) (by rw [rod, roc, roP])
   have kf : ∀ b, b ≠ 0 → b ≠ n1 → b ≠ n1 + 1 → b ≠ n1 + 2 → sf.mem b = sc.mem b := fun b a c d e => by
     rw [frf b a d e, kd b a c]
@@ -88,7 +89,7 @@ theorem generate_legal_main {p : Position} {fuel : Nat} {m : Mem} {n mb mo cap :
   obtain ⟨CB, hCB, _⟩ := hbc.cnt
   have hMs : ∀ mv ∈ Ms, mv ∈ p.pseudoMoves := fun mv h => hperm.subset h
   have hn1b : n1 ≤ n + 2 + 40000 := hn1
-  obtain ⟨s', el, hb', hp', h6', hfrl, f', hf', hfb⟩ := legal_loop (fuel := fuel) (pb := n) (cntb := n + 1) (Sb := n1 + 1) (mb := mb)
+  obtain ⟨s', el, hb', hp', h6', hfrl, f', hf', hfb⟩ := legal_loop (w := w) hwW (fuel := fuel) (pb := n) (cntb := n + 1) (Sb := n1 + 1) (mb := mb)
     (mo := mo) (cb := n1) (co := 0) (cap := cap) (PB := PB) (CB := CB) hS hK hMs
     rem (n1 + 3) (by
       have hx : n1 + 3 ≤ n + 1000000 := by omega
@@ -103,7 +104,7 @@ theorem generate_legal_main {p : Position} {fuel : Nat} {m : Mem} {n mb mo cap :
     (by rw [lg 5 (by decide), lf 5 (by decide) (by decide), ld 5 (by decide), lc]; exact l5)
     (by rw [lg 6 (by decide), lf 6 (by decide) (by decide)]; exact l6)
     (by rw [lg 7 (by decide)]; exact l7) (by rw [lg 8 (by decide)]; exact l8) (by simp [sg, Locals.upd])
-    (by show sf.mem _ = _; rw [kf _ (posBlock_ne_zero hf.1 hm) (by omega) (by omega) (by omega)]; exact hmcP)
+    (by show sf.mem _ = _; rw [kf _ (posBlock_ne_zeroW hwW hf.1 hm) (by omega) (by omega) (by omega)]; exact hmcP)
     (by show sf.mem _ = _; rw [kf _ hn0 (by omega) (by omega) (by omega)]; exact hPB)
     hSb
     (by show sf.mem _ = _; rw [kf _ (by omega) (by omega) (by omega) (by omega)]; exact hCB)
@@ -154,12 +155,12 @@ theorem generate_legal_main {p : Position} {fuel : Nat} {m : Mem} {n mb mo cap :
     array of at least 7200 moves, `generate_legal_mut_internal` writes the
     bytes of a reordering of `legalAux (fuel + 1) p` and returns its length. -/
 theorem generate_legal_refines {p : Position} {fuel : Nat} {m : Mem} {n mb mo cap : Nat} {blk : Block}
-    (hS : p.Shaped) (hK : KingsUnique p) (hw : ∀ i, p.hand p.side i < 256)
+    (hwW : w.length = 12) (hS : p.Shaped) (hK : KingsUnique p) (hw : ∀ i, p.hand p.side i < 256)
     (hcap600 : 7200 ≤ cap)
     (rem : Nat)
     (hrec : ∀ mv ∈ p.pseudoMoves, Position.isPawnDrop mv →
-      (p.play mv).inCheck (p.play mv).side → RecSpec (posBlock := posBlock) fuel (rem - recDelta) (p.play mv))
-    (hm : m posBlock = some (encode p)) (ht : TablesIn m) (hf : Fresh m n)
+      (p.play mv).inCheck (p.play mv).side → RecSpec (posBlock := posBlock) (w := w) fuel (rem - recDelta) (p.play mv))
+    (hm : m posBlock = some (encodeW p w)) (ht : TablesIn m) (hf : Fresh m n)
     (hnc : p.inCheck p.side.opp = false)
     (h64 : n + rem + 2000000 < 2 ^ 64)
     (hglobal : n + 401 * rem < 2 ^ 64)
@@ -169,11 +170,11 @@ theorem generate_legal_refines {p : Position} {fuel : Nat} {m : Mem} {n mb mo ca
     ∃ K : List (List UInt8), K.Perm ((Position.legalAux (fuel + 1) p).map (moveBytes p)) ∧ ∃ s' cb, ExS Gen.prog
       ⟨frameLocals Gen.generate_legal_mut_internal.params [posPtr' posBlock, .ptr mb mo, .int IntTy.u64 cap, .int IntTy.u8 1],
         m, false⟩ Gen.generate_legal_mut_internal.body (.ret (some (.int ⟨64, false⟩ K.length))) s' ∧
-      Buf s'.mem mb mo cb 0 cap K ∧ s'.mem posBlock = some (encode p) ∧
+      Buf s'.mem mb mo cb 0 cap K ∧ s'.mem posBlock = some (encodeW p w) ∧
       (∀ x, x ≠ 0 → x ≠ mb → x < n → x ≠ posBlock → m x ≠ none → s'.mem x = m x) ∧
       ∃ f, Fresh s'.mem f ∧ f ≤ n + rem := by
   obtain ⟨Ms, hperm, s', cb, e, hb, hp, hframe, f, hf, hflimit⟩ :=
-    generate_legal_main (fuel := fuel) hS hK hw rem hrec hm ht hf hnc h64 hglobal hrembig hremub hmb hlen hmb0 hcap hpm hmbt
+    generate_legal_main (w := w) hwW (fuel := fuel) hS hK hw rem hrec hm ht hf hnc h64 hglobal hrembig hremub hmb hlen hmb0 hcap hpm hmbt
   have hk : (keepBytes p fuel Ms).length ≤ cap := by
     have : (keepBytes p fuel Ms).length ≤ Ms.length := List.length_filterMap_le _ _
     have := hperm.length_eq

@@ -28,6 +28,26 @@ theorem generate_pseudo_wrap {p : Position} {m : Mem} {mb mo cb co cap n : Nat}
     .int IntTy.u64 cap]) (EvArgs.cons (EvE.var rfl) (EvArgs.cons hside (EvArgs.cons (EvE.var rfl)
       (EvArgs.cons (EvE.var rfl) (EvArgs.cons (EvE.var rfl) EvArgs.nil))))) rfl rfl eg (Or.inl rfl), hb, hf', hn', hfr⟩
 
+theorem generate_pseudo_wrapW {w : List UInt8} (hw : w.length = 12) {p : Position} {m : Mem} {mb mo cb co cap n : Nat}
+    {L : List (List UInt8)} (hbuf : Buf m mb mo cb co cap L) (hf : Fresh m n) (h64 : n + 4000000100 < 2 ^ 64)
+    (hm : m posBlock = some (encodeW p w)) (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb) :
+    ∃ s' n', ExS Gen.prog ⟨frameLocals Gen.generate_pseudo.params
+        [posPtr' posBlock, .ptr mb mo, .ptr cb co, .int IntTy.u64 cap], m, false⟩
+      Gen.generate_pseudo.body .normal s' ∧
+      Buf s'.mem mb mo cb co cap (L ++ pseudoC p p.side) ∧ Fresh s'.mem n' ∧ n' ≤ n + 40000 ∧
+      Frame m s'.mem mb cb := by
+  obtain ⟨sg, n', eg, hb, hf', hn', hfr⟩ := generate_pseudo_specW (w := w) hw (p := p) (c := p.side) hbuf hf (by omega) hm hpm hpc
+  let s0 : State := ⟨frameLocals Gen.generate_pseudo.params [posPtr' posBlock, .ptr mb mo, .ptr cb co, .int IntTy.u64 cap], m, false⟩
+  have hside : EvE Gen.prog s0 (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 p.side.idx) := by
+    refine EvE.load (pa := .ptr posBlock 96) (EvE.field (EvE.var rfl) (by simp [s0, ptrAddN, posPtr', hm, encodeW_length p hw])) ?_
+    simp only [load, readBytes, s0, hm, encodeW_length p hw, Ty.size, IntTy.bytes]
+    rw [if_pos (by omega), encodeW_side_bytes]
+    simp only [Res.bind_eq, Res.bind_ok, pure]
+    rw [decode_le32 _ (by cases p.side <;> decide)]; rfl
+  refine ⟨{ s0 with mem := sg.mem }, n', ExS.call (vs := [posPtr' posBlock, u32 p.side.idx, .ptr mb mo, .ptr cb co,
+    .int IntTy.u64 cap]) (EvArgs.cons (EvE.var rfl) (EvArgs.cons hside (EvArgs.cons (EvE.var rfl)
+      (EvArgs.cons (EvE.var rfl) (EvArgs.cons (EvE.var rfl) EvArgs.nil))))) rfl rfl eg (Or.inl rfl), hb, hf', hn', hfr⟩
+
 end Shogi.C.Proofs
 
 namespace Shogi.C.Proofs
@@ -183,6 +203,22 @@ theorem legal_count_init {s : State} {n mb mo cap : Nat} {blk : Block} (hf : Fre
       rw [Mem.write_ne (by omega)]; exact hf1.2.2 x hx
   · show (M.write n 0 _) b = _
     rw [Mem.write_ne c]; exact gb b a c
+
+theorem legal_call_pseudoW {w : List UInt8} (hw : w.length = 12) {s : State} {p : Position} {mb cb n : Nat}
+    (h0 : s.locals 0 = some (posPtr' posBlock)) (h4 : s.locals 4 = some (.ptr mb 0)) (h5 : s.locals 5 = some (.ptr cb 0))
+    (hb : Buf s.mem mb 0 cb 0 7200 []) (hf : Fresh s.mem n) (h64 : n + 4000000100 < 2 ^ 64)
+    (hm : s.mem posBlock = some (encodeW p w)) (hpm : posBlock ≠ mb) (hpc : posBlock ≠ cb) (hro : s.ro = false) :
+    ∃ s' n', ExS Gen.prog s (.call none 28 [(.var 0), (.var 4), (.var 5),
+        (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 7200)))]) .normal s' ∧
+      s'.locals = s.locals ∧ s'.ro = s.ro ∧
+      Buf s'.mem mb 0 cb 0 7200 (pseudoC p p.side) ∧ Fresh s'.mem n' ∧ n' ≤ n + 40000 ∧
+      Frame s.mem s'.mem mb cb := by
+  obtain ⟨sg, n', eg, hb', hf', hn', hfr⟩ := generate_pseudo_wrapW (w := w) hw (L := []) hb hf h64 hm hpm hpc
+  have hc : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 7200))) (.int IntTy.u64 7200) :=
+    EvE_of_eval (n := 2) (by simp [evalExpr, evalCast, IntTy.wrap, IntTy.toInt, IntTy.modulus, IntTy.u64])
+  refine ⟨{ s with mem := sg.mem }, n', ExS.call (vs := [posPtr' posBlock, .ptr mb 0, .ptr cb 0, .int IntTy.u64 7200])
+    (EvArgs.cons (EvE.var h0) (EvArgs.cons (EvE.var h4) (EvArgs.cons (EvE.var h5) (EvArgs.cons hc EvArgs.nil))))
+    rfl rfl (by rw [hro]; exact eg) (Or.inl rfl), rfl, rfl, by simpa using hb', hf', hn', hfr⟩
 
 /-- `mover = position->side_to_move; king_safety_prepare(&safety, position, mover)`
     in `generate_legal_mut_internal`. -/

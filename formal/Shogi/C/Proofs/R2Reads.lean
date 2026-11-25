@@ -190,6 +190,39 @@ theorem encW_set_boardG (pa : Square → Option Piece) (h : Color → Fin 7 → 
     x.val (pieceByte v) (by omega)]
   rw [enc_set_board pa h sd kb kw x v]
 
+
+theorem encW_congr {pa1 pa2 : Square → Option Piece} {h1 h2 : Color → Fin 7 → Nat} {sd : Color}
+    {kb1 kw1 kb2 kw2 : UInt8} {w : List UInt8}
+    (hp : ∀ y, pa1 y = pa2 y) (hh : ∀ c i, (h1 c i).toUInt8 = (h2 c i).toUInt8)
+    (hb : kb1 = kb2) (hw : kw1 = kw2) :
+    encW pa1 h1 sd kb1 kw1 w = encW pa2 h2 sd kb2 kw2 w := by
+  unfold encW blockW enc
+  have e1 : (fun s => pieceByte (pa1 s)) = (fun s => pieceByte (pa2 s)) := funext fun y => by rw [hp y]
+  have e2 : (fun i => (h1 .black i).toUInt8) = (fun i => (h2 .black i).toUInt8) := funext fun i => hh _ _
+  have e3 : (fun i => (h1 .white i).toUInt8) = (fun i => (h2 .white i).toUInt8) := funext fun i => hh _ _
+  rw [e1, e2, e3, hb, hw]
+
+theorem encodeW_play_normal (p : Position) (hS : p.Shaped) (hK : KingsUnique p)
+    {s d : Square} {pr : Bool} {pc : Piece} (hpc : p.pieceAt s = some pc)
+    (hcol : pc.color = p.side) (hd : ∀ c', p.pieceAt d ≠ some ⟨c', .king⟩) {w : List UInt8} :
+    encodeW (p.play (.normal s d pr)) w =
+      encW (fun y => if y = d then some (movedPiece p.side pc pr) else if y = s then none else p.pieceAt y)
+        (handsAfter p d) p.side.opp
+        (kbOf (kingAfter p s d pc .black)) (kbOf (kingAfter p s d pc .white)) w := by
+  symm
+  apply encW_of_enc_eq_encodeW
+  exact (encode_play_normal p hS hK hpc hcol hd).symm
+
+theorem encodeW_play_drop (p : Position) (hS : p.Shaped) {t : PieceType} {d : Square} {i : Fin 7}
+    (hi : t.handIndex = some i) (hd : p.pieceAt d = none) {w : List UInt8} :
+    encodeW (p.play (.drop t d)) w =
+      encW (fun y => if y = d then some (⟨p.side, t⟩ : Piece) else p.pieceAt y)
+        (hupd p.hand p.side i (p.hand p.side i - 1)) p.side.opp
+        (kingByte p .black) (kingByte p .white) w := by
+  symm
+  apply encW_of_enc_eq_encodeW
+  exact (encode_play_drop p hS hi hd).symm
+
 theorem encW_self (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
     (kb kw : UInt8) :
     encW pa h sd kb kw (((enc pa h sd kb kw).drop 100).take 12) = enc pa h sd kb kw := by

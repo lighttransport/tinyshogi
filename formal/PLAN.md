@@ -216,11 +216,17 @@ kept as corollaries via `encodeW_self`: `FindKing`, `AddStep`, `StepAttack`,
 `Probe7`, `Probe8`, `Probe9`. Supporting accessors (`encodeW_take100`, `encodeW_getD_lt100`,
 `encodeW_getD_king`, `encodeW_length`, `encodeW_self`) and `IsPos` live in
 `Shogi/C/Model.lean`; generic `encW` block/set-update lemmas and the probe
-field reads live in `Shogi/C/Proofs/R2Reads.lean`. Still to migrate:
-`Unmake`, `LegalProbe`, `LegalIter*`, `LegalLoop`,
-`LegalMain`, `RecDischarge`, `EntryPoints`, `ValidateMaterial`;
-then restate `RecSpec`, drop the `100..111` conjuncts from `FieldsOK`, and
-discharge `CopyGenSpec`.
+field reads live in `Shogi/C/Proofs/R2Reads.lean`. The legal-move chain has
+also been migrated: `Unmake` (`um_preW`, `unmake_specW`, `probe_roundtripW`),
+`LegalProbe` (`PInv` carries `w`/length, `probe_path`, `probe_path_drop`),
+`LegalIter`/`LegalIter2`, `LegalLoop`, `LegalMain`, `RecDischarge` and the
+fid-36 bridge `shogi_generate_legal_mut_spec`; `RecSpec` now takes an
+implicit `w`. `FieldsOK` no longer asserts the implementation bytes
+`100..111`; it asserts the padding byte at 95 instead, and
+`CopyGenSpec_discharge` proves the fid-38 contract by lifting
+`generate_legal_refines` through `MiniC.MemExt`. Still to migrate:
+`ValidateMaterial` and the fid-38 top-level composition of
+`CopyGenSpec_discharge` with `shogi_generate_legal_spec`.
 
 **Progress (2026-11-20):** the MiniC half is complete. `MiniC/Extend.lean`
 proves `MemExt`, all byte-level extension lemmas, the mutual fuel-induction

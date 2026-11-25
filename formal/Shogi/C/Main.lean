@@ -62,6 +62,9 @@ theorem shogi_generate_legal_mut_correct {p : Position} (hri : RulesInv p)
     rw [Position.pawnsInHands_eq p .black]
     exact Nat.add_le_add (Sfen.hand_le_18 hri.2.2.1 .black 0)
       (Sfen.hand_le_18 hri.2.2.1 .white 0)
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [Proofs.encode_length]
+  have hmW : m posBlock = some (encodeW p w) := by rw [encodeW_self p]; exact hm
   let rem := Proofs.recBigEnough + p.pawnsInHands * Proofs.recDelta
   have hrembig : Proofs.recDelta ≤ rem := by
     dsimp [rem, Proofs.recBigEnough, Proofs.recDelta]
@@ -77,7 +80,7 @@ theorem shogi_generate_legal_mut_correct {p : Position} (hri : RulesInv p)
     omega
   have hrec : ∀ mv ∈ p.pseudoMoves, Position.isPawnDrop mv →
       (p.play mv).inCheck (p.play mv).side →
-      Proofs.RecSpec (posBlock := posBlock) (p.pawnsInHands + 1) (rem - Proofs.recDelta) (p.play mv) := by
+      Proofs.RecSpec (posBlock := posBlock) (w := w) (p.pawnsInHands + 1) (rem - Proofs.recDelta) (p.play mv) := by
     intro mv hmv hpd _
     have hdec : (p.play mv).pawnsInHands + 1 = p.pawnsInHands :=
       Position.pawnsInHands_play_drop hmv hpd
@@ -88,17 +91,20 @@ theorem shogi_generate_legal_mut_correct {p : Position} (hri : RulesInv p)
         (p.play mv).pawnsInHands * Proofs.recDelta ≤ rem - Proofs.recDelta := by
       dsimp [rem, Proofs.recBigEnough, Proofs.recDelta]
       omega
-    exact Proofs.RecSpec_discharge (p.play mv) (Position.play_shaped hri.1 mv)
+    exact Proofs.RecSpec_discharge (w := w) hw (p.play mv) (Position.play_shaped hri.1 mv)
       (fun c => by rw [Position.play_kingCount hri.1 hmv c]; exact hri.2.1 c)
       hchildMat
       (fun i => Proofs.hand_lt_256_of_materialOk hchildMat (p.play mv).side i)
       hchildFuel (rem - Proofs.recDelta) hchildRem
   obtain ⟨K, hperm, s', cb, e, hb, hp, hframe, f, hf', hfl⟩ :=
-    Proofs.shogi_generate_legal_mut_spec p hri.1 (RulesInv.kingsUnique hri)
+    Proofs.shogi_generate_legal_mut_spec (w := w) hw p hri.1 (RulesInv.kingsUnique hri)
       (fun i => Proofs.hand_lt_256_of_materialOk hri.2.2.1 p.side i)
-      (p.pawnsInHands + 1) rem hrec hm ht hf hri.2.2.2 h64 hglobal hrembig hremub
+      (p.pawnsInHands + 1) rem hrec hmW ht hf hri.2.2.2 h64 hglobal hrembig hremub
       hmb hlen hmb0 hcap hpm hmbt hcap7200
-  refine ⟨K, ?_, s', cb, e, hb, hp, hframe, f, hf', ?_⟩
+  have hp' : s'.mem posBlock = some (encode p) := by
+    rw [← encodeW_self p]
+    exact hp
+  refine ⟨K, ?_, s', cb, e, hb, hp', hframe, f, hf', ?_⟩
   · simpa [Position.legalMoves, Position.legalFuel, Nat.add_assoc] using hperm
   · simpa [rem] using hfl
 

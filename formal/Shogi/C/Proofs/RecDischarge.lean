@@ -11,7 +11,7 @@ set_option maxRecDepth 100000
 set_option maxHeartbeats 4000000
 
 namespace Shogi.C.Proofs
-variable {posBlock : Nat}
+variable {posBlock : Nat} {w : List UInt8}
 open MiniC Shogi Shogi.C
 
 /-- The minimum budget at which the internal generator can be applied. -/
@@ -39,11 +39,11 @@ theorem hand_lt_256_of_materialOk {p : Position} (hmat : p.materialOk = true) (c
 
 /-- Strong induction on the pawn count.  Keeping `n` as an explicit argument
     (rather than using `generalizing`) makes the recursive call unambiguous. -/
-private theorem recSpec_aux (n : Nat) :
+private theorem recSpec_aux (n : Nat) (hwW : w.length = 12) :
     ∀ (q : Position), q.pawnsInHands = n → q.Shaped → (∀ c, q.kingCount c ≤ 1) →
       q.materialOk = true → (∀ (i : Fin 7), q.hand q.side i < 256) →
       ∀ (fuel : Nat), n + 2 ≤ fuel → ∀ rem, recBigEnough + n * recDelta ≤ rem →
-        RecSpec (posBlock := posBlock) fuel rem q := by
+        RecSpec (posBlock := posBlock) (w := w) fuel rem q := by
   induction n using Nat.strongRecOn with
   | _ n ih =>
     intro q hq hs hku hmat hwq fuel hf1 rem hbig
@@ -52,7 +52,7 @@ private theorem recSpec_aux (n : Nat) :
       unfold recDelta
       omega
     have hrec : ∀ mv ∈ q.pseudoMoves, Position.isPawnDrop mv →
-        (q.play mv).inCheck (q.play mv).side → RecSpec (posBlock := posBlock) (fuel - 1) (rem - recDelta) (q.play mv) := by
+        (q.play mv).inCheck (q.play mv).side → RecSpec (posBlock := posBlock) (w := w) (fuel - 1) (rem - recDelta) (q.play mv) := by
       intro mv hmv hp hc
       have hdrop : (q.play mv).pawnsInHands + 1 = q.pawnsInHands :=
         Position.pawnsInHands_play_drop hmv hp
@@ -77,7 +77,7 @@ private theorem recSpec_aux (n : Nat) :
       omega
     obtain ⟨blk, hmb, hbl, hrb0, hrbp, h188⟩ := hrb
     obtain ⟨Ms, hperm, s', cb, e, hb, hp, hfr, f, hf, hfbound⟩ :=
-      generate_legal_main (fuel := fuel - 1) (mb := rb) (mo := 0) (cap := 7200)
+      generate_legal_main (w := w) hwW (fuel := fuel - 1) (mb := rb) (mo := 0) (cap := 7200)
         hs (kingsUnique_of_count q hs hku) hwq rem hrec hM ht hf hnc h64 hglobal hrembig hremub
         hmb (by omega) hrb0 (by decide : 7200 < 2 ^ 64) (by omega)
         (by
@@ -116,10 +116,10 @@ private theorem recSpec_aux (n : Nat) :
         simp at hne
 
 /-- **M4c.** `RecSpec` is discharged for every well-formed position. -/
-theorem RecSpec_discharge (q : Position) (hs : q.Shaped) (hku : ∀ c, q.kingCount c ≤ 1)
+theorem RecSpec_discharge {w : List UInt8} (hwW : w.length = 12) (q : Position) (hs : q.Shaped) (hku : ∀ c, q.kingCount c ≤ 1)
     (hmat : q.materialOk = true) (hwq : ∀ (i : Fin 7), q.hand q.side i < 256)
     {fuel : Nat} (hf1 : q.pawnsInHands + 2 ≤ fuel) :
-    ∀ rem, recBigEnough + q.pawnsInHands * recDelta ≤ rem → RecSpec (posBlock := posBlock) fuel rem q :=
-  recSpec_aux q.pawnsInHands q rfl hs hku hmat hwq fuel hf1
+    ∀ rem, recBigEnough + q.pawnsInHands * recDelta ≤ rem → RecSpec (posBlock := posBlock) (w := w) fuel rem q :=
+  recSpec_aux q.pawnsInHands hwW q rfl hs hku hmat hwq fuel hf1
 
 end Shogi.C.Proofs
