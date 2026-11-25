@@ -7,8 +7,8 @@ defined in `Shogi/C/Model.lean`. The R2 migration is complete: every
 position-block proof now works over `encodeW p w`, `CopyGenSpec` is discharged
 by `MiniC.MemExt` extension, and both fid 36 and fid 38 have unconditional
 correctness theorems in `Shogi/C/Main.lean`. R4a (spec
-Zobrist hash) is essentially complete: board/hand updates and the
-incremental hash lemma for both move kinds are proven. Note: making the 12 bytes an implicit parameter of
+Zobrist hash) is complete: board/hand updates and the incremental hash
+lemma for pseudo-legal moves are proven. Note: making the 12 bytes an implicit parameter of
 `encode` itself was tried and reverted — the proofs use `simp [encode]`
 extensively, so the parametrisation must be threaded through theorem
 statements instead (a wide refactor). The spec (T1–T4), the Lean → C tables
@@ -337,10 +337,10 @@ Write these directly against `IsPos`.
 has generic `xorList` map-update lemmas, `zobristBoard_set` and
 `zobristBoard_set_two`: changing one or two board squares xors out the old
 keys and xors in the new ones, plus `zobristHand_set` for hand counts.
-`zobristDelta` mirrors the C update and `zobrist_play_drop` /
-`zobrist_play_normal` prove the incremental hash lemma for both move
-constructors. **Remaining:** package those lemmas over `m ∈ p.pseudoMoves`,
-the C-global bridge, and `FullRel`.
+`zobristDelta` mirrors the C update; `zobrist_play_drop`,
+`zobrist_play_normal` and `zobrist_play_pseudo` prove the incremental hash
+lemma for both move constructors and for `m ∈ p.pseudoMoves`.
+**Remaining:** the C-global bridge, and `FullRel`.
 
 * `Shogi/Zobrist.lean` (spec): `Keys` (board 81×32, hand 2×7×19, side), and
   `zobrist K p` mirroring `position_hash` (hand count clamped at 18, side key

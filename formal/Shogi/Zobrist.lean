@@ -451,5 +451,48 @@ theorem zobrist_play_normal (K : Keys) (p : Position) (hs : p.Shaped) (hm : p.ma
     simp [hcapd, hps, zobristDelta, hpc, moved, Nat.add_comm, Nat.xor_assoc, Nat.xor_comm, Nat.xor_self]
   all_goals ac_rfl
 
+
+theorem capture_hand_lt (p : Position) (hs : p.Shaped) (hm : p.materialOk = true)
+    {d : Square} {q : Piece} {i : Fin 7}
+    (hq : p.pieceAt d = some q) (hi : q.type.unpromote.handIndex = some i) :
+    p.hand p.side i < 18 := by
+  have hdl : d.val < p.board.length := by rw [hs.1]; exact d.isLt
+  have hget : p.board[d.val] = some q := by
+    simpa [Position.pieceAt, List.getD_eq_getElem?_getD, hdl] using hq
+  have hmem : some q ∈ p.board := by rw [← hget]; exact List.getElem_mem hdl
+  have hcnt : 0 < p.board.countP (famP i) :=
+    List.countP_pos_iff.mpr ⟨some q, hmem, by simp [famP, hi]⟩
+  have hfam : p.familyCount i ≤ PieceType.handMax i := by
+    have hall : (List.finRange 7).all (fun i => p.familyCount i ≤ PieceType.handMax i) := by
+      simpa [Position.materialOk] using hm
+    have hb := List.all_eq_true.mp hall i (by simp)
+    simpa using hb
+  have hmax : PieceType.handMax i ≤ 18 := (by decide : ∀ j : Fin 7, PieceType.handMax j ≤ 18) i
+  rw [familyCount_eq] at hfam
+  simp only [Position.hand, Hands.get] at hfam
+  have hb : p.hands.black.getD i.val 0 < 18 := by omega
+  have hw : p.hands.white.getD i.val 0 < 18 := by omega
+  cases p.side <;> simpa [Position.hand, Hands.get] using (by
+    first | exact hb | exact hw)
+
+theorem zobrist_play_pseudo (K : Keys) (p : Position) (hs : p.Shaped) (hm : p.materialOk = true)
+    (m : Move) (hmv : m ∈ p.pseudoMoves) :
+    zobrist K (p.play m) = zobrist K p ^^^ zobristDelta K p m := by
+  rcases Position.mem_pseudoMoves hmv with ⟨s, pc, hpc, hcol, hbm⟩ | hd
+  · obtain ⟨d, pr, rfl, _, _, hcapq⟩ := Position.boardMoves_normal hbm
+    have hsd : s ≠ d := by
+      intro e
+      subst e
+      have hc := hcapq pc hpc
+      simp at hc
+    exact zobrist_play_normal K p hs hm hpc hcol hsd
+      (fun {q i} hqi hi => capture_hand_lt p hs hm hqi hi)
+  · obtain ⟨i, d, rfl, hpos, hda⟩ := Position.mem_dropMoves hd
+    have hi : (PieceType.ofHandIndex i).handIndex = some i := PieceType.handIndex_ofHandIndex i
+    have hdempty : p.pieceAt d = none := by
+      simp [Position.dropAllowed, Position.isEmpty] at hda
+      simpa [Position.pieceAt, List.getD_eq_getElem?_getD] using hda.1.1
+    exact zobrist_play_drop K p hs hm hi hpos hdempty
+
 end Position
 end Shogi
