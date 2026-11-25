@@ -303,4 +303,153 @@ theorem zobristHand_set (K : Keys) (p : Position) (hs : p.Shaped)
 
 
 end Position
+
+namespace Position
+
+/-- A hand key by count, clamped exactly as in `position_hash`. -/
+def countIndex (n : Nat) : Fin 19 := ⟨if n > 18 then 18 else n, by
+  by_cases h : n > 18
+  · simp [h]
+  · simp [h]; omega⟩
+
+def keyForCount (K : Keys) (c : Color) (i : Fin 7) (n : Nat) : Nat :=
+  K.hand ⟨c.idx, by cases c <;> decide⟩ i (countIndex n)
+
+/-- The xor delta of a single move, mirroring `src/shogi.c`. -/
+def zobristDelta (K : Keys) (p : Position) : Move → Nat
+  | .drop t d =>
+      match t.handIndex with
+      | none => K.side
+      | some i =>
+        let before := p.hand p.side i
+        keyForCount K p.side i before ^^^ keyForCount K p.side i (before - 1) ^^^
+          pieceKey K d (some ⟨p.side, t⟩) ^^^ K.side
+  | .normal s d pr =>
+      (match p.pieceAt s with
+        | none => 0
+        | some pc => pieceKey K s (some pc)) ^^^
+      (match p.pieceAt d with
+        | none => 0
+        | some q => pieceKey K d (some q)) ^^^
+      (match p.pieceAt s with
+        | none => 0
+        | some pc => pieceKey K d (some ⟨p.side, if pr then pc.type.promote else pc.type⟩)) ^^^
+      (match p.pieceAt d with
+        | none => 0
+        | some q =>
+          match q.type.unpromote.handIndex with
+          | none => 0
+          | some i => keyForCount K p.side i (p.hand p.side i) ^^^
+              keyForCount K p.side i (p.hand p.side i + 1)) ^^^ K.side
+
+theorem zobrist_play_drop (K : Keys) (p : Position) (hs : p.Shaped) (hm : p.materialOk = true)
+    {t : PieceType} {d : Square} {i : Fin 7}
+    (hi : t.handIndex = some i) (hpos : 0 < p.hand p.side i) (hd : p.pieceAt d = none) :
+    zobrist K (p.play (.drop t d)) = zobrist K p ^^^ zobristDelta K p (.drop t d) := by
+  let before := p.hand p.side i
+  let base : Position := { p with board := setSq p.board d (some ⟨p.side, t⟩),
+                                  hands := p.hands.set p.side i (before - 1),
+                                  moveNumber := p.moveNumber + 1 }
+  have hplay : p.play (.drop t d) = { base with side := p.side.opp } := by
+    simp [Position.play, hi, base, before]
+  rw [hplay, zobrist_side_flip]
+  have hb18 : before ≤ 18 := by dsimp [before]; exact Sfen.hand_le_18 hm p.side i
+  have ha18 : before - 1 ≤ 18 := by omega
+  have hboard : zobristBoard K base = zobristBoard K p ^^^ pieceKey K d (some ⟨p.side, t⟩) := by
+    change zobristBoard K ({ p with board := setSq p.board d (some ⟨p.side, t⟩) } : Position) = _
+    rw [zobristBoard_set K p hs.1 d (some ⟨p.side, t⟩)]
+    rw [hd]
+    simp [pieceKey]
+  have hhand : zobristHand K base = zobristHand K p ^^^ keyForCount K p.side i before ^^^
+      keyForCount K p.side i (before - 1) := by
+    change zobristHand K ({ p with hands := p.hands.set p.side i (before - 1) } : Position) = _
+    rw [zobristHand_set K p hs p.side i (before - 1) hb18 ha18]
+    have hkc1 : K.hand ⟨p.side.idx, by cases p.side <;> decide⟩ i ⟨before, by omega⟩ =
+        keyForCount K p.side i before := by
+      have hfin : (⟨before, by omega⟩ : Fin 19) = countIndex before := by
+        apply Fin.ext
+        simp [countIndex]
+        omega
+      rw [hfin]
+      rfl
+    have hkc2 : K.hand ⟨p.side.idx, by cases p.side <;> decide⟩ i ⟨before - 1, by omega⟩ =
+        keyForCount K p.side i (before - 1) := by
+      have hfin : (⟨before - 1, by omega⟩ : Fin 19) = countIndex (before - 1) := by
+        apply Fin.ext
+        simp [countIndex]
+        omega
+      rw [hfin]
+      rfl
+    rw [hkc1, hkc2]
+  rw [zobrist, zobrist]
+  rw [hboard, hhand]
+  cases hps : p.side <;> simp [hps, zobristDelta, hi, before, base]
+  all_goals ac_rfl
+
+
+theorem zobrist_play_normal (K : Keys) (p : Position) (hs : p.Shaped) (hm : p.materialOk = true)
+    {s d : Square} {pr : Bool} {pc : Piece}
+    (hpc : p.pieceAt s = some pc) (hcol : pc.color = p.side) (hsd : s ≠ d)
+    (hcapBefore : ∀ {q : Piece} {i : Fin 7}, p.pieceAt d = some q →
+      q.type.unpromote.handIndex = some i → p.hand p.side i < 18) :
+    zobrist K (p.play (.normal s d pr)) = zobrist K p ^^^ zobristDelta K p (.normal s d pr) := by
+  let moved : Piece := ⟨p.side, if pr then pc.type.promote else pc.type⟩
+  let hands' := match p.pieceAt d with
+    | some q => match q.type.unpromote.handIndex with
+      | some i => p.hands.set p.side i (p.hand p.side i + 1)
+      | none => p.hands
+    | none => p.hands
+  let base : Position := { p with board := setSq (setSq p.board s none) d (some moved),
+                                  hands := hands', moveNumber := p.moveNumber + 1 }
+  have hplay : p.play (.normal s d pr) = { base with side := p.side.opp } := by
+    simp [Position.play, hpc, base, moved, hands']
+    rfl
+  rw [hplay, zobrist_side_flip]
+  have hboard : zobristBoard K base = zobristBoard K p ^^^
+      pieceKey K s (some pc) ^^^ pieceKey K d (p.pieceAt d) ^^^ pieceKey K d (some moved) := by
+    change zobristBoard K ({ p with board := setSq (setSq p.board s none) d (some moved) } : Position) = _
+    rw [zobristBoard_set_two K p hs.1 s d none (some moved) hsd]
+    rw [hpc]
+    simp [pieceKey]
+  have hhand : zobristHand K base = zobristHand K p ^^^
+      (match p.pieceAt d with
+        | none => 0
+        | some q => match q.type.unpromote.handIndex with
+          | none => 0
+          | some i => keyForCount K p.side i (p.hand p.side i) ^^^
+              keyForCount K p.side i (p.hand p.side i + 1)) := by
+    change zobristHand K ({ p with hands := hands' } : Position) = _
+    cases hcap : p.pieceAt d with
+    | none =>
+      simp [hands', hcap]
+    | some q =>
+      cases hiq : q.type.unpromote.handIndex with
+      | none =>
+        simp [hands', hcap, hiq]
+      | some i =>
+        have hb18 : p.hand p.side i ≤ 18 := Sfen.hand_le_18 hm p.side i
+        have hlt : p.hand p.side i < 18 := hcapBefore hcap hiq
+        have ha18 : p.hand p.side i + 1 ≤ 18 := by omega
+        rw [show hands' = p.hands.set p.side i (p.hand p.side i + 1) by simp [hands', hcap, hiq]]
+        rw [zobristHand_set K p hs p.side i (p.hand p.side i + 1) hb18 ha18]
+        have hkc1 : K.hand ⟨p.side.idx, by cases p.side <;> decide⟩ i ⟨p.hand p.side i, by omega⟩ =
+            keyForCount K p.side i (p.hand p.side i) := by
+          have hfin : (⟨p.hand p.side i, by omega⟩ : Fin 19) = countIndex (p.hand p.side i) := by
+            apply Fin.ext; simp [countIndex]; omega
+          rw [hfin]; rfl
+        have hkc2 : K.hand ⟨p.side.idx, by cases p.side <;> decide⟩ i ⟨p.hand p.side i + 1, by omega⟩ =
+            keyForCount K p.side i (p.hand p.side i + 1) := by
+          have hfin : (⟨p.hand p.side i + 1, by omega⟩ : Fin 19) = countIndex (p.hand p.side i + 1) := by
+            apply Fin.ext; simp [countIndex]; omega
+          rw [hfin]; rfl
+        rw [hkc1, hkc2]
+        simp [hcap, hiq]
+        rw [Nat.xor_assoc]
+  rw [zobrist, zobrist]
+  rw [hboard, hhand]
+  cases hcapd : p.pieceAt d <;> cases hps : p.side <;>
+    simp [hcapd, hps, zobristDelta, hpc, moved, Nat.add_comm, Nat.xor_assoc, Nat.xor_comm, Nat.xor_self]
+  all_goals ac_rfl
+
+end Position
 end Shogi
