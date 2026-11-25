@@ -37,6 +37,40 @@ theorem xorList_self (a : List Nat) (x : Nat) : xorList (x :: a ++ [x]) = xorLis
   simp only [xorList, Nat.xor_zero]
   rw [Nat.xor_comm x (xorList a), Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
 
+theorem xorList_map_eq_of_forall {α : Type} (f g : α → Nat) (l : List α)
+    (h : ∀ x ∈ l, f x = g x) : xorList (l.map f) = xorList (l.map g) := by
+  induction l with
+  | nil => simp [xorList]
+  | cons x xs ih =>
+      simp [xorList, h x (by simp), ih (by intro y hy; exact h y (by simp [hy]))]
+
+theorem xorList_map_update {α : Type} [DecidableEq α] (f g : α → Nat) (l : List α) (a : α)
+    (hl : l.Nodup) (ha : a ∈ l) (h : ∀ x, x ≠ a → f x = g x) :
+    xorList (l.map g) = xorList (l.map f) ^^^ f a ^^^ g a := by
+  induction l with
+  | nil => simp at ha
+  | cons x xs ih =>
+      simp only [List.map_cons, xorList]
+      by_cases hxa : x = a
+      · subst x
+        have hnd : a ∉ xs ∧ xs.Nodup := by simpa using hl
+        have hxs : a ∉ xs := hnd.1
+        have h' : ∀ y ∈ xs, f y = g y := by intro y hy; exact h y (by intro e; exact hxs (by simpa [e] using hy))
+        rw [xorList_map_eq_of_forall f g xs h']
+        have hinner : f a ^^^ xorList (List.map g xs) ^^^ f a = xorList (List.map g xs) := by
+          rw [Nat.xor_assoc, Nat.xor_comm (xorList (List.map g xs)) (f a),
+            ← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor]
+        rw [hinner, Nat.xor_comm]
+      · have hfg : f x = g x := h x hxa
+        have hax' : a ≠ x := fun h => hxa h.symm
+        have hmem : a ∈ xs := by simpa [hax'] using ha
+        have hnod : xs.Nodup := (by
+          have hnd : x ∉ xs ∧ xs.Nodup := by simpa using hl
+          exact hnd.2)
+        rw [ih hnod hmem]
+        rw [hfg]
+        ac_rfl
+
 theorem foldl_acc (f : α → Nat) (l : List α) (acc : Nat) :
     l.foldl (fun acc x => acc ^^^ f x) acc = acc ^^^ xorList (l.map f) := by
   induction l generalizing acc with
@@ -114,6 +148,42 @@ theorem zobrist_side_flip (K : Keys) (p : Position) :
   unfold zobrist
   rw [zobristBoard_side, zobristHand_side]
   cases p.side <;> simp [Color.opp, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
+
+def pieceKey (K : Keys) (s : Fin 81) (v : Option Piece) : Nat :=
+  match v with
+  | none => 0
+  | some pc => K.board s ⟨pc.code, by
+      have ht : pc.type.code ≤ 14 := by cases pc.type <;> decide
+      have hi : pc.color.idx ≤ 1 := by cases pc.color <;> decide
+      simp [Piece.code]
+      omega⟩
+
+
+theorem boardKey_eq_pieceKey (K : Keys) (p : Position) (s : Fin 81) :
+    boardKey K p s = pieceKey K s (p.pieceAt s) := by rfl
+
+theorem pieceAt_set (p : Position) (_hs : p.board.length = 81) (s : Square) (v : Option Piece) (x : Square)
+    (hx : x ≠ s) : ({ p with board := Position.setSq p.board s v } : Position).pieceAt x = p.pieceAt x := by
+  simp only [Position.pieceAt, Position.setSq]
+  have hv : x.val ≠ s.val := fun e => hx (Fin.ext e)
+  simpa [List.getD_eq_getElem?_getD, Ne.symm hv]
+
+theorem zobristBoard_set (K : Keys) (p : Position) (hs : p.board.length = 81)
+    (s : Square) (v : Option Piece) :
+    zobristBoard K { p with board := Position.setSq p.board s v } =
+      zobristBoard K p ^^^ pieceKey K s (p.pieceAt s) ^^^ pieceKey K s v := by
+  rw [zobristBoard_eq_xor, zobristBoard_eq_xor]
+  have hnod : (List.finRange 81).Nodup := List.nodup_finRange 81
+  have hmem : s ∈ List.finRange 81 := by simp
+  rw [XorList.xorList_map_update (f := boardKey K p) (g := boardKey K { p with board := Position.setSq p.board s v })
+      (l := List.finRange 81) (a := s) hnod hmem]
+  · have hsq : ({ p with board := Position.setSq p.board s v } : Position).pieceAt s = v := by
+      simp [Position.pieceAt, Position.setSq, List.getD_eq_getElem?_getD, hs, s.isLt]
+    rw [boardKey_eq_pieceKey, boardKey_eq_pieceKey, hsq]
+  · intro t ht
+    rw [boardKey_eq_pieceKey, boardKey_eq_pieceKey]
+    rw [pieceAt_set p hs s v t ht]
+
 
 end Position
 end Shogi

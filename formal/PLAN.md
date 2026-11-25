@@ -331,10 +331,13 @@ Write these directly against `IsPos`.
 
 ### R4 — Hash and full-state abstraction (M7a, 1 w)
 
-**Progress (2026-11-20):** `Shogi/Zobrist.lean` defines `Keys`, `Position.zobrist`
-and the `XorList` lemmas; all axiom-clean. **Remaining:** the incremental
-hash lemma for a move (`zobrist (p.play m) = zobrist p ^^^ delta`), the
-C-global bridge, and `FullRel`.
+**Progress (2026-11-26):** `Shogi/Zobrist.lean` defines `Keys`,
+`Position.zobrist` and the `XorList` lemmas; all axiom-clean. It now also
+has generic `xorList` map-update/flatMap lemmas and `zobristBoard_set`:
+changing one board square xors out the old key and xors in the new one.
+**Remaining:** the hand-update lemma, the incremental hash lemma for a
+move (`zobrist (p.play m) = zobrist p ^^^ delta`), the C-global bridge,
+and `FullRel`.
 
 * `Shogi/Zobrist.lean` (spec): `Keys` (board 81×32, hand 2×7×19, side), and
   `zobrist K p` mirroring `position_hash` (hand count clamped at 18, side key
