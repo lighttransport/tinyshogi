@@ -342,7 +342,8 @@ keys and xors in the new ones, plus `zobristHand_set` for hand counts.
 lemma for both move constructors and for `m ∈ p.pseudoMoves`.
 `Shogi/C/Proofs/FullRel.lean` now defines `ZobristIn M K` (parametric global
 key arrays) and `FullRel M b K g` (live fields of a 41088-byte block through
-`readBytes`), with `FullRel.isPos` and `FullRel.hash` helpers.
+`readBytes`), with `FullRel.isPos` and `FullRel.hash` helpers, plus
+`ZobristIn.loadBoard/loadHand/loadSide` for 64-bit key loads.
 **Remaining:** fid 39/40 refinements connecting `position_hash` and
 `reset_history` to `ZobristIn`/`FullRel`.
 

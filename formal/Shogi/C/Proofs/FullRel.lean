@@ -19,6 +19,9 @@ def keyPos (k : Key) : Position := ⟨k.board, k.hands, k.side, 0⟩
 
 /-- The three Zobrist globals hold the little-endian bytes of `K`. -/
 def ZobristIn (M : Mem) (K : Keys) : Prop :=
+  (∀ (s : Square) (pc : Fin 32), K.board s pc < 2 ^ 64) ∧
+  (∀ (c : Fin 2) (t : Fin 7) (n : Fin 19), K.hand c t n < 2 ^ 64) ∧
+  K.side < 2 ^ 64 ∧
   (∀ (s : Square) (pc : Fin 32),
     readBytes M 8197 (s.val * 256 + pc.val * 8) 8 = .ok (encodeLE 8 (K.board s pc))) ∧
   (∀ (c : Fin 2) (t : Fin 7) (n : Fin 19),
@@ -78,5 +81,28 @@ theorem FullRel.hash {M : Mem} {b : Nat} {K : Keys} {g : Game} (h : FullRel M b 
       encodeLE 8 (Position.zobrist K g.pos) := by
     simpa [h8] using (List.take_left (l₁ := encodeLE 8 (Position.zobrist K g.pos)) (l₂ := ([] : List UInt8)))
   rw [htake]
+
+
+/-- A 64-bit load of a Zobrist board key from the global block. -/
+theorem ZobristIn.loadBoard {M : Mem} {K : Keys} (hZ : ZobristIn M K)
+    (s : Square) (pc : Fin 32) :
+    load M (Ty.int ⟨64, false⟩) (.ptr 8197 (s.val * 256 + pc.val * 8)) =
+      .ok (.int ⟨64, false⟩ (K.board s pc)) := by
+  rcases hZ with ⟨hbnd, _, _, hbytes, _, _⟩
+  simp [load, Ty.size, IntTy.bytes, hbytes s pc, decode_encode8 _ (hbnd s pc)]
+
+/-- A 64-bit load of a Zobrist hand key. -/
+theorem ZobristIn.loadHand {M : Mem} {K : Keys} (hZ : ZobristIn M K)
+    (c : Fin 2) (t : Fin 7) (n : Fin 19) :
+    load M (Ty.int ⟨64, false⟩) (.ptr 8198 (c.val * 1064 + t.val * 152 + n.val * 8)) =
+      .ok (.int ⟨64, false⟩ (K.hand c t n)) := by
+  rcases hZ with ⟨_, hbnd, _, _, hbytes, _⟩
+  simp [load, Ty.size, IntTy.bytes, hbytes c t n, decode_encode8 _ (hbnd c t n)]
+
+/-- A 64-bit load of the side key. -/
+theorem ZobristIn.loadSide {M : Mem} {K : Keys} (hZ : ZobristIn M K) :
+    load M (Ty.int ⟨64, false⟩) (.ptr 8199 0) = .ok (.int ⟨64, false⟩ K.side) := by
+  rcases hZ with ⟨_, _, hbnd, _, _, hbytes⟩
+  simp [load, Ty.size, IntTy.bytes, hbytes, decode_encode8 _ hbnd]
 
 end Shogi.C.Proofs
