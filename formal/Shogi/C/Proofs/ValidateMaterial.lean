@@ -13,7 +13,7 @@ set_option maxRecDepth 100000
 set_option maxHeartbeats 8000000
 
 namespace Shogi.C.Proofs
-variable {posBlock : Nat}
+variable {posBlock : Nat} {w : List UInt8}
 open MiniC Shogi Shogi.C
 
 /-- The C maximum array (handMax) at each slot. -/
@@ -205,8 +205,8 @@ theorem board_nibble (p : Position) (hs : p.board.length = 81) (k : Nat) (hk : k
 
 /-- The three helper calls on the board byte at square `k` return the spec
     hand slot (or -1) in local 8, leaving memory and locals 0..3 unchanged. -/
-theorem board_helper_calls (s : State) (p : Position) (hs : p.board.length = 81)
-    (k : Nat) (hk : k < 81) (hm : s.mem posBlock = some (encode p))
+theorem board_helper_calls (hw : w.length = 12) (s : State) (p : Position) (hs : p.board.length = 81)
+    (k : Nat) (hk : k < 81) (hm : s.mem posBlock = some (encodeW p w))
     (h0 : s.locals 0 = some (posPtr' posBlock)) (h3 : s.locals 3 = some (u8 k)) :
     ∃ s4 s5,
       ExS Gen.prog s
@@ -225,9 +225,9 @@ theorem board_helper_calls (s : State) (p : Position) (hs : p.board.length = 81)
           show ptrAddN s.mem (.ptr posBlock 0) 0 = .ok (.ptr posBlock 0)
           simp [ptrAddN, hm]))
         (EvE.var h3) (by
-        have hlen : (encode p).length = 114 := encode_length p
+        have hlen : (encodeW p w).length = 114 := encodeW_length p hw
         simp [IntTy.u8, ptrAddN, posPtr', hm, hlen, show k ≤ 114 by omega])) ?_
-    have hread := readBoard hm k hk
+    have hread := readBoardW hw hm k hk
     simp [load, hread, Ty.size, IntTy.bytes, decodeLE, b]
     rfl
   have e1 : ExS Gen.prog s
@@ -411,7 +411,7 @@ def Inv0T (p : Position) (m : Mem) (mb tb : Nat) (k : Nat) (s : State) : Prop :=
     s.mem mb = some MB ∧ MB.length = 28 ∧ ArrEq MB maxArr ∧
     s.mem tb = some T ∧ T.length = 28 ∧
     (∀ i : Fin 7, decodeLE ((T.drop (4*i.val)).take 4) = boardFamCount p k i) ∧
-    s.mem posBlock = some (encode p) ∧
+    s.mem posBlock = some (encodeW p w) ∧
     mb ≠ tb ∧ mb ≠ 0 ∧ tb ≠ 0 ∧ posBlock ≠ mb ∧ posBlock ≠ tb ∧
     (∀ b, b ≠ 0 → b ≠ mb → b ≠ tb → s.mem b = m b) ∧ s.ro = false
 
@@ -441,9 +441,9 @@ structure BodyResult (p : Position) (m : Mem) (mb tb : Nat) (k : Nat) (s s1 : St
   hframe : ∀ b, b ≠ 0 → b ≠ mb → b ≠ tb → s1.mem b = s.mem b
 
 -- one body iteration: condition true, helper calls, increment or skip, outcome normal
-theorem loop0_body (p : Position) (m : Mem) (mb tb : Nat) (s : State) (k : Nat)
+theorem loop0_body (hw : w.length = 12) (p : Position) (m : Mem) (mb tb : Nat) (s : State) (k : Nat)
     (hs : p.board.length = 81) (hk : k < 81)
-    (hInv : Inv0T (posBlock := posBlock) p m mb tb k s) :
+    (hInv : Inv0T (posBlock := posBlock) (w := w) p m mb tb k s) :
     ∃ s1 T, BodyResult (posBlock := posBlock) p m mb tb k s s1 T := by
   rcases hInv with ⟨MB, T, h0, h1, h2, h3, hmb, hlenmb, hArrMB, htb, hlentb, hTot, hpos, hmbtb, hmb0, htb0, hpm, hpt, hframe, hro⟩
   let b := pieceByte (p.pieceAt ⟨k, by omega⟩)
@@ -457,7 +457,7 @@ theorem loop0_body (p : Position) (m : Mem) (mb tb : Nat) (s : State) (k : Nat)
     · simp [i32, IntTy.i32, evalBin, evalBinInt, binInt, intOf, isPtr, IntTy.toInt, IntTy.wrap,
         IntTy.modulus, boolVal, hk, Nat.mod_eq_of_lt (show k < 4294967296 by omega)]
       rw [Int.emod_eq_of_lt (by omega) (by omega)]; simp; omega
-  obtain ⟨s4, s5, eA, e13, hl8, hmem5, hro5, hl5⟩ := board_helper_calls s p hs k hk hpos h0 h3
+  obtain ⟨s4, s5, eA, e13, hl8, hmem5, hro5, hl5⟩ := board_helper_calls (w := w) hw s p hs k hk hpos h0 h3
   let s7 : State := { s5 with locals := s5.locals.upd 7 (i32 (byteFam b)) }
   have h7 : s7.locals 7 = some (i32 (byteFam b)) := by simp [s7, Locals.upd]
   have e7 : ExS Gen.prog s5 (.set 7 (.var 8)) .normal s7 := ExS.set (EvE.var hl8)
@@ -616,14 +616,14 @@ theorem loop0_body (p : Position) (m : Mem) (mb tb : Nat) (s : State) (k : Nat)
         simpa [show s8.mem b = s7.mem b by simp [s8, Mem.upd_ne htb],
           show s7.mem b = s5.mem b by rfl, hmem5] using hframe b hb0 hmbx htb
 
-theorem loop0_runs (p : Position) (m : Mem) (mb tb : Nat) (s0 : State)
-    (hs : p.board.length = 81) (hInv0 : Inv0T (posBlock := posBlock) p m mb tb 0 s0) :
+theorem loop0_runs (hw : w.length = 12) (p : Position) (m : Mem) (mb tb : Nat) (s0 : State)
+    (hs : p.board.length = 81) (hInv0 : Inv0T (posBlock := posBlock) (w := w) p m mb tb 0 s0) :
     ∃ s', ExS Gen.prog s0 Gen.validate_material_loop0 .normal s' ∧
-      Inv0T (posBlock := posBlock) p m mb tb 81 s' := by
+      Inv0T (posBlock := posBlock) (w := w) p m mb tb 81 s' := by
   let P : Nat → Prop := fun d => d ≤ 81 → ∀ (s : State),
-    Inv0T (posBlock := posBlock) p m mb tb (81 - d) s →
+    Inv0T (posBlock := posBlock) (w := w) p m mb tb (81 - d) s →
       ∃ s', ExS Gen.prog s Gen.validate_material_loop0 .normal s' ∧
-        Inv0T (posBlock := posBlock) p m mb tb 81 s'
+        Inv0T (posBlock := posBlock) (w := w) p m mb tb 81 s'
   have hP : ∀ d, P d := by
     intro d
     induction d with
@@ -651,7 +651,7 @@ theorem loop0_runs (p : Position) (m : Mem) (mb tb : Nat) (s0 : State)
         have hk : k < 81 := by change 81 - (d + 1) < 81; exact Nat.sub_lt (by decide) (Nat.succ_pos d)
         have hd_le : d ≤ 81 := by omega
         have hk_eq : k + 1 = 81 - d := by dsimp [k]; omega
-        obtain ⟨s1, T1, hres⟩ := loop0_body p m mb tb s k hs hk hInv_copy
+        obtain ⟨s1, T1, hres⟩ := loop0_body (w := w) hw p m mb tb s k hs hk hInv_copy
         let s2 : State := { s1 with locals := s1.locals.upd 3 (u8 (k+1)) }
         have hstep : ExS Gen.prog s1 (.set 3 (.cast ⟨8, false⟩
             (.bin .add (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 3)) (.const (.int ⟨32, true⟩ 1))))) .normal s2 := by
@@ -660,7 +660,7 @@ theorem loop0_runs (p : Position) (m : Mem) (mb tb : Nat) (s0 : State)
               (.bin .add (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 3)) (.const (.int ⟨32, true⟩ 1))))
               = .ok (u8 (k+1)) := ev_succ (v := 3) s1 k hk h3s1
           exact ExS.set (EvE_of_eval hev)
-        have hInv2 : Inv0T (posBlock := posBlock) p m mb tb (k+1) s2 := by
+        have hInv2 : Inv0T (posBlock := posBlock) (w := w) p m mb tb (k+1) s2 := by
           refine ⟨MB0, T1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
           · rw [show s2.locals 0 = s1.locals 0 by simp [s2, Locals.upd], hres.hloc0]; exact h0
           · rw [show s2.locals 1 = s1.locals 1 by simp [s2, Locals.upd], hres.hloc1]; exact h1
@@ -690,55 +690,53 @@ theorem loop0_runs (p : Position) (m : Mem) (mb tb : Nat) (s0 : State)
 
 
 -- hand byte at slot i of colour c in the encoded position
-theorem hand_byte_val (p : Position) (hs : p.Shaped) (c : Color) (i : Fin 7) :
-    (encode p).getD (81 + 7 * c.idx + i.val) 0 = (p.hand c i).toUInt8 := by
-  rw [encode_enc]
-  exact enc_getD_hand (pa := p.pieceAt) (h := p.hand) (sd := p.side)
-    (kb := kingByte p .black) (kw := kingByte p .white) c i
+theorem hand_byte_val (hw : w.length = 12) (p : Position) (hs : p.Shaped) (c : Color) (i : Fin 7) :
+    (encodeW p w).getD (81 + 7 * c.idx + i.val) 0 = (p.hand c i).toUInt8 := by
+  exact encodeW_getD_hand p c i
 
 -- full hand-byte load via the address lemma
-theorem ev_hand_byte0 (p : Position) (s : State) (i : Fin 7)
-    (hm : s.mem posBlock = some (encode p))
+theorem ev_hand_byte0 (hw : w.length = 12) (p : Position) (s : State) (i : Fin 7)
+    (hm : s.mem posBlock = some (encodeW p w))
     (h0 : s.locals 0 = some (posPtr' posBlock))
     (h9 : s.locals 9 = some (u32 i.val)) :
     EvE Gen.prog s (.load (.int ⟨8, false⟩)
       (.index (.index (.field (.var 0) 81) (.const (.int ⟨32, true⟩ 0)) 7) (.var 9) 1))
-      (.int IntTy.u8 ((encode p).getD (81 + i.val) 0).toNat) := by
+      (.int IntTy.u8 ((encodeW p w).getD (81 + i.val) 0).toNat) := by
   -- first the address (copy the proven proof)
   have haddr : evalExpr Gen.prog 10 s (.index (.index (.field (.var 0) 81) (.const (.int ⟨32, true⟩ 0)) 7) (.var 9) 1)
       = .ok (.ptr posBlock (81 + i.val)) := by
-    have hlen : (encode p).length = 114 := encode_length p
+    have hlen : (encodeW p w).length = 114 := encodeW_length p hw
     simp [evalExpr, evalCast, evalUn, intOf, IntTy.toInt, IntTy.wrap, IntTy.modulus,
       ptrAdd, ptrAddN, u32, i32, posPtr', h0, h9, hm, hlen, IntTy.i32, IntTy.u32,
       wrap_nat32 i.val (by omega), show ¬ (2147483648 : Int) ≤ i.val by omega]
     omega
   refine EvE.load (EvE_of_eval haddr) ?_
   simp only [load, readBytes, hm, Ty.size, IntTy.bytes]
-  have hlen : (encode p).length = 114 := encode_length p
-  simp [show 81 + i.val + 1 ≤ (encode p).length by omega,
+  have hlen : (encodeW p w).length = 114 := encodeW_length p hw
+  simp [show 81 + i.val + 1 ≤ (encodeW p w).length by omega,
     List.take_one, List.head?_drop, List.getD, decodeLE]
-  cases he : (encode p)[81 + i.val]? <;> simp [he, decodeLE, IntTy.u8]
+  cases he : (encodeW p w)[81 + i.val]? <;> simp [he, decodeLE, IntTy.u8]
 
-theorem ev_hand_byte1 (p : Position) (s : State) (i : Fin 7)
-    (hm : s.mem posBlock = some (encode p))
+theorem ev_hand_byte1 (hw : w.length = 12) (p : Position) (s : State) (i : Fin 7)
+    (hm : s.mem posBlock = some (encodeW p w))
     (h0 : s.locals 0 = some (posPtr' posBlock))
     (h9 : s.locals 9 = some (u32 i.val)) :
     EvE Gen.prog s (.load (.int ⟨8, false⟩)
       (.index (.index (.field (.var 0) 81) (.const (.int ⟨32, true⟩ 1)) 7) (.var 9) 1))
-      (.int IntTy.u8 ((encode p).getD (81 + 7 + i.val) 0).toNat) := by
+      (.int IntTy.u8 ((encodeW p w).getD (81 + 7 + i.val) 0).toNat) := by
   have haddr : evalExpr Gen.prog 10 s (.index (.index (.field (.var 0) 81) (.const (.int ⟨32, true⟩ 1)) 7) (.var 9) 1)
       = .ok (.ptr posBlock (81 + 7 + i.val)) := by
-    have hlen : (encode p).length = 114 := encode_length p
+    have hlen : (encodeW p w).length = 114 := encodeW_length p hw
     simp [evalExpr, evalCast, evalUn, intOf, IntTy.toInt, IntTy.wrap, IntTy.modulus,
       ptrAdd, ptrAddN, u32, i32, posPtr', h0, h9, hm, hlen, IntTy.i32, IntTy.u32,
       wrap_nat32 i.val (by omega), show ¬ (2147483648 : Int) ≤ i.val by omega]
     omega
   refine EvE.load (EvE_of_eval haddr) ?_
   simp only [load, readBytes, hm, Ty.size, IntTy.bytes]
-  have hlen : (encode p).length = 114 := encode_length p
-  simp [show 81 + 7 + i.val + 1 ≤ (encode p).length by omega,
+  have hlen : (encodeW p w).length = 114 := encodeW_length p hw
+  simp [show 81 + 7 + i.val + 1 ≤ (encodeW p w).length by omega,
     List.take_one, List.head?_drop, List.getD, decodeLE]
-  cases he : (encode p)[81 + 7 + i.val]? <;> simp [he, decodeLE, IntTy.u8]
+  cases he : (encodeW p w)[81 + 7 + i.val]? <;> simp [he, decodeLE, IntTy.u8]
 
 -- u32-indexed array address: ptr b (4*i)
 theorem slot_index_u {s : State} {b : Nat} {T : Block} (i : Fin 7)
@@ -785,19 +783,19 @@ theorem slot_load_u_at {s : State} {b : Nat} {T : Block} (base : Nat) (i : Fin 7
   refine EvE.load (slot_index_u_at base i hbase hidx hb hlen) ?_
   simp only [load, readBytes, hb, Ty.size, IntTy.bytes]
   simp [show 4 * i.val + 4 ≤ T.length by omega, hval]
-theorem ev_hand_count (p : Position) (hs : p.Shaped) (s : State) (c : Color) (i : Fin 7) (hsmall : p.hand c i < 256)
-    (hm : s.mem posBlock = some (encode p)) (h0 : s.locals 0 = some (posPtr' posBlock))
+theorem ev_hand_count (hw : w.length = 12) (p : Position) (hs : p.Shaped) (s : State) (c : Color) (i : Fin 7) (hsmall : p.hand c i < 256)
+    (hm : s.mem posBlock = some (encodeW p w)) (h0 : s.locals 0 = some (posPtr' posBlock))
     (h9 : s.locals 9 = some (u32 i.val)) :
     EvE Gen.prog s (.load (.int ⟨8, false⟩)
       (.index (.index (.field (.var 0) 81) (.const (.int ⟨32, true⟩ c.idx)) 7) (.var 9) 1))
       (.int IntTy.u8 (p.hand c i)) := by
   have hraw : EvE Gen.prog s (.load (.int ⟨8, false⟩)
       (.index (.index (.field (.var 0) 81) (.const (.int ⟨32, true⟩ c.idx)) 7) (.var 9) 1))
-      (.int IntTy.u8 ((encode p).getD (81 + 7*c.idx + i.val) 0).toNat) := by
+      (.int IntTy.u8 ((encodeW p w).getD (81 + 7*c.idx + i.val) 0).toNat) := by
     cases c with
-    | black => simpa [Color.idx] using ev_hand_byte0 p s i hm h0 h9
-    | white => simpa [Color.idx] using ev_hand_byte1 p s i hm h0 h9
-  have hval : (encode p).getD (81 + 7*c.idx + i.val) 0 = (p.hand c i).toUInt8 := hand_byte_val p hs c i
+    | black => simpa [Color.idx] using ev_hand_byte0 (w := w) hw p s i hm h0 h9
+    | white => simpa [Color.idx] using ev_hand_byte1 (w := w) hw p s i hm h0 h9
+  have hval : (encodeW p w).getD (81 + 7*c.idx + i.val) 0 = (p.hand c i).toUInt8 := hand_byte_val (w := w) hw p hs c i
   obtain ⟨K, hK⟩ := hraw
   refine ⟨K, ?_⟩
   intro n hn
@@ -853,7 +851,7 @@ def Loop1Inv (p : Position) (m : Mem) (mb tb : Nat) (j : Nat) (s : State) : Prop
     s.mem tb = some T ∧ T.length = 28 ∧
     (∀ i : Fin 7, decodeLE ((T.drop (4*i.val)).take 4) =
         if i.val < j then p.familyCount i else boardFamCount p 81 i) ∧
-    s.mem posBlock = some (encode p) ∧
+    s.mem posBlock = some (encodeW p w) ∧
     mb ≠ tb ∧ mb ≠ 0 ∧ tb ≠ 0 ∧ posBlock ≠ mb ∧ posBlock ≠ tb ∧
     (∀ b, b ≠ 0 → b ≠ mb → b ≠ tb → s.mem b = m b) ∧ s.ro = false
 
@@ -877,15 +875,16 @@ def l1Ret : Stmt := .ret (some (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true
   (.const (.int ⟨32, true⟩ 0)) (.const (.int ⟨32, true⟩ 0)))))
 def loop1BodyStmt : Stmt := .ite (l1Cond 0) (.seq l1Store (.ite l1OverCond l1Ret .skip)) .brk
 
-theorem loop1_body (p : Position) (hs : p.Shaped) (hmat : p.materialOk = true)
+theorem loop1_body (hw : w.length = 12) (p : Position) (hs : p.Shaped) (hmat : p.materialOk = true)
     (m : Mem) (mb tb : Nat) (s : State) (j : Nat) (hj : j < 7)
     (h9 : s.locals 9 = some (u32 j))
-    (hInv : Loop1Inv (posBlock := posBlock) p m mb tb j s) :
+    (hInv : Loop1Inv (posBlock := posBlock) (w := w) p m mb tb j s) :
     ∃ s1, ExS Gen.prog s (loop1BodyStmt) .normal s1 ∧
-      Loop1Inv (posBlock := posBlock) p m mb tb (j+1) s1 ∧
+      Loop1Inv (posBlock := posBlock) (w := w) p m mb tb (j+1) s1 ∧
       s1.locals 9 = s.locals 9 := by
   rcases hInv with ⟨MB, T, h0, h1, h2, hmb, hlenmb, hArrMB, htb, hlentb, hTot, hpos,
     hmbtb, hmb0, htb0, hpm, hpt, hframe, hro⟩
+  let wBytes : List UInt8 := w
   let jf : Fin 7 := ⟨j, hj⟩
   have hall : ∀ i, i ∈ List.finRange 7 → p.familyCount i ≤ PieceType.handMax i := by
     simpa [Shogi.Position.materialOk, List.all_eq_true] using hmat
@@ -920,10 +919,10 @@ theorem loop1_body (p : Position) (hs : p.Shaped) (hmat : p.materialOk = true)
       (.int ⟨32, false⟩ t) := slot_load_u jf t h2 h9 htb hlentb hTotJ
   have hloadB : EvE Gen.prog s (.load (.int ⟨8, false⟩)
       (.index (.index (.field (.var 0) 81) (.const (.int ⟨32, true⟩ 0)) 7) (.var 9) 1))
-      (.int IntTy.u8 b) := by simpa [b, Color.idx] using ev_hand_count p hs s .black jf hsmallB hpos h0 h9
+      (.int IntTy.u8 b) := by simpa [b, Color.idx] using ev_hand_count (w := wBytes) hw p hs s .black jf hsmallB hpos h0 h9
   have hloadW : EvE Gen.prog s (.load (.int ⟨8, false⟩)
       (.index (.index (.field (.var 0) 81) (.const (.int ⟨32, true⟩ 1)) 7) (.var 9) 1))
-      (.int IntTy.u8 w) := by simpa [w, Color.idx] using ev_hand_count p hs s .white jf hsmallW hpos h0 h9
+      (.int IntTy.u8 w) := by simpa [w, Color.idx] using ev_hand_count (w := wBytes) hw p hs s .white jf hsmallW hpos h0 h9
   -- casts/adds (sub-expressions named via let)
   let eT := (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.index (.var 2) (.var 9) 4)) : Expr)
   let eB := (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩)
@@ -1030,16 +1029,16 @@ def loop1StepStmt : Stmt :=
   .set 9 (.cast ⟨32, false⟩ (.bin .add (some ⟨32, false⟩)
     (.cast ⟨32, false⟩ (.var 9)) (.const (.int ⟨32, false⟩ 1))))
 
-theorem loop1_runs (p : Position) (hs : p.Shaped) (hmat : p.materialOk = true)
+theorem loop1_runs (hw : w.length = 12) (p : Position) (hs : p.Shaped) (hmat : p.materialOk = true)
     (m : Mem) (mb tb : Nat) (s0 : State) (h9zero : s0.locals 9 = some (u32 0))
-    (hInv0 : Loop1Inv (posBlock := posBlock) p m mb tb 0 s0) :
+    (hInv0 : Loop1Inv (posBlock := posBlock) (w := w) p m mb tb 0 s0) :
     ∃ s', ExS Gen.prog s0 Gen.validate_material_loop1 .normal s' ∧
-      Loop1Inv (posBlock := posBlock) p m mb tb 7 s' ∧ s'.locals 9 = some (u32 7) := by
+      Loop1Inv (posBlock := posBlock) (w := w) p m mb tb 7 s' ∧ s'.locals 9 = some (u32 7) := by
   let P : Nat → Prop := fun d => d ≤ 7 → ∀ (s : State),
     s.locals 9 = some (u32 (7 - d)) →
-    Loop1Inv (posBlock := posBlock) p m mb tb (7 - d) s →
+    Loop1Inv (posBlock := posBlock) (w := w) p m mb tb (7 - d) s →
       ∃ s', ExS Gen.prog s Gen.validate_material_loop1 .normal s' ∧
-        Loop1Inv (posBlock := posBlock) p m mb tb 7 s' ∧ s'.locals 9 = some (u32 7)
+        Loop1Inv (posBlock := posBlock) (w := w) p m mb tb 7 s' ∧ s'.locals 9 = some (u32 7)
   have hP : ∀ d, P d := by
     intro d
     induction d with
@@ -1061,7 +1060,7 @@ theorem loop1_runs (p : Position) (hs : p.Shaped) (hmat : p.materialOk = true)
         have hj : j < 7 := by dsimp [j]; omega
         have hd_le : d ≤ 7 := by omega
         have hjeq : j + 1 = 7 - d := by dsimp [j]; omega
-        obtain ⟨s1, hbody, hInv1, hl9⟩ := loop1_body p hs hmat m mb tb s j hj h9 hInv_copy
+        obtain ⟨s1, hbody, hInv1, hl9⟩ := loop1_body (w := w) hw p hs hmat m mb tb s j hj h9 hInv_copy
         let s2 : State := { s1 with locals := s1.locals.upd 9 (u32 (j+1)) }
         have hstep : ExS Gen.prog s1 loop1StepStmt .normal s2 := by
           have h9s1 : s1.locals 9 = some (u32 j) := by rw [hl9]; exact h9
@@ -1071,7 +1070,7 @@ theorem loop1_runs (p : Position) (hs : p.Shaped) (hmat : p.materialOk = true)
             simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, intOf, isPtr,
               IntTy.toInt, IntTy.wrap, IntTy.modulus, u32, i32, h9s1, IntTy.u32] <;> omega
           exact ExS.set (EvE_of_eval hev)
-        have hInv2 : Loop1Inv (posBlock := posBlock) p m mb tb (j+1) s2 := by
+        have hInv2 : Loop1Inv (posBlock := posBlock) (w := w) p m mb tb (j+1) s2 := by
           simpa [s2, Locals.upd, Loop1Inv] using hInv1
         have h9s2 : s2.locals 9 = some (u32 (j+1)) := by simp [s2, Locals.upd]
         obtain ⟨sf, hloopf, hInvf, h9f⟩ := ih hd_le s2 (by simpa [hjeq] using h9s2) (by simpa [hjeq] using hInv2)
@@ -1136,16 +1135,16 @@ theorem init_stores_result :
     setSlot (setSlot (setSlot (setSlot (setSlot (setSlot (setSlot (List.replicate 28 0) 0 18) 1 4) 2 4) 3 4) 4 4) 5 2) 6 2 = maxBlock := by
   decide +kernel
 
-theorem validate_material_spec {p : Position} (hs : p.Shaped) (hmat : p.materialOk = true)
-    {m : Mem} {n : Nat} (hm : m posBlock = some (encode p)) (hf : Fresh m n) (hn64 : n + 2 < 2^64) (hpm0 : posBlock ≠ 0) :
+theorem validate_material_specW {w : List UInt8} (hw : w.length = 12) {p : Position} (hs : p.Shaped) (hmat : p.materialOk = true)
+    {m : Mem} {n : Nat} (hm : m posBlock = some (encodeW p w)) (hf : Fresh m n) (hn64 : n + 2 < 2^64) (hpm0 : posBlock ≠ 0) :
     ∃ sf, ExS Gen.prog ⟨frameLocals Gen.validate_material.params [posPtr' posBlock], m, false⟩
       Gen.validate_material.body (.ret (some (.int ⟨8, false⟩ 1))) sf ∧
-      sf.mem posBlock = some (encode p) ∧
+      sf.mem posBlock = some (encodeW p w) ∧
       (∀ b, b ≠ 0 → b ≠ n → b ≠ n + 1 → sf.mem b = m b) := by
   let s0 : State := ⟨frameLocals Gen.validate_material.params [posPtr' posBlock], m, false⟩
   have hn0 : n ≠ 0 := hf.2.1
   have hn1 : n + 1 ≠ 0 := by omega
-  have hposn : posBlock < n := posBlock_lt_of_fresh (m := m) (p := p) hf hm
+  have hposn : posBlock < n := posBlock_lt_of_freshW (m := m) (p := p) hf hm
   have hpmn : posBlock ≠ n := by omega
   have hpmn1 : posBlock ≠ n + 1 := by omega
   have hp0 : posBlock ≠ 0 := hpm0
@@ -1227,7 +1226,7 @@ theorem validate_material_spec {p : Position} (hs : p.Shaped) (hmat : p.material
     exact ExS.set (EvE_of_eval (n := 3) (by simp [evalExpr, evalCast, IntTy.wrap, IntTy.modulus, IntTy.toInt, IntTy.i32, IntTy.u8, u8, boolVal]))
   let s4 := { s3 with locals := s3.locals.upd 3 (u8 0) }
   -- loop0 invariant
-  have hInv0 : Inv0T (posBlock := posBlock) p s4.mem n (n+1) 0 s4 := by
+  have hInv0 : Inv0T (posBlock := posBlock) (w := w) p s4.mem n (n+1) 0 s4 := by
     refine ⟨maxBlock, List.replicate 28 0, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp [s4, s3, s2, s2f, s2e, s2d, s2c, s2b, s2a, s1, s0, frameLocals, Gen.validate_material, Locals.upd]
     · simp [s4, s3, s2, s2f, s2e, s2d, s2c, s2b, s2a, s1, s0, frameLocals, Gen.validate_material, Locals.upd]
@@ -1255,7 +1254,7 @@ theorem validate_material_spec {p : Position} (hs : p.Shaped) (hmat : p.material
       simp [s4, s3, s2, s2f, s2e, s2d, s2c, s2b, s2a, s1, s0, Mem.upd_ne hb0,
         Mem.upd_ne hbn, Mem.upd_ne hbn1]
     · rfl
-  obtain ⟨s5, hloop0, hInv81⟩ := loop0_runs p s4.mem n (n+1) s4 hs.1 hInv0
+  obtain ⟨s5, hloop0, hInv81⟩ := loop0_runs (w := w) hw p s4.mem n (n+1) s4 hs.1 hInv0
 
   -- set 9 = u32 0
   have e5 : ExS Gen.prog s5 (.set 9 (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0)))) .normal
@@ -1266,7 +1265,7 @@ theorem validate_material_spec {p : Position} (hs : p.Shaped) (hmat : p.material
   have h9zero : s6.locals 9 = some (u32 0) := by simp [s6, Locals.upd]
   obtain ⟨MB81, T81, i0, i1, i2, i3, iMB, ilenMB, iArrMB, iTB, ilenT, iTot, ipos,
     imbtb, imb0, itb0, ipm, ipt, iframe, iro⟩ := hInv81
-  have hInv1 : Loop1Inv (posBlock := posBlock) p s6.mem n (n+1) 0 s6 := by
+  have hInv1 : Loop1Inv (posBlock := posBlock) (w := w) p s6.mem n (n+1) 0 s6 := by
     refine ⟨MB81, T81, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simpa [s6, Locals.upd] using i0
     · simpa [s6, Locals.upd] using i1
@@ -1285,7 +1284,7 @@ theorem validate_material_spec {p : Position} (hs : p.Shaped) (hmat : p.material
     · exact ipt
     · intro b hb0 hbn hbn1; simpa [s6, Locals.upd] using iframe b hb0 hbn hbn1
     · simpa [s6, Locals.upd] using iro
-  obtain ⟨s7, hloop1, hInv7, h97⟩ := loop1_runs p hs hmat s6.mem n (n+1) s6 h9zero hInv1
+  obtain ⟨s7, hloop1, hInv7, h97⟩ := loop1_runs (w := w) hw p hs hmat s6.mem n (n+1) s6 h9zero hInv1
   -- final return (1 != 0) -> u8 1
   have hret : ExS Gen.prog s7 (.ret (some (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
       (.const (.int ⟨32, true⟩ 1)) (.const (.int ⟨32, true⟩ 0)))))) (.ret (some (.int ⟨8, false⟩ 1))) s7 := by
@@ -1307,5 +1306,22 @@ theorem validate_material_spec {p : Position} (hs : p.Shaped) (hmat : p.material
     have h3 : s4.mem b = m b := by
       simpa [s4, s3, s2, s2f, s2e, s2d, s2c, s2b, s2a, s1, s0, Mem.upd, hb0, hbn, hbn1]
     rw [h1, h2, h3]
+
+
+/-- Compatibility corollary for the 114-byte encoding. -/
+theorem validate_material_spec {p : Position} (hs : p.Shaped) (hmat : p.materialOk = true)
+    {m : Mem} {n : Nat} (hm : m posBlock = some (encode p)) (hf : Fresh m n) (hn64 : n + 2 < 2^64) (hpm0 : posBlock ≠ 0) :
+    ∃ sf, ExS Gen.prog ⟨frameLocals Gen.validate_material.params [posPtr' posBlock], m, false⟩
+      Gen.validate_material.body (.ret (some (.int ⟨8, false⟩ 1))) sf ∧
+      sf.mem posBlock = some (encode p) ∧
+      (∀ b, b ≠ 0 → b ≠ n → b ≠ n + 1 → sf.mem b = m b) := by
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [encode_length]
+  have hmW : m posBlock = some (encodeW p w) := by rw [encodeW_self p]; exact hm
+  obtain ⟨sf, e, hp, hfr⟩ := validate_material_specW (w := w) hw hs hmat hmW hf hn64 hpm0
+  refine ⟨sf, e, ?_, hfr⟩
+  rw [encodeW_self p] at hp
+  exact hp
+
 
 end Shogi.C.Proofs

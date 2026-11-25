@@ -224,9 +224,11 @@ fid-36 bridge `shogi_generate_legal_mut_spec`; `RecSpec` now takes an
 implicit `w`. `FieldsOK` no longer asserts the implementation bytes
 `100..111`; it asserts the padding byte at 95 instead, and
 `CopyGenSpec_discharge` proves the fid-38 contract by lifting
-`generate_legal_refines` through `MiniC.MemExt`. Still to migrate:
-`ValidateMaterial` and the fid-38 top-level composition of
-`CopyGenSpec_discharge` with `shogi_generate_legal_spec`.
+`generate_legal_refines` through `MiniC.MemExt`. `ValidateMaterial` now
+exposes `validate_material_specW` with the 114-byte name kept as a
+corollary. Remaining: the top-level fid-38 composition of
+`CopyGenSpec_discharge` with `shogi_generate_legal_spec` (the fid-38
+bridge is otherwise proven).
 
 **Progress (2026-11-20):** the MiniC half is complete. `MiniC/Extend.lean`
 proves `MemExt`, all byte-level extension lemmas, the mutual fuel-induction
