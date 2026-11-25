@@ -340,7 +340,11 @@ keys and xors in the new ones, plus `zobristHand_set` for hand counts.
 `zobristDelta` mirrors the C update; `zobrist_play_drop`,
 `zobrist_play_normal` and `zobrist_play_pseudo` prove the incremental hash
 lemma for both move constructors and for `m ∈ p.pseudoMoves`.
-**Remaining:** the C-global bridge, and `FullRel`.
+`Shogi/C/Proofs/FullRel.lean` now defines `ZobristIn M K` (parametric global
+key arrays) and `FullRel M b K g` (live fields of a 41088-byte block through
+`readBytes`), with `FullRel.isPos` and `FullRel.hash` helpers.
+**Remaining:** fid 39/40 refinements connecting `position_hash` and
+`reset_history` to `ZobristIn`/`FullRel`.
 
 * `Shogi/Zobrist.lean` (spec): `Keys` (board 81×32, hand 2×7×19, side), and
   `zobrist K p` mirroring `position_hash` (hand count clamped at 18, side key
