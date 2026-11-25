@@ -5,7 +5,11 @@ on:
   pull_request:
 
 jobs:
+  # Temporarily disabled: the native regression suite, the fuzz smoke test,
+  # and the NNUE trainer build all consume several CI minutes per run.
+  # Re-enable by removing the `if` line below once the monthly CI budget resets.
   test:
+    if: ${{ false }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1

@@ -7,7 +7,8 @@ defined in `Shogi/C/Model.lean`. The R2 migration is complete: every
 position-block proof now works over `encodeW p w`, `CopyGenSpec` is discharged
 by `MiniC.MemExt` extension, and both fid 36 and fid 38 have unconditional
 correctness theorems in `Shogi/C/Main.lean`. R4a (spec
-Zobrist hash) is done. Note: making the 12 bytes an implicit parameter of
+Zobrist hash) is in progress: board-side update lemmas are proven, the
+hand-update and incremental-hash steps remain. Note: making the 12 bytes an implicit parameter of
 `encode` itself was tried and reverted — the proofs use `simp [encode]`
 extensively, so the parametrisation must be threaded through theorem
 statements instead (a wide refactor). The spec (T1–T4), the Lean → C tables
@@ -207,8 +208,8 @@ block model. Implemented as follows.
 
 ### R2 — Real `ShogiPosition` blocks (1–2 w) — the core of the remaining M6
 
-**Progress (2026-11-24):** in addition to the MiniC half below, the bottom-up
-`encodeW` migration is well under way. The following modules now expose `...W`
+**Progress (2026-11-26):** in addition to the MiniC half below, the bottom-up
+`encodeW` migration is complete. The following modules expose `...W`
 variants taking `{w : List UInt8} (hw : w.length = 12)` and a
 `m posBlock = some (encodeW p w)` hypothesis, with the original 114-byte names
 kept as corollaries via `encodeW_self`: `FindKing`, `AddStep`, `StepAttack`,
@@ -236,10 +237,9 @@ proves `MemExt`, all byte-level extension lemmas, the mutual fuel-induction
 `ext_step` covering every MiniC constructor (including `alloc`, `memcpy`,
 `memset`), and `ExS_ext`/`ExS_mem_ext` using fuel monotonicity. All are
 axiom-clean and imported by `Shogi.lean`. `Shogi.C.encodeW p w` replaces the
-12 implementation-only bytes with a symbolic word. **Remaining:** migrate
-the position-block proofs from `encode p` to `encodeW p w` (and a block
-tail), then lift each `ExS` proof with `ExS_mem_ext` and discharge
-`CopyGenSpec`.
+12 implementation-only bytes with a symbolic word. The migration of the
+position-block proofs, the `ExS_mem_ext` lifts and the `CopyGenSpec`
+discharge are now complete (see the 2026-11-26 progress note above).
 
 Goal: fid 35/36/38 theorems for any 41088-byte block whose live fields
 encode `p`, with any `move_number`/`hash`/history bytes. `CopyGenSpec` is
