@@ -68,6 +68,18 @@ theorem enc_drop112_color_independent (pa : Square → Option Piece) (h : Color 
   repeat rw [List.drop_append]
   simp [le32]
 
+theorem encodeW_encW (p : Position) {w : List UInt8} :
+    encodeW p w = encW p.pieceAt p.hand p.side (kingByte p .black) (kingByte p .white) w := by
+  unfold encodeW encW blockW
+  rw [encode_enc]
+
+theorem encW_of_enc_eq_encodeW (q : Position) (pa : Square → Option Piece)
+    (h : Color → Fin 7 → Nat) (sd : Color) (kb kw : UInt8) {w : List UInt8}
+    (heq : enc pa h sd kb kw = encode q) :
+    encW pa h sd kb kw w = encodeW q w := by
+  unfold encW encodeW blockW
+  rw [heq]
+
 theorem encW_take100 (pa : Square → Option Piece) (h : Color → Fin 7 → Nat) (sd : Color)
     (kb kw : UInt8) {w : List UInt8} :
     (encW pa h sd kb kw w).take 100 = (enc pa h sd kb kw).take 100 := by

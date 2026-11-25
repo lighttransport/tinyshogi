@@ -212,12 +212,12 @@ variants taking `{w : List UInt8} (hw : w.length = 12)` and a
 `m posBlock = some (encodeW p w)` hypothesis, with the original 114-byte names
 kept as corollaries via `encodeW_self`: `FindKing`, `AddStep`, `StepAttack`,
 `SquareAttack`, `InCheck`, `AddDrops`, `AddDrops2`, `AddSlide`, `Pseudo1`,
-`Pseudo3`, `Pseudo4`, `Pseudo5`, `KS2`, `GenPseudo`, `Probe5`, `Probe6`,
-`Probe7`, `Probe8`. Supporting accessors (`encodeW_take100`, `encodeW_getD_lt100`,
+`Pseudo3`, `Pseudo4`, `Pseudo5`, `KS2`, `GenPseudo`, `Probe3`, `Probe5`, `Probe6`,
+`Probe7`, `Probe8`, `Probe9`. Supporting accessors (`encodeW_take100`, `encodeW_getD_lt100`,
 `encodeW_getD_king`, `encodeW_length`, `encodeW_self`) and `IsPos` live in
 `Shogi/C/Model.lean`; generic `encW` block/set-update lemmas and the probe
 field reads live in `Shogi/C/Proofs/R2Reads.lean`. Still to migrate:
-`Probe9`, `Unmake`, `LegalProbe`, `LegalIter*`, `LegalLoop`,
+`Unmake`, `LegalProbe`, `LegalIter*`, `LegalLoop`,
 `LegalMain`, `RecDischarge`, `EntryPoints`, `ValidateMaterial`;
 then restate `RecSpec`, drop the `100..111` conjuncts from `FieldsOK`, and
 discharge `CopyGenSpec`.

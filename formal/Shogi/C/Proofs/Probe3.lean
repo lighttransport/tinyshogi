@@ -3,7 +3,9 @@
   record).
 -/
 import Shogi.C.Proofs.Probe2
+import Shogi.C.Proofs.R2Reads
 
+set_option maxHeartbeats 8000000
 namespace Shogi.C.Proofs
 variable {posBlock : Nat}
 open MiniC Shogi Shogi.C
@@ -46,21 +48,22 @@ structure PreOut (s : State) (m : Mem) (mvb ub n : Nat) (sd : Color) (P MV U : L
   other : ∀ x, x ≠ 0 → x ≠ n → x ≠ ub → s.mem x = m x
   fresh : Fresh s.mem (n + 1)
 
-theorem probe_pre {m : Mem} {mvb ub n : Nat} {pa h sd kb kw} {MV UB : List UInt8}
-    (hp : m posBlock = some (enc pa h sd kb kw)) (hmv : m mvb = some MV) (hub : m ub = some UB)
+theorem probe_preW {m : Mem} {mvb ub n : Nat} {pa h sd kb kw} {MV UB : List UInt8}
+    {w : List UInt8} (hw : w.length = 12)
+    (hp : m posBlock = some (encW pa h sd kb kw w)) (hmv : m mvb = some MV) (hub : m ub = some UB)
     (hMV : MV.length = 5) (hUB : UB.length = 20) (hf : Fresh m n) (h64 : n + 1 < 2 ^ 64)
     (hmvb0 : mvb ≠ 0) (hub0 : ub ≠ 0) (hpu : posBlock ≠ ub) :
     ∃ s, (∀ {rest o s'}, ExS Gen.prog s rest o s' →
         ExS Gen.prog ⟨frameLocals Gen.make_legal_probe.params [posPtr' posBlock, .ptr mvb 0, .ptr ub 0], m, false⟩
         (pbPre rest) o s') ∧
-      PreOut (posBlock := posBlock) s m mvb ub n sd (enc pa h sd kb kw) MV
-        (ub1 UB MV sd.idx ((enc pa h sd kb kw).getD (112 + sd.idx) 0)) := by
+      PreOut (posBlock := posBlock) s m mvb ub n sd (encW pa h sd kb kw w) MV
+        (ub1 UB MV sd.idx ((encW pa h sd kb kw w).getD (112 + sd.idx) 0)) := by
   have hnmv : n ≠ mvb := fun e => by rw [← e, hf.2.2 n (Nat.le_refl _)] at hmv; cases hmv
   have hnub : n ≠ ub := fun e => by rw [← e, hf.2.2 n (Nat.le_refl _)] at hub; cases hub
   have hnp : n ≠ posBlock := fun e => by rw [← e, hf.2.2 n (Nat.le_refl _)] at hp; cases hp
   have hn0 := hf.2.1
-  let P := enc pa h sd kb kw
-  have hPl : P.length = 114 := enc_length _ _ _ _ _
+  let P := encW pa h sd kb kw w
+  have hPl : P.length = 114 := encW_length pa h sd kb kw hw
   let s0 : State := ⟨frameLocals Gen.make_legal_probe.params [posPtr' posBlock, .ptr mvb 0, .ptr ub 0], m, false⟩
   -- pb0
   let sA : State := { s0 with locals := s0.locals.upd 3 (.ptr mvb 0) }
@@ -98,8 +101,10 @@ theorem probe_pre {m : Mem} {mvb ub n : Nat} {pa h sd kb kw} {MV UB : List UInt8
     apply ExS.set
     refine EvE.load (pa := .ptr posBlock 96) (EvE.field (EvE.var rfl) (by simp [ptrAddN, posPtr', sC, hmp2, hPl])) ?_
     simp only [load, readBytes, sC, hmp2, hPl, Ty.size, IntTy.bytes]
-    rw [if_pos (by omega), enc_side]
+    rw [if_pos (by omega)]
     simp only [Res.bind_eq, Res.bind_ok, pure]
+    rw [show (P.drop 96).take 4 = le32 sd.idx by
+      dsimp [P]; exact encW_side_bytesG pa h sd kb kw (w := w)]
     rw [decode_le32 sd.idx (by cases sd <;> decide)]; rfl
   -- pb4 : undo.move = move
   let m3 := m2.write ub 0 MV
@@ -177,5 +182,26 @@ theorem probe_pre {m : Mem} {mvb ub n : Nat} {pa h sd kb kw} {MV UB : List UInt8
   · intro x a b d; show m8 x = _; rw [hne _ d, hm2 _ b, hm1 _ a b]
   · have hf1 : Fresh m2 (n + 1) := (hf.after_alloc _).write hn0
     exact (((((hf1.write hub0).write hub0).write hub0).write hub0).write hub0).write hub0
+
+/-- Compatibility corollary for the 114-byte encoding. -/
+theorem probe_pre {m : Mem} {mvb ub n : Nat} {pa h sd kb kw} {MV UB : List UInt8}
+    (hp : m posBlock = some (enc pa h sd kb kw)) (hmv : m mvb = some MV) (hub : m ub = some UB)
+    (hMV : MV.length = 5) (hUB : UB.length = 20) (hf : Fresh m n) (h64 : n + 1 < 2 ^ 64)
+    (hmvb0 : mvb ≠ 0) (hub0 : ub ≠ 0) (hpu : posBlock ≠ ub) :
+    ∃ s, (∀ {rest o s'}, ExS Gen.prog s rest o s' →
+        ExS Gen.prog ⟨frameLocals Gen.make_legal_probe.params [posPtr' posBlock, .ptr mvb 0, .ptr ub 0], m, false⟩
+        (pbPre rest) o s') ∧
+      PreOut (posBlock := posBlock) s m mvb ub n sd (enc pa h sd kb kw) MV
+        (ub1 UB MV sd.idx ((enc pa h sd kb kw).getD (112 + sd.idx) 0)) := by
+  let w := ((enc pa h sd kb kw).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [enc_length]
+  have hpW : m posBlock = some (encW pa h sd kb kw w) := by
+    rw [encW_self pa h sd kb kw]
+    exact hp
+  obtain ⟨s', hpre', hP'⟩ := probe_preW (w := w) hw hpW hmv hub hMV hUB hf h64 hmvb0 hub0 hpu
+  refine ⟨s', hpre', ?_⟩
+  rw [encW_self pa h sd kb kw] at hP'
+  exact hP'
+
 
 end Shogi.C.Proofs

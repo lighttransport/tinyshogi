@@ -3,7 +3,10 @@
   and the final refinement theorem.
 -/
 import Shogi.C.Proofs.Probe8
+import Shogi.C.Proofs.R2Reads
 
+set_option maxHeartbeats 8000000
+set_option maxRecDepth 1000000
 namespace Shogi.C.Proofs
 variable {posBlock : Nat}
 open MiniC Shogi Shogi.C
@@ -203,6 +206,145 @@ theorem kbc_eq (p : Position) :
       kingByte p p.side := by
   rw [enc_getD_king]; cases p.side <;> rfl
 
+theorem handsAfter_eq_normHands (p : Position) (d : Square) :
+    handsAfter p d = normHands p.pieceAt p.hand p.side d := by
+  funext c i
+  cases h : p.pieceAt d with
+  | none => simp [handsAfter, normHands, h]
+  | some q =>
+    cases hhi : q.type.unpromote.handIndex with
+    | none => simp [handsAfter, normHands, h, hhi]
+    | some j => simp [handsAfter, normHands, h, hhi]
+
+theorem make_probe_specW {w : List UInt8} (hw : w.length = 12)
+    (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv : Move) (hm : mv ∈ p.pseudoMoves)
+    {M : Mem} {mvb ub n : Nat} {UB : List UInt8}
+    (hp : M posBlock = some (encodeW p w)) (hmv : M mvb = some (moveBytes p mv)) (hub : M ub = some UB)
+    (hUB : UB.length = 20) (hf : Fresh M n) (h64 : n + 1 < 2 ^ 64)
+    (hmvb0 : mvb ≠ 0) (hub0 : ub ≠ 0) (hpu : posBlock ≠ ub) :
+    ∃ s', ExS Gen.prog ⟨frameLocals Gen.make_legal_probe.params [posPtr' posBlock, .ptr mvb 0, .ptr ub 0], M, false⟩
+        Gen.make_legal_probe.body .normal s' ∧
+      s'.mem posBlock = some (encodeW (p.play mv) w) ∧
+      (∀ x, x ≠ 0 → x ≠ n → x ≠ ub → x ≠ posBlock → s'.mem x = M x) ∧ s'.ro = false ∧
+      (∃ U, s'.mem ub = some U ∧ UndoRec p mv U) ∧ Fresh s'.mem (n + 1) := by
+  rw [encodeW_encW] at hp
+  have hMVl : (moveBytes p mv).length = 5 := by cases mv <;> rfl
+  obtain ⟨s1, hpre, hP⟩ := probe_preW (w := w) hw (sd := p.side) hp hmv hub hMVl hUB hf h64 hmvb0 hub0 hpu
+  have hnu : n ≠ ub := fun e => by rw [← e, hf.2.2 n (Nat.le_refl _)] at hub; cases hub
+  have hbody : Gen.make_legal_probe.body = pbPre (.seq (.ite pbCond pbDrop pbNorm) (.seq pb11 (.seq pb12 pb13))) :=
+    probe_body_eq
+  rw [hbody]
+  have hpn : posBlock ≠ n := fun e => by rw [e, hf.2.2 n (Nat.le_refl _)] at hp; cases hp
+  have hcond := pbCond_ev hP.l1 hP.mn hMVl
+  have hUl := ub1_length UB (moveBytes p mv) p.side.idx ((encW p.pieceAt p.hand p.side (kingByte p .black)
+    (kingByte p .white) w).getD (112 + p.side.idx) 0) hUB hMVl
+  cases mv with
+  | normal sq d pr =>
+    obtain ⟨pc, hpc, hcol, hcap⟩ := pseudo_normal hm
+    have hmvb : moveBytes p (.normal sq d pr) = [sq.val.toUInt8, d.val.toUInt8, pc.code.toUInt8,
+        if pr then 1 else 0, 0] := by simp [moveBytes, hpc, pieceByte]
+    have hc0 : ((moveBytes p (.normal sq d pr)).getD 0 0).toNat = sq.val := by
+      rw [hmvb]; simp [toNat_toUInt8_lt sq.val (by omega)]
+    rw [hc0] at hcond
+    have hmn := hP.mn; rw [hmvb] at hmn
+    obtain ⟨s2, U2, e2, hro2, hp2, hu2, hU2, hU212, hU213, hUT, ho2, hl2⟩ := probe_normW (w := w) hw (pa := p.pieceAt) (h := p.hand)
+      (sq := sq) (d := d) (pc := pc) (pr := pr) hP.l0 hP.l1 hP.l2 hP.l4 hP.mp hmn hP.mu hUl hpu hpn hnu hP.ro
+      hpc hcol hcap
+    have hmn2 : s2.mem n = some (moveBytes p (.normal sq d pr)) := by rw [ho2 n (Ne.symm hpn) hnu]; exact hP.mn
+    obtain ⟨s3, e3, hro3, hp3, ho3, hl3⟩ := probe_tailW (w := w) hw (M := movedPiece p.side pc pr) (d := d)
+      (by rw [hl2 0 (by omega)]; exact hP.l0) (by rw [hl2 1 (by omega)]; exact hP.l1)
+      (by rw [hl2 2 (by omega)]; exact hP.l2) (by rw [hl2 4 (by omega)]; exact hP.l4) hp2 hmn2 hMVl
+      (by rw [hmvb]; rfl) hu2 hU2 hU212 hpu hpn (by rw [hro2]; exact hP.ro)
+    refine ⟨s3, hpre (ExS.seq (ExS.ite (bc := false) hcond (by simp [truthy_boolVal]; omega) e2) e3), ?_, ?_, ?_⟩
+    · rw [hp3]
+      have heq : enc
+          (fun y => if y = d then some (movedPiece p.side pc pr) else if y = sq then none else p.pieceAt y)
+          (normHands p.pieceAt p.hand p.side d) p.side.opp
+          (kbAfter p.side (movedPiece p.side pc pr) d (kingByte p .black) .black)
+          (kbAfter p.side (movedPiece p.side pc pr) d (kingByte p .white) .white) =
+          encode (p.play (Move.normal sq d pr)) := by
+        rw [encode_play_normal p hS hK hpc hcol (fun c' h => hcap _ h rfl)]
+        rw [handsAfter_eq_normHands]
+        rw [← kbAfter_eq p hcol .black, ← kbAfter_eq p hcol .white]
+      rw [← encW_of_enc_eq_encodeW (p.play (Move.normal sq d pr)) _ _ _ _ _ heq]
+    · intro x a b c d'
+      rw [ho3 x d', ho2 x d' c, hP.other x a b c]
+    · refine ⟨by rw [hro3, hro2]; exact hP.ro, ⟨U2, by rw [ho3 ub (Ne.symm hpu)]; exact hu2, ?_⟩, ?_⟩
+      · have hk := kbc_eq p
+        refine ⟨hU2, take_of_getD _ _ 0 5 hMVl (by omega) (fun k hk5 => ?_),
+          take_of_getD _ _ 8 4 (by simp [le32]) (by omega) (fun k hk4 => ?_), ?_, hU213, ?_⟩
+        · rw [Nat.zero_add, hUT.1 k (by omega) (by omega) (by omega) (by omega), ub1_mv _ _ _ _ hUB hMVl k hk5]
+        · rw [hUT.1 (8 + k) (by omega) (by omega) (by omega) (by omega), ub1_c _ _ _ _ hUB hMVl k hk4,
+            le32_small _ (by cases p.side <;> decide)]
+        · rw [hUT.1 14 (by omega) (by omega) (by omega) (by omega), ub1_14 _ _ _ _ hUB hMVl]
+          have hkW : (encW p.pieceAt p.hand p.side (kingByte p .black) (kingByte p .white) w).getD
+              (112 + p.side.idx) 0 = kingByte p p.side := by
+            rw [← encodeW_encW (w := w) p]
+            exact encodeW_getD_king p hw p.side
+          rw [hkW]
+        · have h2 := hUT.2
+          cases hpd : p.pieceAt d with
+          | none => simp only [hpd] at h2 ⊢; rw [h2.1, ub1_15 _ _ _ _ hUB hMVl]
+          | some q => simp only [hpd] at h2 ⊢; exact h2
+      · have hp1 : posBlock < n := Nat.lt_of_not_le (fun hc => by
+          have := hf.2.2 posBlock hc; rw [this] at hp; cases hp)
+        have hu1 : ub < n := Nat.lt_of_not_le (fun hc => by
+          have := hf.2.2 ub hc; rw [this] at hub; cases hub)
+        have hp0 : posBlock ≠ 0 := posBlock_ne_zero_of_len hf.1 hp (encodeW_length p hw)
+        exact hP.fresh.congr (by rw [ho3 0 hp0.symm, ho2 0 hp0.symm (Ne.symm hub0)])
+          (fun x hx => by rw [ho3 x (by omega), ho2 x (by omega) (by omega)])
+  | drop t d =>
+    obtain ⟨i, hi, hh, hd⟩ := pseudo_drop hm
+    have hcode := code_handIndex hi
+    have hmvb : moveBytes p (.drop t d) = [255, d.val.toUInt8, 0, 0, t.code.toUInt8] := rfl
+    have hc0 : ((moveBytes p (.drop t d)).getD 0 0).toNat = 255 := rfl
+    rw [hc0] at hcond
+    have hmn := hP.mn; rw [hmvb] at hmn
+    obtain ⟨s2, U2, e2, hro2, hp2, hu2, hU2, hU212, hDo, hD15, hD16, ho2, hl2⟩ := probe_dropW (w := w) hw (pa := p.pieceAt) (h := p.hand)
+      (d := d) (t := t) (i := i) hP.l0 hP.l1 hP.l2 hP.l4 hP.mp hmn hP.mu hUl hpu hpn hnu hP.ro hi hh
+    have hmn2 : s2.mem n = some (moveBytes p (.drop t d)) := by rw [ho2 n (Ne.symm hpn) hnu]; exact hP.mn
+    obtain ⟨s3, e3, hro3, hp3, ho3, hl3⟩ := probe_tailW (w := w) hw (M := ⟨p.side, t⟩) (d := d)
+      (by rw [hl2 0 (by omega)]; exact hP.l0) (by rw [hl2 1 (by omega)]; exact hP.l1)
+      (by rw [hl2 2 (by omega)]; exact hP.l2) (by rw [hl2 4 (by omega)]; exact hP.l4) hp2 hmn2 hMVl
+      (by rw [hmvb]; rfl) hu2 hU2 hU212 hpu hpn (by rw [hro2]; exact hP.ro)
+    have htk : t ≠ .king := by intro h; subst h; simp [PieceType.handIndex] at hi
+    refine ⟨s3, hpre (ExS.seq (ExS.ite (bc := true) hcond (by simp [truthy_boolVal]) e2) e3), ?_, ?_, ?_⟩
+    · rw [hp3]
+      have hkba (me : Color) : kbAfter p.side (⟨p.side, t⟩ : Piece) d (kingByte p me) me = kingByte p me := by
+        unfold kbAfter
+        simp [htk]
+      rw [hkba .black, hkba .white]
+      have heq : enc (fun y => if y = d then some ⟨p.side, t⟩ else p.pieceAt y)
+          (hupd p.hand p.side i (p.hand p.side i - 1)) p.side.opp
+          (kingByte p .black) (kingByte p .white) =
+          encode (p.play (Move.drop t d)) := by
+        rw [encode_play_drop p hS hi hd]
+      rw [← encW_of_enc_eq_encodeW (p.play (Move.drop t d)) _ _ _ _ _ heq]
+    · intro x a b c d'
+      rw [ho3 x d', ho2 x d' c, hP.other x a b c]
+    · refine ⟨by rw [hro3, hro2]; exact hP.ro, ⟨U2, by rw [ho3 ub (Ne.symm hpu)]; exact hu2, ?_⟩, ?_⟩
+      · have hk := kbc_eq p
+        refine ⟨hU2, take_of_getD _ _ 0 5 hMVl (by omega) (fun k hk5 => ?_),
+          take_of_getD _ _ 8 4 (by simp [le32]) (by omega) (fun k hk4 => ?_), ?_, ?_⟩
+        · rw [Nat.zero_add, hDo k (by omega) (by omega) (by omega), ub1_mv _ _ _ _ hUB hMVl k hk5]
+        · rw [hDo (8 + k) (by omega) (by omega) (by omega), ub1_c _ _ _ _ hUB hMVl k hk4,
+            le32_small _ (by cases p.side <;> decide)]
+        · rw [hDo 14 (by omega) (by omega) (by omega), ub1_14 _ _ _ _ hUB hMVl]
+          have hkW : (encW p.pieceAt p.hand p.side (kingByte p .black) (kingByte p .white) w).getD
+              (112 + p.side.idx) 0 = kingByte p p.side := by
+            rw [← encodeW_encW (w := w) p]
+            exact encodeW_getD_king p hw p.side
+          rw [hkW]
+        · simp only [hi]; exact ⟨hD15, hD16⟩
+      · have hp1 : posBlock < n := Nat.lt_of_not_le (fun hc => by
+          have := hf.2.2 posBlock hc; rw [this] at hp; cases hp)
+        have hu1 : ub < n := Nat.lt_of_not_le (fun hc => by
+          have := hf.2.2 ub hc; rw [this] at hub; cases hub)
+        have hp0 : posBlock ≠ 0 := posBlock_ne_zero_of_len hf.1 hp (encodeW_length p hw)
+        exact hP.fresh.congr (by rw [ho3 0 hp0.symm, ho2 0 hp0.symm (Ne.symm hub0)])
+          (fun x hx => by rw [ho3 x (by omega), ho2 x (by omega) (by omega)])
+
+/-- Compatibility corollary for the 114-byte encoding. -/
 theorem make_probe_spec (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv : Move) (hm : mv ∈ p.pseudoMoves)
     {M : Mem} {mvb ub n : Nat} {UB : List UInt8}
     (hp : M posBlock = some (encode p)) (hmv : M mvb = some (moveBytes p mv)) (hub : M ub = some UB)
@@ -213,92 +355,12 @@ theorem make_probe_spec (p : Position) (hS : p.Shaped) (hK : KingsUnique p) (mv 
       s'.mem posBlock = some (encode (p.play mv)) ∧
       (∀ x, x ≠ 0 → x ≠ n → x ≠ ub → x ≠ posBlock → s'.mem x = M x) ∧ s'.ro = false ∧
       (∃ U, s'.mem ub = some U ∧ UndoRec p mv U) ∧ Fresh s'.mem (n + 1) := by
-  rw [encode_enc] at hp
-  have hMVl : (moveBytes p mv).length = 5 := by cases mv <;> rfl
-  obtain ⟨s1, hpre, hP⟩ := probe_pre (sd := p.side) hp hmv hub hMVl hUB hf h64 hmvb0 hub0 hpu
-  have hnu : n ≠ ub := fun e => by rw [← e, hf.2.2 n (Nat.le_refl _)] at hub; cases hub
-  have hbody : Gen.make_legal_probe.body = pbPre (.seq (.ite pbCond pbDrop pbNorm) (.seq pb11 (.seq pb12 pb13))) :=
-    probe_body_eq
-  rw [hbody]
-  have hpn : posBlock ≠ n := fun e => by rw [e, hf.2.2 n (Nat.le_refl _)] at hp; cases hp
-  have hcond := pbCond_ev hP.l1 hP.mn hMVl
-  have hUl := ub1_length UB (moveBytes p mv) p.side.idx ((enc p.pieceAt p.hand p.side (kingByte p .black)
-    (kingByte p .white)).getD (112 + p.side.idx) 0) hUB hMVl
-  cases mv with
-  | normal sq d pr =>
-    obtain ⟨pc, hpc, hcol, hcap⟩ := pseudo_normal hm
-    have hmvb : moveBytes p (.normal sq d pr) = [sq.val.toUInt8, d.val.toUInt8, pc.code.toUInt8,
-        if pr then 1 else 0, 0] := by simp [moveBytes, hpc, pieceByte]
-    have hc0 : ((moveBytes p (.normal sq d pr)).getD 0 0).toNat = sq.val := by
-      rw [hmvb]; simp [toNat_toUInt8_lt sq.val (by omega)]
-    rw [hc0] at hcond
-    have hmn := hP.mn; rw [hmvb] at hmn
-    obtain ⟨s2, U2, e2, hro2, hp2, hu2, hU2, hU212, hU213, hUT, ho2, hl2⟩ := probe_norm (pa := p.pieceAt) (h := p.hand)
-      (sq := sq) (d := d) (pc := pc) (pr := pr) hP.l0 hP.l1 hP.l2 hP.l4 hP.mp hmn hP.mu hUl hpu hpn hnu hP.ro
-      hpc hcol hcap
-    have hmn2 : s2.mem n = some (moveBytes p (.normal sq d pr)) := by rw [ho2 n (Ne.symm hpn) hnu]; exact hP.mn
-    obtain ⟨s3, e3, hro3, hp3, ho3, hl3⟩ := probe_tail (M := movedPiece p.side pc pr) (d := d)
-      (by rw [hl2 0 (by omega)]; exact hP.l0) (by rw [hl2 1 (by omega)]; exact hP.l1)
-      (by rw [hl2 2 (by omega)]; exact hP.l2) (by rw [hl2 4 (by omega)]; exact hP.l4) hp2 hmn2 hMVl
-      (by rw [hmvb]; rfl) hu2 hU2 hU212 hpu hpn (by rw [hro2]; exact hP.ro)
-    refine ⟨s3, hpre (ExS.seq (ExS.ite (bc := false) hcond (by simp [truthy_boolVal]; omega) e2) e3), ?_, ?_, ?_⟩
-    · rw [hp3, encode_play_normal p hS hK hpc hcol (fun c' h => hcap _ h rfl), kbAfter_eq p hcol,
-        kbAfter_eq p hcol]
-      rfl
-    · intro x a b c d'
-      rw [ho3 x d', ho2 x d' c, hP.other x a b c]
-    · refine ⟨by rw [hro3, hro2]; exact hP.ro, ⟨U2, by rw [ho3 ub (Ne.symm hpu)]; exact hu2, ?_⟩, ?_⟩
-      · have hk := kbc_eq p
-        refine ⟨hU2, take_of_getD _ _ 0 5 hMVl (by omega) (fun k hk5 => ?_),
-          take_of_getD _ _ 8 4 (by simp [le32]) (by omega) (fun k hk4 => ?_), ?_, hU213, ?_⟩
-        · rw [Nat.zero_add, hUT.1 k (by omega) (by omega) (by omega) (by omega), ub1_mv _ _ _ _ hUB hMVl k hk5]
-        · rw [hUT.1 (8 + k) (by omega) (by omega) (by omega) (by omega), ub1_c _ _ _ _ hUB hMVl k hk4,
-            le32_small _ (by cases p.side <;> decide)]
-        · rw [hUT.1 14 (by omega) (by omega) (by omega) (by omega), ub1_14 _ _ _ _ hUB hMVl, hk]
-        · have h2 := hUT.2
-          cases hpd : p.pieceAt d with
-          | none => simp only [hpd] at h2 ⊢; rw [h2.1, ub1_15 _ _ _ _ hUB hMVl]
-          | some q => simp only [hpd] at h2 ⊢; exact h2
-      · have hp1 : posBlock < n := Nat.lt_of_not_le (fun hc => by
-          have := hf.2.2 posBlock hc; rw [this] at hp; cases hp)
-        have hu1 : ub < n := Nat.lt_of_not_le (fun hc => by
-          have := hf.2.2 ub hc; rw [this] at hub; cases hub)
-        exact hP.fresh.congr (by rw [ho3 0 (posBlock_ne_zero_of_len hf.1 hp (enc_length _ _ _ _ _)).symm, ho2 0 ((posBlock_ne_zero_of_len hf.1 hp (enc_length _ _ _ _ _)).symm) (Ne.symm hub0)])
-          (fun x hx => by rw [ho3 x (by omega), ho2 x (by omega) (by omega)])
-  | drop t d =>
-    obtain ⟨i, hi, hh, hd⟩ := pseudo_drop hm
-    have hcode := code_handIndex hi
-    have hmvb : moveBytes p (.drop t d) = [255, d.val.toUInt8, 0, 0, t.code.toUInt8] := rfl
-    have hc0 : ((moveBytes p (.drop t d)).getD 0 0).toNat = 255 := rfl
-    rw [hc0] at hcond
-    have hmn := hP.mn; rw [hmvb] at hmn
-    obtain ⟨s2, U2, e2, hro2, hp2, hu2, hU2, hU212, hDo, hD15, hD16, ho2, hl2⟩ := probe_drop (pa := p.pieceAt) (h := p.hand)
-      (d := d) (t := t) (i := i) hP.l0 hP.l1 hP.l2 hP.l4 hP.mp hmn hP.mu hUl hpu hpn hnu hP.ro hi hh
-    have hmn2 : s2.mem n = some (moveBytes p (.drop t d)) := by rw [ho2 n (Ne.symm hpn) hnu]; exact hP.mn
-    obtain ⟨s3, e3, hro3, hp3, ho3, hl3⟩ := probe_tail (M := ⟨p.side, t⟩) (d := d)
-      (by rw [hl2 0 (by omega)]; exact hP.l0) (by rw [hl2 1 (by omega)]; exact hP.l1)
-      (by rw [hl2 2 (by omega)]; exact hP.l2) (by rw [hl2 4 (by omega)]; exact hP.l4) hp2 hmn2 hMVl
-      (by rw [hmvb]; rfl) hu2 hU2 hU212 hpu hpn (by rw [hro2]; exact hP.ro)
-    have htk : t ≠ .king := by intro h; subst h; simp [PieceType.handIndex] at hi
-    refine ⟨s3, hpre (ExS.seq (ExS.ite (bc := true) hcond (by simp [truthy_boolVal]) e2) e3), ?_, ?_, ?_⟩
-    · rw [hp3, encode_play_drop p hS hi hd]
-      simp [kbAfter, htk]
-    · intro x a b c d'
-      rw [ho3 x d', ho2 x d' c, hP.other x a b c]
-    · refine ⟨by rw [hro3, hro2]; exact hP.ro, ⟨U2, by rw [ho3 ub (Ne.symm hpu)]; exact hu2, ?_⟩, ?_⟩
-      · have hk := kbc_eq p
-        refine ⟨hU2, take_of_getD _ _ 0 5 hMVl (by omega) (fun k hk5 => ?_),
-          take_of_getD _ _ 8 4 (by simp [le32]) (by omega) (fun k hk4 => ?_), ?_, ?_⟩
-        · rw [Nat.zero_add, hDo k (by omega) (by omega) (by omega), ub1_mv _ _ _ _ hUB hMVl k hk5]
-        · rw [hDo (8 + k) (by omega) (by omega) (by omega), ub1_c _ _ _ _ hUB hMVl k hk4,
-            le32_small _ (by cases p.side <;> decide)]
-        · rw [hDo 14 (by omega) (by omega) (by omega), ub1_14 _ _ _ _ hUB hMVl, hk]
-        · simp only [hi]; exact ⟨hD15, hD16⟩
-      · have hp1 : posBlock < n := Nat.lt_of_not_le (fun hc => by
-          have := hf.2.2 posBlock hc; rw [this] at hp; cases hp)
-        have hu1 : ub < n := Nat.lt_of_not_le (fun hc => by
-          have := hf.2.2 ub hc; rw [this] at hub; cases hub)
-        exact hP.fresh.congr (by rw [ho3 0 (posBlock_ne_zero_of_len hf.1 hp (enc_length _ _ _ _ _)).symm, ho2 0 ((posBlock_ne_zero_of_len hf.1 hp (enc_length _ _ _ _ _)).symm) (Ne.symm hub0)])
-          (fun x hx => by rw [ho3 x (by omega), ho2 x (by omega) (by omega)])
+  let w := ((encode p).drop 100).take 12
+  have hw : w.length = 12 := by dsimp [w]; simp [encode_length]
+  have hpW : M posBlock = some (encodeW p w) := by
+    rw [encodeW_self p]
+    exact hp
+  exact make_probe_specW (w := w) hw p hS hK mv hm hpW hmv hub hUB hf h64 hmvb0 hub0 hpu
+
 
 end Shogi.C.Proofs
