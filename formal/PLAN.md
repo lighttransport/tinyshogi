@@ -1,11 +1,12 @@
 # tinyshogi `formal/` — plan for a Lean 4 formalization of the shogi rules
 
-Status (2026-11-24): R0, R1, R3 and the MiniC half of R2 are done.
+Status (2026-11-26): R0, R1, R2 and R3 are complete, and R4a has started.
 `MiniC/Extend.lean` proves the full mutual induction `ext_step` over all MiniC
 constructors plus `ExS_ext`/`ExS_mem_ext`, all axiom-clean. `encodeW` is
-defined in `Shogi/C/Model.lean`. The remaining R2 step is migrating the
-position-block proofs from `encode p` to `encodeW p w` with a block tail, then
-composing with the extension lemma to discharge `CopyGenSpec`. R4a (spec
+defined in `Shogi/C/Model.lean`. The R2 migration is complete: every
+position-block proof now works over `encodeW p w`, `CopyGenSpec` is discharged
+by `MiniC.MemExt` extension, and both fid 36 and fid 38 have unconditional
+correctness theorems in `Shogi/C/Main.lean`. R4a (spec
 Zobrist hash) is done. Note: making the 12 bytes an implicit parameter of
 `encode` itself was tried and reverted — the proofs use `simp [encode]`
 extensively, so the parametrisation must be threaded through theorem
@@ -17,13 +18,13 @@ MiniC model, axiom-clean. `Shogi.C.Main.shogi_generate_legal_mut_correct` now
 states the fid 36 result without `hrec`/`RecSpec`. R3 is complete: fid 15
 (`step_piece_attacks_spec`), fid 18 (`shogi_piece_attacks_square_spec`),
 fid 29/30, fid 32 and fid 48 all have full C-refinement proofs; the fid 18
-module is `Shogi/C/Proofs/Fid18SpecMain.lean`. **The main structural gap
-remains: all position-block theorems still assume the 114-byte `encode p`
-block** (finding F2), so they do not yet cover the 41088-byte `ShogiPosition`
-the engine builds. Make/unmake, hashing, repetition, declaration and the game
+module is `Shogi/C/Proofs/Fid18SpecMain.lean`. **F2 is resolved**: the 12 implementation bytes are a symbolic `w`, so the
+theorems cover a real 41088-byte `ShogiPosition` prefix. Make/unmake,
+hashing, repetition, declaration and the game
 result (old T9/T10, "M7") have spec-level scaffolding only. The remaining
-work is R2 and R4–R7 (R8 tested-only by decision, R9 optional). CI is green
-on all three workflows; the WASM build uses a 384 KiB initial memory and a
+work is R4–R7 (R8 tested-only by decision, R9 optional). CI is green
+on all three workflows (the expensive jobs are currently paused to save
+monthly minutes); the WASM build uses a 384 KiB initial memory and a
 600-move override for its stack arrays while native keeps the verified 7200
 buffer. The original design (§1–§8) is kept at the end for reference; where
 it conflicts with the sections above it, the sections above win.
@@ -57,10 +58,10 @@ Not re-measured: clean `lake build` wall time, `make test`, full-size cdiff.
 | 29, 30 | `shogi_generate_pseudo{,_for_color}` (public) | **no theorem** |
 | 32 | `same_move` | **no theorem** (used by `shogi_parse_and_make_move`) |
 | 33, 34 | `make_legal_probe`, `unmake_legal_probe` | proven, round trip |
-| 35 | `generate_legal_mut_internal` | proven (`generate_legal_refines`), **114-byte block only** (F2) |
-| 36 | `shogi_generate_legal_mut` | proven **conditionally**: `hrec` hypothesis, 114-byte block, output pinned to block 2 (F2, F4, F6) |
+| 35 | `generate_legal_mut_internal` | proven (`generate_legal_refines`) over `encodeW` blocks |
+| 36 | `shogi_generate_legal_mut` | proven unconditionally (`shogi_generate_legal_mut_correct`) |
 | 37 | `shogi_position_copy_active` | proven, full 41088-byte blocks |
-| 38 | `shogi_generate_legal` | proven **under `CopyGenSpec`** (F2, F3) |
+| 38 | `shogi_generate_legal` | proven unconditionally (`shogi_generate_legal_correct`); `CopyGenSpec` discharged |
 | 39–47 | `position_hash`, `reset_history`, make/undo/unmake (+ `_fast`), `shogi_search_null_move` | **tested only** (four-way cdiff) |
 | 48–51 | `validate_material`, `declaration_points`, `shogi_is_declaration_win`, `shogi_repetition_result` | **tested only** |
 | — | `shogi_game_result{,_with_moves,_with_moves_mut}`, `square_from_text/_chars`, `shogi_parse_and_make_move` | translate, but **not in `FUNCTIONS`** |
