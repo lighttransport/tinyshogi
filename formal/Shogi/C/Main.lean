@@ -108,4 +108,59 @@ theorem shogi_generate_legal_mut_correct {p : Position} (hri : RulesInv p)
   · simpa [Position.legalMoves, Position.legalFuel, Nat.add_assoc] using hperm
   · simpa [rem] using hfl
 
+
+/-- **`shogi_generate_legal` (fid 38) is correct, unconditionally.** The
+    generator runs on a full 41088-byte copied `ShogiPosition`; the position
+    block is only required to agree with `encode p` on the fields the rules
+    core reads, while the implementation bytes 100..111 stay symbolic. -/
+theorem shogi_generate_legal_correct {p : Position} (hri : RulesInv p)
+    {M : Mem} {n pos moves cap : Nat} {SB MB : Block}
+    (hsrc : M pos = some SB) (hlen : SB.length = 41088)
+    (hpref : SB.take (encode p).length = encode p)
+    (ht : Proofs.TablesIn M) (hf : Proofs.Fresh M n)
+    (hmoves : M moves = some MB) (hlenM : cap * 5 ≤ MB.length)
+    (hmoves0 : moves ≠ 0) (hpos0 : pos ≠ 0) (hpm : pos ≠ moves)
+    (hmbt : moves < 8192 ∨ 8196 < moves)
+    (hn : n < 2 ^ 63) (hn1 : n + 1 < 2 ^ 63)
+    (h64 : n + 1000000000 < 2 ^ 64) (h64succ : n + 1 + 1000000000 < 2 ^ 64)
+    (hcap7200 : 7200 ≤ cap) (hcap64 : cap < 2 ^ 64) :
+    ∃ K : List (List UInt8), K.Perm ((Position.legalMoves p).map (moveBytes p)) ∧
+      ∃ cnt s' cb, ExS Gen.prog ⟨frameLocals Gen.shogi_generate_legal.params
+          [.ptr pos 0, .ptr moves 0, .int IntTy.u64 cap], M, false⟩
+        Gen.shogi_generate_legal.body (.ret (some (.int ⟨64, false⟩ cnt))) s' ∧
+      Proofs.Buf s'.mem moves 0 cb 0 cap K := by
+  let fuel := p.pawnsInHands + 1
+  have hpawns : p.pawnsInHands ≤ 36 := by
+    rw [Position.pawnsInHands_eq p .black]
+    exact Nat.add_le_add (Sfen.hand_le_18 hri.2.2.1 .black 0)
+      (Sfen.hand_le_18 hri.2.2.1 .white 0)
+  have hwands : ∀ i : Fin 7, p.hand p.side i < 256 :=
+    fun i => Proofs.hand_lt_256_of_materialOk hri.2.2.1 p.side i
+  have hrec : ∀ {w : List UInt8}, w.length = 12 → ∀ mv ∈ p.pseudoMoves,
+      Position.isPawnDrop mv → (p.play mv).inCheck (p.play mv).side →
+      Proofs.RecSpec (posBlock := n) (w := w) fuel
+        (Proofs.recBigEnough + 36 * Proofs.recDelta - Proofs.recDelta) (p.play mv) := by
+    intro w hw mv hmv hpd _
+    have hchildFuel : (p.play mv).pawnsInHands + 2 ≤ fuel := by
+      dsimp [fuel]
+      have := Position.pawnsInHands_play_drop hmv hpd
+      omega
+    have hchildMat : (p.play mv).materialOk = true :=
+      Proofs.play_materialOk hri.1 hmv hri.2.2.1
+    have hchildRem : Proofs.recBigEnough +
+        (p.play mv).pawnsInHands * Proofs.recDelta ≤
+        Proofs.recBigEnough + 36 * Proofs.recDelta - Proofs.recDelta := by
+      have := Position.pawnsInHands_play_drop hmv hpd
+      unfold Proofs.recDelta Proofs.recBigEnough
+      omega
+    exact Proofs.RecSpec_discharge (w := w) hw (p.play mv) (Position.play_shaped hri.1 mv)
+      (fun c => by rw [Position.play_kingCount hri.1 hmv c]; exact hri.2.1 c)
+      hchildMat
+      (fun i => Proofs.hand_lt_256_of_materialOk hchildMat (p.play mv).side i)
+      hchildFuel _ hchildRem
+  exact Proofs.shogi_generate_legal_spec p hri.1 (RulesInv.kingsUnique hri) hwands fuel cap
+    (Proofs.CopyGenSpec_discharge fuel p hri.1 (RulesInv.kingsUnique hri) hwands cap hcap7200 hcap64)
+    hcap7200 hcap64 hn hn1 hri.2.2.2 hrec
+    hsrc hlen hpref ht hf hmoves hlenM hmoves0 hpos0 hpm hmbt h64 h64succ
+
 end Shogi.C

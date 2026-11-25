@@ -1217,7 +1217,7 @@ theorem Buf.of_memExt {m m' : Mem} {mb mo cb co cap : Nat} {L : List (List UInt8
 /-- **`CopyGenSpec` is discharged**: a full 41088-byte `ShogiPosition` block
     whose fields agree with `encode p` outside the 12 implementation bytes
     behaves like the 114-byte `encodeW p w` block. -/
-theorem CopyGenSpec_discharge {posBlock : Nat} (fuel : Nat) (p : Position)
+theorem CopyGenSpec_discharge (fuel : Nat) (p : Position)
     (hS : p.Shaped) (hK : KingsUnique p) (hwands : ∀ i : Fin 7, p.hand p.side i < 256)
     (cap : Nat) (hcap7200 : 7200 ≤ cap) (hcap64 : cap < 2 ^ 64) :
     CopyGenSpec fuel p cap := by
