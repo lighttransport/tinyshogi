@@ -199,5 +199,108 @@ theorem zobristBoard_set_two (K : Keys) (p : Position) (hs : p.board.length = 81
   have hpqd : q.pieceAt d = p.pieceAt d := pieceAt_set p hs s vs d hsd.symm
   rw [hpqd]
 
+def fin2Color (c : Fin 2) : Color := if c.val = 0 then Color.black else Color.white
+
+def handKey (K : Keys) (p : Position) (c : Fin 2) (i : Fin 7) : Nat :=
+  let n := p.hand (fin2Color c) i
+  let k := if n > 18 then 18 else n
+  K.hand c i ⟨k, by
+    dsimp [k]
+    by_cases h : n > 18
+    · simp [h]
+    · simp [h]; omega⟩
+
+theorem zobristHand_eq_xor2 (K : Keys) (p : Position) :
+    zobristHand K p = XorList.xorList ((List.finRange 2).map fun c =>
+      XorList.xorList ((List.finRange 7).map fun i => handKey K p c i)) := by
+  unfold zobristHand handKey fin2Color
+  simp [XorList.foldl_acc]
+
+theorem hand_get_set (p : Position) (hs : p.Shaped) (c c' : Color) (i i' : Fin 7) (n : Nat) :
+    ({ p with hands := p.hands.set c i n } : Position).hand c' i' =
+      if c' = c ∧ i' = i then n else p.hand c' i' := by
+  unfold Position.hand Hands.get Hands.set
+  cases c <;> cases c' <;> simp only [Color.idx, ite_true, ite_false, and_true, and_false]
+  all_goals simp [show Color.black ≠ Color.white by decide, show Color.white ≠ Color.black by decide]
+  · by_cases h : i' = i
+    · subst i'
+      have hi : i.val < p.hands.black.length := by simp [hs.2.1]
+      simp [List.getD_eq_getElem?_getD, List.getElem?_set, hi]
+    · have hidx : i.val ≠ i'.val := fun e => h (Fin.ext e.symm)
+      have hi : i.val < p.hands.black.length := by simp [hs.2.1]
+      simp [List.getD_eq_getElem?_getD, List.getElem?_set, hi, hidx, h]
+  · by_cases h : i' = i
+    · subst i'
+      have hi : i.val < p.hands.white.length := by simp [hs.2.2]
+      simp [List.getD_eq_getElem?_getD, List.getElem?_set, hi]
+    · have hidx : i.val ≠ i'.val := fun e => h (Fin.ext e.symm)
+      have hi : i.val < p.hands.white.length := by simp [hs.2.2]
+      simp [List.getD_eq_getElem?_getD, List.getElem?_set, hi, hidx, h]
+
+theorem fin2Color_idx (c : Color) : fin2Color ⟨c.idx, by cases c <;> decide⟩ = c := by
+  cases c <;> rfl
+
+theorem xor_cancel2 (X Y a b : Nat) : X ^^^ Y ^^^ (Y ^^^ a ^^^ b) = X ^^^ a ^^^ b := by
+  rw [Nat.xor_assoc X Y ((Y ^^^ a) ^^^ b)]
+  rw [← Nat.xor_assoc Y (Y ^^^ a) b]
+  rw [← Nat.xor_assoc Y Y a, Nat.xor_self, Nat.zero_xor]
+  rw [Nat.xor_assoc]
+
+theorem zobristHand_set (K : Keys) (p : Position) (hs : p.Shaped)
+    (c : Color) (i : Fin 7) (n : Nat) (hbefore : p.hand c i ≤ 18) (hafter : n ≤ 18) :
+    zobristHand K ({ p with hands := p.hands.set c i n } : Position) =
+      zobristHand K p ^^^ K.hand ⟨c.idx, by cases c <;> decide⟩ i ⟨p.hand c i, by omega⟩ ^^^
+        K.hand ⟨c.idx, by cases c <;> decide⟩ i ⟨n, by omega⟩ := by
+  let q : Position := { p with hands := p.hands.set c i n }
+  let ci : Fin 2 := ⟨c.idx, by cases c <;> decide⟩
+  have hcolci : fin2Color ci = c := by simpa [ci] using fin2Color_idx c
+  have hcolidx : (if c.idx = 0 then Color.black else Color.white) = c := by
+    cases c <;> rfl
+  rw [zobristHand_eq_xor2, zobristHand_eq_xor2]
+  rw [XorList.xorList_map_update (f := fun c' => XorList.xorList ((List.finRange 7).map fun j => handKey K p c' j))
+      (g := fun c' => XorList.xorList ((List.finRange 7).map fun j => handKey K q c' j))
+      (l := List.finRange 2) (a := ci) (List.nodup_finRange 2) (by simp [ci, Color.idx])]
+  · rw [XorList.xorList_map_update (f := fun j => handKey K p ci j)
+        (g := fun j => handKey K q ci j) (l := List.finRange 7) (a := i)
+        (List.nodup_finRange 7) (by simp)]
+    · have hqi : q.hand c i = n := by
+        rw [show q = { p with hands := p.hands.set c i n } from rfl]
+        rw [hand_get_set p hs c c i i n]
+        simp
+      have hb_lt : ¬ 18 < p.hand c i := by omega
+      have ha_lt : ¬ 18 < n := by omega
+      simp [ci, q, handKey, hcolci, hcolidx, hb_lt, ha_lt, hqi]
+      apply xor_cancel2
+    · intro j hj
+      have hcval : q.hand c j = p.hand c j := by
+        rw [show q = { p with hands := p.hands.set c i n } from rfl]
+        rw [hand_get_set p hs c c i j n]
+        simp [hj]
+      simp [handKey, hcolci, hcolidx, hcval]
+  · intro c' hc'
+    apply XorList.xorList_map_eq_of_forall
+    intro j hj
+    have hcol : fin2Color c' ≠ c := by
+      intro heq
+      apply hc'
+      apply Fin.ext
+      have hval : c'.val = c.idx := by
+        rw [← heq]
+        cases c' with
+        | mk v hv =>
+          by_cases h0 : v = 0
+          · simp [fin2Color, h0, Color.idx]
+          · have hv1 : v = 1 := by omega
+            simp [fin2Color, h0, hv1, Color.idx]
+      simpa [ci] using hval
+    have hhand : q.hand (fin2Color c') j = p.hand (fin2Color c') j := by
+      rw [show q = { p with hands := p.hands.set c i n } from rfl]
+      rw [hand_get_set p hs c (fin2Color c') i j n]
+      by_cases hcond : fin2Color c' = c ∧ j = i
+      · exact False.elim (hcol hcond.1)
+      · rw [if_neg hcond]
+    simp [handKey, hhand]
+
+
 end Position
 end Shogi

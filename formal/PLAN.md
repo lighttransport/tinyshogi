@@ -7,8 +7,8 @@ defined in `Shogi/C/Model.lean`. The R2 migration is complete: every
 position-block proof now works over `encodeW p w`, `CopyGenSpec` is discharged
 by `MiniC.MemExt` extension, and both fid 36 and fid 38 have unconditional
 correctness theorems in `Shogi/C/Main.lean`. R4a (spec
-Zobrist hash) is in progress: board-side update lemmas are proven, the
-hand-update and incremental-hash steps remain. Note: making the 12 bytes an implicit parameter of
+Zobrist hash) is in progress: board- and hand-side update lemmas are
+proven; the incremental-hash step remains. Note: making the 12 bytes an implicit parameter of
 `encode` itself was tried and reverted — the proofs use `simp [encode]`
 extensively, so the parametrisation must be threaded through theorem
 statements instead (a wide refactor). The spec (T1–T4), the Lean → C tables
@@ -336,8 +336,8 @@ Write these directly against `IsPos`.
 `Position.zobrist` and the `XorList` lemmas; all axiom-clean. It now also
 has generic `xorList` map-update lemmas, `zobristBoard_set` and
 `zobristBoard_set_two`: changing one or two board squares xors out the old
-keys and xors in the new ones.
-**Remaining:** the hand-update lemma, the incremental hash lemma for a
+keys and xors in the new ones, plus `zobristHand_set` for hand counts.
+**Remaining:** the incremental hash lemma for a
 move (`zobrist (p.play m) = zobrist p ^^^ delta`), the C-global bridge,
 and `FullRel`.
 
