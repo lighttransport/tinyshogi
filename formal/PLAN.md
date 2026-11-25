@@ -334,8 +334,9 @@ Write these directly against `IsPos`.
 
 **Progress (2026-11-26):** `Shogi/Zobrist.lean` defines `Keys`,
 `Position.zobrist` and the `XorList` lemmas; all axiom-clean. It now also
-has generic `xorList` map-update/flatMap lemmas and `zobristBoard_set`:
-changing one board square xors out the old key and xors in the new one.
+has generic `xorList` map-update lemmas, `zobristBoard_set` and
+`zobristBoard_set_two`: changing one or two board squares xors out the old
+keys and xors in the new ones.
 **Remaining:** the hand-update lemma, the incremental hash lemma for a
 move (`zobrist (p.play m) = zobrist p ^^^ delta`), the C-global bridge,
 and `FullRel`.

@@ -185,5 +185,19 @@ theorem zobristBoard_set (K : Keys) (p : Position) (hs : p.board.length = 81)
     rw [pieceAt_set p hs s v t ht]
 
 
+theorem zobristBoard_set_two (K : Keys) (p : Position) (hs : p.board.length = 81)
+    (s d : Square) (vs vd : Option Piece) (hsd : s ≠ d) :
+    zobristBoard K ({ p with board := Position.setSq (Position.setSq p.board s vs) d vd } : Position) =
+      zobristBoard K p ^^^ pieceKey K s (p.pieceAt s) ^^^ pieceKey K s vs ^^^
+        pieceKey K d (p.pieceAt d) ^^^ pieceKey K d vd := by
+  let q : Position := { p with board := Position.setSq p.board s vs }
+  have hq_len : q.board.length = 81 := by simp [q, Position.setSq, hs]
+  rw [show ({ p with board := Position.setSq (Position.setSq p.board s vs) d vd } : Position) =
+      ({ q with board := Position.setSq q.board d vd } : Position) by rfl]
+  rw [zobristBoard_set K q hq_len d vd]
+  rw [zobristBoard_set K p hs s vs]
+  have hpqd : q.pieceAt d = p.pieceAt d := pieceAt_set p hs s vs d hsd.symm
+  rw [hpqd]
+
 end Position
 end Shogi
