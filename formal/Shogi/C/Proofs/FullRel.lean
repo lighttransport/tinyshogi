@@ -1214,4 +1214,68 @@ theorem position_hash_refines (K : Keys) {M : Mem} (hZ : ZobristIn M K)
       unfold Gen.position_hash
       exact ExS.seq hset1 (ExS.seq (ExS.seq hset2 e0)
         (ExS.seq (ExS.seq hset4 e2) (ExS.seq hite hret)))
+
+
+/-- The Zobrist hash ignores the move number, so it agrees on a position key. -/
+theorem zobrist_keyPos_key (K : Keys) (p : Position) :
+    Position.zobrist K (keyPos p.key) = Position.zobrist K p := by
+  have hb : Position.zobristBoard K
+      ({ board := p.board, hands := p.hands, side := p.side, moveNumber := 0 } : Position) =
+      Position.zobristBoard K p := rfl
+  have hh : Position.zobristHand K
+      ({ board := p.board, hands := p.hands, side := p.side, moveNumber := 0 } : Position) =
+      Position.zobristHand K p := rfl
+  cases p.side <;> simp [Position.zobrist, keyPos, Position.key, hb, hh]
+
+/-- Build `FullRel` from its individual field facts. -/
+theorem FullRel.of_parts {M : Mem} {b : Nat} {K : Keys} {g : Game}
+    (hmn : g.pos.moveNumber < 2 ^ 32) (hh : Position.zobrist K g.pos < 2 ^ 64)
+    (hpos : ∃ T, M b = some (encodeW g.pos
+      (encodeLE 4 g.pos.moveNumber ++ encodeLE 8 (Position.zobrist K g.pos)) ++ T))
+    (hlen : readBytes M b Gen.off_history_length 8 =
+      .ok (encodeLE 8 (min g.history.length maxHistory)))
+    (hhist : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes M b (Gen.off_history + 8 * j) 8 =
+        .ok (encodeLE 8 (Position.zobrist K (keyPos (g.history.get ⟨j, hj1⟩).key))))
+    (hmover : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes M b (Gen.off_history_mover + j) 1 =
+        .ok (encodeLE 1 (moverByte (g.history.get ⟨j, hj1⟩).mover)))
+    (hcheck : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes M b (Gen.off_history_check + j) 1 =
+        .ok (encodeLE 1 (if (g.history.get ⟨j, hj1⟩).check then 1 else 0))) :
+    FullRel M b K g := ⟨hmn, hh, hpos, hlen, hhist, hmover, hcheck⟩
+
+/-- The initial history entry of `Game.init` occupies slot 0. -/
+theorem FullRel.init_history {M : Mem} {b : Nat} {K : Keys} {p : Position}
+    (h0 : readBytes M b Gen.off_history 8 = .ok (encodeLE 8 (Position.zobrist K (keyPos p.key))))
+    (hmv : readBytes M b Gen.off_history_mover 1 = .ok (encodeLE 1 2))
+    (hck : readBytes M b Gen.off_history_check 1 = .ok (encodeLE 1 0)) :
+    (∀ j (hj1 : j < (Game.init p).history.length) (hj2 : j < maxHistory),
+      readBytes M b (Gen.off_history + 8 * j) 8 =
+        .ok (encodeLE 8 (Position.zobrist K (keyPos ((Game.init p).history.get ⟨j, hj1⟩).key)))) ∧
+    (∀ j (hj1 : j < (Game.init p).history.length) (hj2 : j < maxHistory),
+      readBytes M b (Gen.off_history_mover + j) 1 =
+        .ok (encodeLE 1 (moverByte ((Game.init p).history.get ⟨j, hj1⟩).mover))) ∧
+    (∀ j (hj1 : j < (Game.init p).history.length) (hj2 : j < maxHistory),
+      readBytes M b (Gen.off_history_check + j) 1 =
+        .ok (encodeLE 1 (if ((Game.init p).history.get ⟨j, hj1⟩).check then 1 else 0))) := by
+  have hj0 : ∀ j, j < (Game.init p).history.length → j = 0 := by
+    intro j hj
+    simp [Game.init] at hj
+    omega
+  constructor
+  · intro j hj1 hj2
+    have hjeq := hj0 j hj1
+    subst j
+    simpa [Game.init] using h0
+  constructor
+  · intro j hj1 hj2
+    have hjeq := hj0 j hj1
+    subst j
+    simpa [Game.init, moverByte] using hmv
+  · intro j hj1 hj2
+    have hjeq := hj0 j hj1
+    subst j
+    simpa [Game.init] using hck
+
 end Shogi.C.Proofs
