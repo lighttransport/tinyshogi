@@ -168,3 +168,57 @@ theorem makeMove_side_store {s : State} {posBlock side : Nat} {B : Block}
     rw [show s'.mem posBlock = B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop (96 + 4) by
       simpa [s', hbs, IntTy.u32, IntTy.bytes, encodeLE] using
         write_some2 posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1)) hpos]
+
+theorem makeMove_history_hash_store {s : State} {posBlock idx : Nat} {B hashBytes : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hl41 : s.locals 41 = some (.int IntTy.i64 idx))
+    (hro : s.ro = false) (hpos : s.mem posBlock = some B)
+    (hidx : idx < 2 ^ 63) (hfit : 120 + 8 * idx + 8 ≤ B.length)
+    (hhash : readBytes s.mem posBlock 104 8 = .ok hashBytes)
+    (hlenhash : hashBytes.length = 8) :
+    ∃ s', ExS Gen.prog s (.store (.int ⟨64, false⟩)
+      (.index (.field (.var 0) 120) (.var 41) 8)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 104))) .normal s' ∧
+      s'.mem posBlock = some (B.take (120 + 8 * idx) ++ hashBytes ++
+        B.drop (120 + 8 * idx + 8)) := by
+  have hp0 : EvE Gen.prog s (.field (.var 0) 120) (.ptr posBlock 120) := by
+    exact EvE.field (EvE.var hl0) (by
+      have : 120 ≤ B.length := by omega
+      simpa [ptrAddN, posPtr', hpos] using this)
+  have hpidx : EvE Gen.prog s (.index (.field (.var 0) 120) (.var 41) 8) (.ptr posBlock (120 + idx * 8)) := by
+    exact EvE.index (pb := .ptr posBlock 120) hp0 (EvE.var hl41) (by
+      have hto : ({width:=64,signed:=true} : IntTy).toInt idx = idx := by
+        simp [IntTy.toInt, show ¬ (2 ^ 63 ≤ idx) by omega]
+      have hcond : 0 ≤ (120 : Int) + (idx : Int) * 8 ∧
+          (120 : Int) + (idx : Int) * 8 ≤ (B.length : Int) := by omega
+      have htoNat : ((120 : Int) + (idx : Int) * 8).toNat = 120 + idx * 8 := by omega
+      simp [ptrAdd, hcond, hpos, IntTy.i64, hto, htoNat])
+  have hpHash : EvE Gen.prog s (.field (.var 0) 104) (.ptr posBlock 104) := by
+    exact EvE.field (EvE.var hl0) (by
+      have : 104 ≤ B.length := by omega
+      simpa [ptrAddN, posPtr', hpos] using this)
+  have hloadHash : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 104)) (.int ⟨64, false⟩ (decodeLE hashBytes)) := by
+    apply EvE.load hpHash
+    simp [load, Ty.size, IntTy.bytes, IntTy.u64, hhash]
+  let s' : State := { s with mem := s.mem.write posBlock (120 + idx * 8) (encodeLE 8 (decodeLE hashBytes)) }
+  have henc : encodeLE 8 (decodeLE hashBytes) = hashBytes := by
+    rw [← hlenhash]
+    exact encodeLE_decodeLE hashBytes
+  refine ⟨s', ?_, ?_⟩
+  · exact ExS.store hpidx hloadHash hro (by
+      change writeBytes s.mem posBlock (120 + idx * 8) (encodeLE (IntTy.u64).bytes (decodeLE hashBytes)) = .ok s'.mem
+      unfold writeBytes
+      rw [hpos]
+      simp only
+      rw [if_pos (by
+        have hlen8 : (encodeLE (IntTy.u64).bytes (decodeLE hashBytes)).length = 8 := by
+          simp [encodeLE, IntTy.bytes, IntTy.u64]
+        rw [hlen8]
+        simpa [Nat.mul_comm] using hfit)]
+      simp [s', Mem.write, hpos, IntTy.u64, IntTy.bytes, henc])
+  · change s'.mem posBlock = _
+    rw [show s'.mem posBlock = B.take (120 + idx * 8) ++ encodeLE 8 (decodeLE hashBytes) ++
+        B.drop (120 + idx * 8 + 8) by
+      simpa [s', henc, hlenhash, IntTy.u64, IntTy.bytes] using
+        write_some2 posBlock (120 + idx * 8) (encodeLE (IntTy.u64).bytes (decodeLE hashBytes)) hpos]
+    rw [henc]
+    simp [Nat.mul_comm]
