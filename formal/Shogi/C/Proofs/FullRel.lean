@@ -993,4 +993,11 @@ theorem position_hash_loop2_runs {K : Keys} {p : Position} {w : List UInt8} {M :
           (by simpa [s7] using hmems6) (by simpa [s7] using hros6) haccnext
         exact ⟨sf, ExS.loop_next hiter (Or.inl rfl) hstep erec, hfin, hl4fin⟩
   exact hP (2 - c) c acc s (by omega) hc_le hl0 hl1 hl4 hmem hro hacc
+
+/-- The board accumulator at 81 squares is the spec board hash contribution. -/
+theorem PH0Acc_81 (K : Keys) (p : Position) : PH0Acc K p 81 = Position.zobristBoard K p := by
+  unfold PH0Acc
+  rw [show (List.finRange 81).take 81 = List.finRange 81 by rfl]
+  rw [Position.zobristBoard_eq_xor]
+
 end Shogi.C.Proofs
