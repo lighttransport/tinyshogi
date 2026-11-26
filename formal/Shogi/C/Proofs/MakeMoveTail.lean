@@ -468,3 +468,28 @@ theorem shogi_make_move_calls_internal {s : State} {posBlock moveBlock n : Nat} 
     ExS.ret (EvE.var (by simp [s4, Locals.upd]))
   refine ⟨s4, ?_⟩
   exact ExS.seq hset2 (ExS.seq halloc (ExS.seq hmemcpy (ExS.seq hcall hret)))
+
+def undoEarlyCond : Expr :=
+  (.lor (.bin .eq none (.var 0) (.const .null))
+        (.bin .eq none (.var 2) (.const .null)))
+
+theorem undoEarly_null {s : State} (hl0 : s.locals 0 = some .null) :
+    EvE Gen.prog s undoEarlyCond (boolVal true) := by
+  unfold undoEarlyCond
+  have hA : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  exact EvE.lor_true hA (by simp [truthy, boolVal])
+
+theorem undoEarly_null_reject {s : State} (hl0 : s.locals 0 = some .null) :
+    ExS Gen.prog s
+      (.ite undoEarlyCond
+        (.ret (some (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+          (.const (.int ⟨32, true⟩ 0)) (.const (.int ⟨32, true⟩ 0)))))) .skip)
+      (.ret (some (u8 0))) s := by
+  unfold undoEarlyCond
+  apply ExS.ite (bc := true) (undoEarly_null hl0) (by simp [truthy, boolVal])
+  apply ExS.ret
+  apply EvE_of_eval (n := 4)
+  simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
+    IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
