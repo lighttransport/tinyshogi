@@ -1,3 +1,4 @@
+import MiniC.Extend
 /-
   R4: the relation between a full `ShogiPosition` block and a spec `Game`.
 
@@ -1278,4 +1279,38 @@ theorem FullRel.init_history {M : Mem} {b : Nat} {K : Keys} {p : Position}
     subst j
     simpa [Game.init] using hck
 
+theorem position_hash_refines_full (K : Keys) {M : Mem} (hZ : ZobristIn M K)
+    (p : Position) (hs : p.Shaped) (hmat : p.materialOk = true)
+    {posBlock : Nat} {w T : List UInt8} (hw : w.length = 12)
+    (hm : M posBlock = some (encodeW p w ++ T))
+    (hglob : posBlock ≠ 8197 ∧ posBlock ≠ 8198 ∧ posBlock ≠ 8199) :
+    ∃ s', ExS Gen.prog ⟨frameLocals Gen.position_hash.params [posPtr' posBlock], M, false⟩
+      Gen.position_hash.body (.ret (some (.int IntTy.u64 (Position.zobrist K p)))) s' := by
+  let m0 : Mem := M.upd posBlock (encodeW p w)
+  have hm0 : m0 posBlock = some (encodeW p w) := by dsimp [m0]; rw [Mem.upd_eq]
+  have hZ0 : ZobristIn m0 K := by
+    apply hZ.of_eq
+    intro b hb
+    rcases hb with rfl | rfl | rfl
+    · dsimp [m0]; rw [Mem.upd_ne (Ne.symm hglob.1)]
+    · dsimp [m0]; rw [Mem.upd_ne (Ne.symm hglob.2.1)]
+    · dsimp [m0]; rw [Mem.upd_ne (Ne.symm hglob.2.2)]
+  obtain ⟨s0, e0⟩ := position_hash_refines K hZ0 p hs hmat hw hm0
+  have hExt : MiniC.MemExt m0 M := by
+    intro b
+    by_cases hb : b = posBlock
+    · subst b
+      right
+      exact ⟨encodeW p w, T, hm0, hm⟩
+    · cases hmb : M b with
+      | none =>
+        left
+        constructor <;> dsimp [m0] <;> rw [Mem.upd_ne hb] <;> exact hmb
+      | some B =>
+        right
+        refine ⟨B, [], ?_, ?_⟩
+        · dsimp [m0]; rw [Mem.upd_ne hb]; exact hmb
+        · simp [hmb]
+  obtain ⟨s1, e1, hrel⟩ := MiniC.ExS_mem_ext hExt e0
+  exact ⟨s1, e1⟩
 end Shogi.C.Proofs
