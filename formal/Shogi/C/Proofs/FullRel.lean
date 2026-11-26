@@ -215,4 +215,13 @@ theorem Game.play_materialOk {g : Game} {m : Move} {g' : Game}
     simpa using hi
   simpa [Position.materialOk] using hhall
 
+
+/-- A legal game step updates the cached hash by the move's xor delta. -/
+theorem Game.play_zobrist {g : Game} {m : Move} {g' : Game} (K : Keys)
+    (hs : g.pos.Shaped) (hmat : g.pos.materialOk = true)
+    (hm : m ∈ g.pos.legalMoves) (h : Game.play g m = some g') :
+    Position.zobrist K g'.pos = Position.zobrist K g.pos ^^^ Position.zobristDelta K g.pos m := by
+  rw [Game.play_pos h]
+  exact Position.zobrist_play_pseudo K g.pos hs hmat m (Position.legalMoves_pseudo hm)
+
 end Shogi.C.Proofs
