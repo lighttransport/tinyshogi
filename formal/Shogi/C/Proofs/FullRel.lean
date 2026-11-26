@@ -1314,4 +1314,10 @@ theorem position_hash_refines_full (K : Keys) {M : Mem} (hZ : ZobristIn M K)
         · simp [hmb]
   obtain ⟨s1, e1, hrel⟩ := MiniC.ExS_mem_ext hExt e0
   exact ⟨s1, e1⟩
+
+/-- A take of the whole list returns the list itself. -/
+theorem List.take_eq_self_of_length {α : Type} {l : List α} {n : Nat} (h : l.length = n) :
+    List.take n l = l := by
+  rw [← h, List.take_length]
+
 end Shogi.C.Proofs
