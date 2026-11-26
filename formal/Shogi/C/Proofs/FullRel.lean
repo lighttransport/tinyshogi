@@ -1007,4 +1007,211 @@ theorem PH0Acc_81 (K : Keys) (p : Position) : PH0Acc K p 81 = Position.zobristBo
   rw [show (List.finRange 81).take 81 = List.finRange 81 by rfl]
   rw [Position.zobristBoard_eq_xor]
 
+
+/-- XOR of a list of 64-bit values stays 64-bit. -/
+theorem XorList.xorList_lt_two_pow (l : List Nat) (h : ∀ x ∈ l, x < 2 ^ 64) :
+    XorList.xorList l < 2 ^ 64 := by
+  induction l with
+  | nil => simp [XorList.xorList]
+  | cons x xs ih =>
+    simp [XorList.xorList]
+    exact Nat.xor_lt_two_pow (h x (by simp)) (ih (by intro y hy; exact h y (by simp [hy])))
+
+/-- The spec hand hash is a 64-bit value. -/
+theorem zobristHand_lt {M : Mem} {K : Keys} (hZ : ZobristIn M K) (p : Position) :
+    Position.zobristHand K p < 2 ^ 64 := by
+  rw [Position.zobristHand_eq_xor2]
+  apply XorList.xorList_lt_two_pow
+  intro x hx
+  simp only [List.mem_map] at hx
+  rcases hx with ⟨c, hc, rfl⟩
+  apply XorList.xorList_lt_two_pow
+  intro y hy
+  simp only [List.mem_map] at hy
+  rcases hy with ⟨i, hi, rfl⟩
+  rcases hZ with ⟨_, hb, _, _, _, _, _, _, _⟩
+  exact hb c i (Position.countIndex (p.hand (Position.fin2Color c) i))
+
+theorem position_hash_refines (K : Keys) {M : Mem} (hZ : ZobristIn M K)
+    (p : Position) (hs : p.Shaped) (hmat : p.materialOk = true)
+    {posBlock : Nat} {w : List UInt8} (hw : w.length = 12)
+    (hm : M posBlock = some (encodeW p w)) :
+    ∃ s', ExS Gen.prog ⟨frameLocals Gen.position_hash.params [posPtr' posBlock], M, false⟩
+      Gen.position_hash.body (.ret (some (.int IntTy.u64 (Position.zobrist K p)))) s' := by
+  let s0 : State := ⟨frameLocals Gen.position_hash.params [posPtr' posBlock], M, false⟩
+  have hl0 : s0.locals 0 = some (posPtr' posBlock) := by simp [s0, frameLocals, Gen.position_hash]
+  have hro : s0.ro = false := rfl
+  let s1 : State := { s0 with locals := s0.locals.upd 1 (.int IntTy.u64 0) }
+  have hset1 : ExS Gen.prog s0 (.set 1 (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 0)))) .normal s1 := by
+    apply ExS.set
+    apply EvE_of_eval (n := 3)
+    simp [s1, Locals.upd, evalExpr, evalCast, IntTy.u64, IntTy.modulus, IntTy.toInt, IntTy.wrap,
+      Nat.mod_eq_of_lt (by omega : (0 : Nat) < 2 ^ 64)]
+  let s2 : State := { s1 with locals := s1.locals.upd 2 (.int IntTy.u64 0) }
+  have hset2 : ExS Gen.prog s1 (.set 2 (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 0)))) .normal s2 := by
+    apply ExS.set
+    apply EvE_of_eval (n := 3)
+    simp [s2, Locals.upd, evalExpr, evalCast, IntTy.u64, IntTy.modulus, IntTy.toInt, IntTy.wrap,
+      Nat.mod_eq_of_lt (by omega : (0 : Nat) < 2 ^ 64)]
+  have hl0s2 : s2.locals 0 = some (posPtr' posBlock) := by simpa [s2, s1, Locals.upd] using hl0
+  have hl1s2 : s2.locals 1 = some (.int IntTy.u64 0) := by simp [s2, s1, Locals.upd]
+  have hl2s2 : s2.locals 2 = some (.int IntTy.u64 0) := by simp [s2, Locals.upd]
+  have hpos2 : s2.mem posBlock = some (encodeW p w) := by simpa [s2, s1] using hm
+  obtain ⟨s3, e0, hl1s3, hmems3, hros3, hl0s3⟩ := position_hash_loop0_runs (K := K) (p := p)
+    (w := w) (M := M) (s := s2) (posBlock := posBlock) (i := 0) (acc := 0)
+    hw hZ hl0s2 hl1s2 hl2s2 hpos2 rfl hro (by decide)
+    (by simp [PH0Acc, XorList.xorList])
+  let s4 : State := { s3 with locals := s3.locals.upd 4 (.int IntTy.u64 0) }
+  have hset4 : ExS Gen.prog s3 (.set 4 (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 0)))) .normal s4 := by
+    apply ExS.set
+    apply EvE_of_eval (n := 3)
+    simp [s4, Locals.upd, evalExpr, evalCast, IntTy.u64, IntTy.modulus, IntTy.toInt, IntTy.wrap,
+      Nat.mod_eq_of_lt (by omega : (0 : Nat) < 2 ^ 64)]
+  have hpos4 : s4.mem posBlock = some (encodeW p w) := by
+    change s3.mem posBlock = some (encodeW p w)
+    rw [hmems3]
+    exact hm
+  obtain ⟨s5, e2, hl1s5, hl4s5, hmems5, hros5, hl0s5⟩ := position_hash_loop2_runs (K := K) (p := p)
+    (w := w) (M := M) (s := s4) (posBlock := posBlock) (c := 0)
+    (acc := PH0Acc K p 81) hw hZ hmat hl0s3 (by simpa [s4, Locals.upd] using hl1s3)
+    (by simp [s4, Locals.upd]) hpos4 (by simpa [s4] using hmems3)
+    (by simpa [s4] using hros3) (by decide)
+    (by simp [PH2Acc, XorList.xorList])
+  have hl0s5' : s5.locals 0 = some (posPtr' posBlock) := by
+    rw [hl0s5]
+    have h4 : s4.locals 0 = s3.locals 0 := by simp [s4, Locals.upd]
+    rw [h4, hl0s3]
+    exact hl0s2
+  -- final side branch
+  have hlen : (encodeW p w).length = 114 := encodeW_length p hw
+  have hside : EvE Gen.prog s5 (.load (.int ⟨32, false⟩) (.field (.var 0) 96))
+      (.int IntTy.u32 p.side.idx) := by
+    have hp : EvE Gen.prog s5 (.field (.var 0) 96) (.ptr posBlock 96) := by
+      exact EvE.field (EvE.var hl0s5') (by
+        simp [ptrAddN, posPtr', hmems5, hm, hlen])
+    apply EvE.load hp
+    rw [hmems5]
+    simp [load, readBytes, Ty.size, IntTy.bytes, hlen, hm, encodeW_side_bytes, decode_le32, IntTy.u32, decode_le32 p.side.idx (by cases p.side <;> decide)]
+  have hcond : EvE Gen.prog s5 (.bin .eq (some ⟨32, false⟩)
+      (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+      (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))))
+      (boolVal (p.side == .white)) := by
+    have hidxlt : p.side.idx < 2 ^ 32 := by cases p.side <;> decide
+    have hc1 : EvE Gen.prog s5 (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+        (.int ⟨32, false⟩ p.side.idx) :=
+      EvE.cast hside (by simp [evalCast, IntTy.u32, IntTy.modulus,
+        Nat.mod_eq_of_lt hidxlt])
+    have hc2 : EvE Gen.prog s5 (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1)))
+        (.int ⟨32, false⟩ 1) :=
+      EvE.cast (EvE.const _) (by simp [evalCast, IntTy.u32, IntTy.modulus, IntTy.toInt,
+        IntTy.wrap, Nat.mod_eq_of_lt (by decide : (1 : Nat) < 2 ^ 32)])
+    exact EvE.bin hc1 hc2 (by
+      cases p.side <;> simp [evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.u32,
+        IntTy.toInt, IntTy.wrap, Res.bind, boolVal, Color.idx])
+  have hloadside : EvE Gen.prog s5 (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0)))
+      (.int ⟨64, false⟩ K.side) := EvE.load (EvE.const _) (by simpa [hmems5] using hZ.loadSide)
+  cases hps : p.side with
+  | black =>
+      rw [hps] at hcond
+      refine ⟨s5, ?_⟩
+      have hbefore : PH0Acc K p 81 ^^^ Position.zobristHand K p = Position.zobrist K p := by
+        rw [PH0Acc_81 K p, Position.zobrist, hps]
+        simp
+      have hl1final : s5.locals 1 = some (.int IntTy.u64 (Position.zobrist K p)) := by
+        rw [← hbefore]
+        exact hl1s5
+      have hcond' : EvE Gen.prog s5 (.bin .eq (some ⟨32, false⟩)
+          (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+          (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1)))) (boolVal false) := by
+        have hbw : (Color.black == Color.white) = false := by decide
+        simpa [hbw] using hcond
+      have hite : ExS Gen.prog s5 (.ite (.bin .eq (some ⟨32, false⟩)
+          (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+          (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))))
+          (.set 1 (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
+            (.cast ⟨64, false⟩ (.var 1)) (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))))))) .skip)
+          .normal s5 := ExS.ite (bc := false) hcond' rfl ExS.skip
+      have hret : ExS Gen.prog s5 (.ret (some (.var 1)))
+          (.ret (some (.int IntTy.u64 (Position.zobrist K p)))) s5 := ExS.ret (EvE.var hl1final)
+      unfold Gen.position_hash
+      exact ExS.seq hset1 (ExS.seq (ExS.seq hset2 e0)
+        (ExS.seq (ExS.seq hset4 e2) (ExS.seq hite hret)))
+  | white =>
+      rw [hps] at hcond
+      let s6 : State := s5
+      let vfinal := PH0Acc K p 81 ^^^ Position.zobristHand K p ^^^ K.side
+      let s7 : State := { s6 with locals := s6.locals.upd 1 (.int IntTy.u64 vfinal) }
+      have hl1final : s7.locals 1 = some (.int IntTy.u64 vfinal) := by simp [s7, Locals.upd]
+      have hbefore : vfinal = Position.zobrist K p := by
+        dsimp [vfinal]
+        rw [PH0Acc_81 K p, Position.zobrist, hps]
+        simp [Nat.xor_assoc]
+      have hv1 : EvE Gen.prog s6 (.var 1) (.int ⟨64, false⟩ (PH0Acc K p 81 ^^^ Position.zobristHand K p)) := by
+        apply EvE.var
+        change s5.locals 1 = some (.int IntTy.u64 (PH0Acc K p 81 ^^^ Position.zobristHand K p))
+        exact hl1s5
+      have hfinal64 : vfinal < 2 ^ 64 := by
+        dsimp [vfinal]
+        have hha : Position.zobristHand K p < 2 ^ 64 := by
+          exact zobristHand_lt hZ p
+        have hb1' : PH0Acc K p 81 ^^^ Position.zobristHand K p < 2 ^ 64 :=
+          Nat.xor_lt_two_pow (PH0Acc_lt hZ p 81 (by decide)) hha
+        have hks : K.side < 2 ^ 64 := by
+          rcases hZ with ⟨_, _, hs, _, _, _, _, _, _⟩
+          exact hs
+        exact Nat.xor_lt_two_pow hb1' hks
+      have hb1 : PH0Acc K p 81 ^^^ Position.zobristHand K p < 2 ^ 64 := by
+        apply Nat.xor_lt_two_pow (PH0Acc_lt hZ p 81 (by decide))
+        exact zobristHand_lt hZ p
+      have hc1 : EvE Gen.prog s6 (.cast ⟨64, false⟩ (.var 1))
+          (.int ⟨64, false⟩ (PH0Acc K p 81 ^^^ Position.zobristHand K p)) :=
+        EvE.cast hv1 (by simp [evalCast, IntTy.u64, IntTy.modulus, Nat.mod_eq_of_lt hb1])
+      have hkey64 : K.side < 2 ^ 64 := by
+        rcases hZ with ⟨_, _, hh, _, _, _, _, _, _⟩
+        exact hh
+      have hloadside6 : EvE Gen.prog s6 (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0)))
+          (.int ⟨64, false⟩ K.side) := by
+        simpa [s6] using hloadside
+      have hc2 : EvE Gen.prog s6 (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))))
+          (.int ⟨64, false⟩ K.side) :=
+        EvE.cast hloadside6 (by simp [evalCast, IntTy.u64, IntTy.modulus, Nat.mod_eq_of_lt hkey64])
+      have hbin : EvE Gen.prog s6 (.bin .bxor (some ⟨64, false⟩)
+          (.cast ⟨64, false⟩ (.var 1))
+          (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0)))))
+          (.int ⟨64, false⟩ vfinal) := by
+        dsimp [vfinal]
+        exact EvE.bin hc1 hc2 (by
+          simp [evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.u64, IntTy.toInt, IntTy.modulus,
+            Res.bind, Nat.mod_eq_of_lt hb1, Nat.mod_eq_of_lt hkey64,
+            Nat.xor_lt_two_pow hb1 hkey64])
+      have hxor : EvE Gen.prog s6 (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
+          (.cast ⟨64, false⟩ (.var 1))
+          (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))))))
+          (.int ⟨64, false⟩ vfinal) :=
+        EvE.cast hbin (by simp [evalCast, IntTy.u64, IntTy.modulus,
+          Nat.mod_eq_of_lt hfinal64])
+      have hsetside : ExS Gen.prog s6
+          (.set 1 (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
+            (.cast ⟨64, false⟩ (.var 1))
+            (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))))))) .normal s7 :=
+        ExS.set hxor
+      refine ⟨s7, ?_⟩
+      have hcondT : EvE Gen.prog s6 (.bin .eq (some ⟨32, false⟩)
+          (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+          (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1)))) (boolVal true) := by
+        simpa [s6, hps] using hcond
+      have hite : ExS Gen.prog s6 (.ite (.bin .eq (some ⟨32, false⟩)
+          (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+          (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))))
+          (.set 1 (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
+            (.cast ⟨64, false⟩ (.var 1)) (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))))))) .skip)
+          .normal s7 := ExS.ite (bc := true) hcondT rfl hsetside
+      have hl1s7 : s7.locals 1 = some (.int IntTy.u64 (Position.zobrist K p)) := by
+        rw [hl1final, hbefore]
+      have hret : ExS Gen.prog s7 (.ret (some (.var 1)))
+          (.ret (some (.int IntTy.u64 (Position.zobrist K p)))) s7 :=
+        ExS.ret (EvE.var hl1s7)
+      unfold Gen.position_hash
+      exact ExS.seq hset1 (ExS.seq (ExS.seq hset2 e0)
+        (ExS.seq (ExS.seq hset4 e2) (ExS.seq hite hret)))
 end Shogi.C.Proofs
