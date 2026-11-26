@@ -353,7 +353,13 @@ large parts of fid 40 are in place: `reset_history_tail_refines` (the
 fid 40 is now complete: `Shogi/C/Proofs/ResetHistory.lean` composes the
 king-scan prefix, the tail, and the `TailPrefix.lean` block-prefix lemma into
 `reset_history_refines`, which yields `FullRel ... (Game.init p)` via
-`FullRel.of_parts` / `FullRel.init_history`. R5 (make/unmake) remains open.
+`FullRel.of_parts` / `FullRel.init_history`. R5 (make/unmake) has partial
+helpers in `Shogi/C/Proofs/MakeMove.lean` (undo-record copy and the
+early-reject path of fid 41); the full success path and fid 42--47 remain
+open. R6 has `Shogi/C/Proofs/Repetition.lean` with `NoCollision`,
+`noCollision_init`, and the early-reject leg of fid 51; the repetition loop
+and declaration/game-result capstone remain open. All new modules are
+imported by `Shogi.lean` and covered by `lake build`.
 
 * `Shogi/Zobrist.lean` (spec): `Keys` (board 81×32, hand 2×7×19, side), and
   `zobrist K p` mirroring `position_hash` (hand count clamped at 18, side key
