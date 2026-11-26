@@ -148,3 +148,22 @@ same clang.
 `MiniC/` and `tools/c2lean.py` come from the `formal/` directory of
 [syoyo/tinygltf](https://github.com/syoyo/tinygltf) (`release` @ `97789b3`,
 MIT licence). Each file states its origin and what was changed.
+
+
+## Status addendum (2026-11-26, R4–R6)
+
+The sections above describe the T0–T11 baseline. Later work adds the following
+axiom-clean proofs; all new modules are imported by `Shogi.lean` and covered by
+`lake build` (110 jobs), `tools/axiomcheck.sh` (three standard axioms only),
+`python3 tools/c2lean.py --check` and `./tools/check_all.sh`.
+
+| Area | Module | Result |
+|---|---|---|
+| R2/R4a | `Shogi/C/Proofs/FullRel.lean` | `ZobristIn`, `FullRel`, `position_hash_refines_full` (exact memory preservation), `history_writes_facts`, `reset_history_tail_refines` |
+| R4 | `ResetScan.lean`, `TailPrefix.lean`, `ResetHistory.lean` | **fid 40 complete**: `reset_history_loop0_runs` (81-square king scan), `tailPrefix` (114-byte prefix preserved by the tail), and `reset_history_refines` yielding `FullRel` for `Game.init p` via `FullRel.of_parts` |
+| R5 (partial) | `MakeMove.lean` | fid 41 undo-record copy (`make_move_internal_prologue`) and the null-position early-reject path (`make_move_internal_null_reject`). The full make success path and fid 42–47 are still open |
+| R6 (partial) | `Repetition.lean`, `DeclarationFid.lean` | `NoCollision`, `noCollision_init`, the fid 51 early-reject legs, and the fid 50 early-reject path. The repetition loop, declaration values and game-result capstone are still open |
+
+No `sorry`, `native_decide`, `bv_decide` or Mathlib is used. Several large
+generated bodies remain **tested only** by `cdiff`; the table above is the
+authoritative list of symbolic C-refinement proofs.
