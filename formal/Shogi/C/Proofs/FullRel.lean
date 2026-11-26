@@ -1429,4 +1429,192 @@ theorem history_writes_facts {M : Mem} {b : Nat} {B : List UInt8} (hb : M b = so
     rw [show 8 = (encodeLE 8 hash).length by rw [h8], List.take_length] at hw
     exact hw
   exact ⟨hH, hL, hHi, hM, hC⟩
+theorem reset_history_tail_refines (K : Keys) {M : Mem} (hZ : ZobristIn M K)
+    (p : Position) (hs : p.Shaped) (hmat : p.materialOk = true)
+    {posBlock : Nat} {w T : List UInt8} (hw : w.length = 12)
+    (hm : M posBlock = some (encodeW p w ++ T))
+    (hWlen : (encodeW p w ++ T).length = 41088)
+    (hglob : posBlock ≠ 8197 ∧ posBlock ≠ 8198 ∧ posBlock ≠ 8199) :
+    ∃ s', ExS Gen.prog ⟨frameLocals Gen.reset_history.params [posPtr' posBlock], M, false⟩
+      (.seq (.call (some 6) 39 [(.var 0)])
+        (.seq (.store (.int ⟨64, false⟩) (.field (.var 0) 104) (.var 6))
+          (.seq (.store (.int ⟨64, false⟩) (.field (.var 0) 41080)
+            (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 1))))
+            (.seq (.store (.int ⟨64, false⟩) (.index (.field (.var 0) 120) (.const (.int ⟨32, true⟩ 0)) 8)
+              (.load (.int ⟨64, false⟩) (.field (.var 0) 104)))
+              (.seq (.store (.int ⟨8, false⟩) (.index (.field (.var 0) 32888) (.const (.int ⟨32, true⟩ 0)) 1)
+                (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 2))))
+                (.store (.int ⟨8, false⟩) (.index (.field (.var 0) 36984) (.const (.int ⟨32, true⟩ 0)) 1)
+                  (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0))))))))) .normal s' ∧
+      readBytes s'.mem posBlock Gen.off_hash 8 = .ok (encodeLE 8 (Position.zobrist K p)) ∧
+      readBytes s'.mem posBlock Gen.off_history_length 8 = .ok (encodeLE 8 1) ∧
+      readBytes s'.mem posBlock Gen.off_history 8 = .ok (encodeLE 8 (Position.zobrist K p)) ∧
+      readBytes s'.mem posBlock Gen.off_history_mover 1 = .ok (encodeLE 1 2) ∧
+      readBytes s'.mem posBlock Gen.off_history_check 1 = .ok (encodeLE 1 0) := by
+  let hash := Position.zobrist K p
+  have hboardlt : Position.zobristBoard K p < 2 ^ 64 := by
+    rw [Position.zobristBoard_eq_xor]
+    apply XorList.xorList_lt_two_pow
+    intro x hx
+    simp only [List.mem_map] at hx
+    rcases hx with ⟨i, hi, rfl⟩
+    exact hZ.boardKey_lt p i
+  have hhashlt : hash < 2 ^ 64 := by
+    dsimp [hash, Position.zobrist]
+    cases p.side with
+    | black => exact Nat.xor_lt_two_pow hboardlt (zobristHand_lt hZ p)
+    | white =>
+      have hbh := Nat.xor_lt_two_pow hboardlt (zobristHand_lt hZ p)
+      have hs : K.side < 2 ^ 64 := by rcases hZ with ⟨_, _, hh, _, _, _, _, _, _⟩; exact hh
+      exact Nat.xor_lt_two_pow hbh hs
+  let B0 := encodeW p w ++ T
+  have hlen8 : (encodeLE 8 hash).length = 8 := by simp [encodeLE]
+  have hlenOne : (encodeLE 8 1).length = 8 := by simp [encodeLE]
+  have hlen2b : (encodeLE 1 2).length = 1 := by simp [encodeLE]
+  have hlen0b : (encodeLE 1 0).length = 1 := by simp [encodeLE]
+  have hfitH : Gen.off_hash + 8 ≤ B0.length := by rw [hWlen]; simp [B0, Gen.off_hash]
+  have hfitL : Gen.off_history_length + 8 ≤ B0.length := by rw [hWlen]; simp [B0, Gen.off_history_length]
+  have hfitHi : Gen.off_history + 8 ≤ B0.length := by rw [hWlen]; simp [B0, Gen.off_history]
+  have hfitM : Gen.off_history_mover + 1 ≤ B0.length := by rw [hWlen]; simp [B0, Gen.off_history_mover]
+  have hfitC : Gen.off_history_check + 1 ≤ B0.length := by rw [hWlen]; simp [B0, Gen.off_history_check]
+  let M1 := M.write posBlock Gen.off_hash (encodeLE 8 hash)
+  let B1 := B0.take Gen.off_hash ++ encodeLE 8 hash ++ B0.drop (Gen.off_hash + 8)
+  have hM1 : M1 posBlock = some B1 := by simpa [M1, B1, B0, hlen8] using write_some2 posBlock Gen.off_hash (encodeLE 8 hash) hm
+  have hlenB1 : B1.length = B0.length := by dsimp [B1]; exact hlen2 hfitH
+  let M2 := M1.write posBlock Gen.off_history_length (encodeLE 8 1)
+  let B2 := B1.take Gen.off_history_length ++ encodeLE 8 1 ++ B1.drop (Gen.off_history_length + 8)
+  have hM2 : M2 posBlock = some B2 := by simpa [M2, B2, hlenOne] using write_some2 posBlock Gen.off_history_length (encodeLE 8 1) hM1
+  have hlenB2 : B2.length = B0.length := by
+    have ha : B2.length = B1.length := by dsimp [B2]; exact hlen2 (by rw [hlenB1]; exact hfitL)
+    rw [ha, hlenB1]
+  let M3 := M2.write posBlock Gen.off_history (encodeLE 8 hash)
+  let B3 := B2.take Gen.off_history ++ encodeLE 8 hash ++ B2.drop (Gen.off_history + 8)
+  have hM3 : M3 posBlock = some B3 := by simpa [M3, B3, hlen8] using write_some2 posBlock Gen.off_history (encodeLE 8 hash) hM2
+  have hlenB3 : B3.length = B0.length := by
+    have ha : B3.length = B2.length := by dsimp [B3]; exact hlen2 (by rw [hlenB2]; exact hfitHi)
+    rw [ha, hlenB2]
+  let M4 := M3.write posBlock Gen.off_history_mover (encodeLE 1 2)
+  let B4 := B3.take Gen.off_history_mover ++ encodeLE 1 2 ++ B3.drop (Gen.off_history_mover + 1)
+  have hM4 : M4 posBlock = some B4 := by simpa [M4, B4, hlen2b] using write_some2 posBlock Gen.off_history_mover (encodeLE 1 2) hM3
+  have hlenB4 : B4.length = B0.length := by
+    have ha : B4.length = B3.length := by dsimp [B4]; exact hlen2 (by rw [hlenB3]; exact hfitM)
+    rw [ha, hlenB3]
+  let M5 := M4.write posBlock Gen.off_history_check (encodeLE 1 0)
+  let B5 := B4.take Gen.off_history_check ++ encodeLE 1 0 ++ B4.drop (Gen.off_history_check + 1)
+  have hM5 : M5 posBlock = some B5 := by simpa [M5, B5, hlen0b] using write_some2 posBlock Gen.off_history_check (encodeLE 1 0) hM4
+  have hlenB5 : B5.length = B0.length := by
+    have ha : B5.length = B4.length := by dsimp [B5]; exact hlen2 (by rw [hlenB4]; exact hfitC)
+    rw [ha, hlenB4]
+  let s0 : State := ⟨frameLocals Gen.reset_history.params [posPtr' posBlock], M, false⟩
+  have hl0 : s0.locals 0 = some (posPtr' posBlock) := by simp [s0, frameLocals, Gen.reset_history]
+  have hro0 : s0.ro = false := rfl
+  obtain ⟨s1, e1, hmem1⟩ := position_hash_refines_full K hZ p hs hmat (w := w) hw hm hglob
+  have hargs : EvArgs Gen.prog s0 [(.var 0)] [posPtr' posBlock] := EvArgs.cons (EvE.var hl0) EvArgs.nil
+  let s2 : State := { s0 with mem := s1.mem, locals := s0.locals.upd 6 (.int IntTy.u64 hash) }
+  have hmem2 : s2.mem = M := by simpa [s2] using hmem1
+  have hro2 : s2.ro = false := by simpa [s2] using hro0
+  have hl6 : s2.locals 6 = some (.int IntTy.u64 hash) := by simp [s2, Locals.upd]
+  have hcall : ExS Gen.prog s0 (.call (some 6) 39 [(.var 0)]) .normal s2 := by
+    simpa [s2, hash] using ExS.call_dst (p := Gen.prog) (d := 6) (f := 39) hargs rfl rfl e1
+  have haddrH : EvE Gen.prog s2 (.field (.var 0) Gen.off_hash) (.ptr posBlock Gen.off_hash) := by
+    exact EvE.field (EvE.var hl0) (by simp [ptrAddN, posPtr', hmem2, hm, hWlen, Gen.off_hash])
+  let s3 : State := { s2 with mem := M1 }
+  have estore1 : ExS Gen.prog s2 (.store (.int ⟨64, false⟩) (.field (.var 0) 104) (.var 6)) .normal s3 := by
+    exact ExS.store haddrH (EvE.var hl6) hro2 (by
+      rw [hmem2]
+      simpa [M1, store, IntTy.u64, Ty.size, IntTy.bytes] using
+        writeBytes_ok hm (by rw [hlen8, hWlen]; simp [Gen.off_hash])
+    )
+  have hvalOne : EvE Gen.prog s3 (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 1))) (.int ⟨64, false⟩ 1) := by
+    apply EvE_of_eval (n := 2)
+    simp [evalExpr, evalCast, IntTy.u64, IntTy.wrap, IntTy.toInt, IntTy.modulus, Res.bind]
+  have haddrL : EvE Gen.prog s3 (.field (.var 0) Gen.off_history_length) (.ptr posBlock Gen.off_history_length) := by
+    exact EvE.field (EvE.var (by simpa [s3, s2, Locals.upd] using hl0)) (by
+      simp [ptrAddN, posPtr', s3, hM1, hlenB1, hWlen, B0, Gen.off_history_length])
+  let s4 : State := { s3 with mem := M2 }
+  have estore2 : ExS Gen.prog s3 (.store (.int ⟨64, false⟩) (.field (.var 0) 41080)
+      (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 1)))) .normal s4 := by
+    exact ExS.store haddrL hvalOne (by simpa [s3] using hro2) (by
+      simpa [M2, store, IntTy.u64, Ty.size, IntTy.bytes] using
+        writeBytes_ok hM1 (by rw [hlenOne, hlenB1, hWlen]; simp [Gen.off_history_length])
+    )
+  have hread104M2 : readBytes M2 posBlock Gen.off_hash 8 = .ok (encodeLE 8 hash) := by
+    rw [show readBytes M2 posBlock Gen.off_hash 8 = readBytes M1 posBlock Gen.off_hash 8 from
+      readBytes_write_disjoint (b := posBlock) (o := Gen.off_history_length) (bs := encodeLE 8 1)
+        hM1 (by rw [hlenOne, hlenB1, hWlen]; simp [Gen.off_history_length])
+        (Or.inl (by simp [Gen.off_hash, Gen.off_history_length]))]
+    have hw := readBytes_write_window (o := Gen.off_hash) (bs := encodeLE 8 hash) (o' := Gen.off_hash) (k := 8) hm
+      (by rw [hlen8, hWlen]; simp [B0, Gen.off_hash])
+      (by constructor <;> simp [Gen.off_hash, hlen8])
+    simp [hlen8, Gen.off_hash] at hw
+    rw [List.take_eq_self_of_length hlen8] at hw
+    simpa [M1, Gen.off_hash] using hw
+  have hread104' : readBytes M2 posBlock 104 8 = .ok (encodeLE 8 hash) := by
+    simpa [Gen.off_hash] using hread104M2
+  have hl0s3 : s3.locals 0 = some (posPtr' posBlock) := by simpa [s3, s2, Locals.upd] using hl0
+  have hl0s4 : s4.locals 0 = some (posPtr' posBlock) := by simpa [s4, s3, s2, Locals.upd] using hl0
+  have hpHi : EvE Gen.prog s4 (.field (.var 0) Gen.off_history) (.ptr posBlock Gen.off_history) := by
+    exact EvE.field (EvE.var hl0s4) (by
+      simp [ptrAddN, posPtr', s4, hM2, hlenB2, hWlen, B0, Gen.off_history])
+  have haddrHi : EvE Gen.prog s4 (.index (.field (.var 0) 120) (.const (.int ⟨32, true⟩ 0)) 8)
+      (.ptr posBlock Gen.off_history) := by
+    exact EvE.index (pb := .ptr posBlock Gen.off_history) hpHi (EvE.const _) (by
+      simp [ptrAdd, ptrAddN, s4, hM2, hlenB2, hWlen, B0, Gen.off_history, IntTy.i32, IntTy.toInt])
+  have hvHi : EvE Gen.prog s4 (.load (.int ⟨64, false⟩) (.field (.var 0) 104)) (.int ⟨64, false⟩ hash) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, load, Ty.size, IntTy.bytes, s4, hl0s3, hM2, hlenB2, hWlen, B0, hread104',
+      posPtr', ptrAddN, Gen.off_hash, decode_encode8 hash hhashlt]
+  let s5 : State := { s4 with mem := M3 }
+  have estore3 : ExS Gen.prog s4 (.store (.int ⟨64, false⟩)
+      (.index (.field (.var 0) 120) (.const (.int ⟨32, true⟩ 0)) 8)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 104))) .normal s5 := by
+    exact ExS.store haddrHi hvHi (by simpa [s4] using hro2) (by
+      simpa [M3, store, IntTy.u64, Ty.size, IntTy.bytes, hl0s3, hl0s4, hread104M2] using
+        writeBytes_ok hM2 (by rw [hlen8, hlenB2, hWlen]; simp [Gen.off_history])
+    )
+  have hl0s5 : s5.locals 0 = some (posPtr' posBlock) := by simpa [s5, s4, s3, s2, Locals.upd] using hl0
+  have haddrM : EvE Gen.prog s5 (.index (.field (.var 0) Gen.off_history_mover) (.const (.int ⟨32, true⟩ 0)) 1)
+      (.ptr posBlock Gen.off_history_mover) := by
+    have hp : EvE Gen.prog s5 (.field (.var 0) Gen.off_history_mover) (.ptr posBlock Gen.off_history_mover) := by
+      exact EvE.field (EvE.var hl0s5) (by
+        simp [ptrAddN, posPtr', s5, hM3, hlenB3, hWlen, B0, Gen.off_history_mover])
+    exact EvE.index (pb := .ptr posBlock Gen.off_history_mover) hp (EvE.const _) (by
+      simp [ptrAdd, ptrAddN, s5, hM3, hlenB3, hWlen, B0, Gen.off_history_mover, IntTy.i32, IntTy.toInt])
+  have hval2 : EvE Gen.prog s5 (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 2))) (.int IntTy.u8 2) := by
+    apply EvE_of_eval (n := 2)
+    simp [evalExpr, evalCast, IntTy.u8, IntTy.wrap, IntTy.modulus, IntTy.toInt, Res.bind]
+  let s6 : State := { s5 with mem := M4 }
+  have estore4 : ExS Gen.prog s5 (.store (.int ⟨8, false⟩)
+      (.index (.field (.var 0) 32888) (.const (.int ⟨32, true⟩ 0)) 1)
+      (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 2)))) .normal s6 := by
+    exact ExS.store haddrM hval2 (by simpa [s5] using hro2) (by
+      simpa [M4, store, IntTy.u8, Ty.size, IntTy.bytes, hl0s5] using
+        writeBytes_ok hM3 (by rw [hlen2b, hlenB3, hWlen]; simp [Gen.off_history_mover])
+    )
+  have hl0s6 : s6.locals 0 = some (posPtr' posBlock) := by simpa [s6, s5, s4, s3, s2, Locals.upd] using hl0
+  have haddrC : EvE Gen.prog s6 (.index (.field (.var 0) Gen.off_history_check) (.const (.int ⟨32, true⟩ 0)) 1)
+      (.ptr posBlock Gen.off_history_check) := by
+    have hp : EvE Gen.prog s6 (.field (.var 0) Gen.off_history_check) (.ptr posBlock Gen.off_history_check) := by
+      exact EvE.field (EvE.var hl0s6) (by
+        simp [ptrAddN, posPtr', s6, hM4, hlenB4, hWlen, B0, Gen.off_history_check])
+    exact EvE.index (pb := .ptr posBlock Gen.off_history_check) hp (EvE.const _) (by
+      simp [ptrAdd, ptrAddN, s6, hM4, hlenB4, hWlen, B0, Gen.off_history_check, IntTy.i32, IntTy.toInt])
+  have hval0 : EvE Gen.prog s6 (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0))) (.int IntTy.u8 0) := by
+    apply EvE_of_eval (n := 2)
+    simp [evalExpr, evalCast, IntTy.u8, IntTy.wrap, IntTy.modulus, IntTy.toInt, Res.bind]
+  let s7 : State := { s6 with mem := M5 }
+  have estore5 : ExS Gen.prog s6 (.store (.int ⟨8, false⟩)
+      (.index (.field (.var 0) 36984) (.const (.int ⟨32, true⟩ 0)) 1)
+      (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0)))) .normal s7 := by
+    exact ExS.store haddrC hval0 (by simpa [s6] using hro2) (by
+      simpa [M5, store, IntTy.u8, Ty.size, IntTy.bytes, hl0s6] using
+        writeBytes_ok hM4 (by rw [hlen0b, hlenB4, hWlen]; simp [Gen.off_history_check])
+    )
+  refine ⟨s7, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact ExS.seq hcall (ExS.seq estore1 (ExS.seq estore2 (ExS.seq estore3 (ExS.seq estore4 estore5))))
+  · simpa [s7] using (history_writes_facts hm hWlen hash).1
+  · simpa [s7] using (history_writes_facts hm hWlen hash).2.1
+  · simpa [s7] using (history_writes_facts hm hWlen hash).2.2.1
+  · simpa [s7] using (history_writes_facts hm hWlen hash).2.2.2.1
+  · simpa [s7] using (history_writes_facts hm hWlen hash).2.2.2.2
 end Shogi.C.Proofs
