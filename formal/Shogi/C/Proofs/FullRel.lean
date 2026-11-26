@@ -1429,6 +1429,14 @@ theorem history_writes_facts {M : Mem} {b : Nat} {B : List UInt8} (hb : M b = so
     rw [show 8 = (encodeLE 8 hash).length by rw [h8], List.take_length] at hw
     exact hw
   exact ⟨hH, hL, hHi, hM, hC⟩
+/-- The block produced by the five tail writes of `reset_history`. -/
+def resetTailBlock (B : Block) (hash : Nat) : Block :=
+  let B1 := B.take Gen.off_hash ++ encodeLE 8 hash ++ B.drop (Gen.off_hash + 8)
+  let B2 := B1.take Gen.off_history_length ++ encodeLE 8 1 ++ B1.drop (Gen.off_history_length + 8)
+  let B3 := B2.take Gen.off_history ++ encodeLE 8 hash ++ B2.drop (Gen.off_history + 8)
+  let B4 := B3.take Gen.off_history_mover ++ encodeLE 1 2 ++ B3.drop (Gen.off_history_mover + 1)
+  B4.take Gen.off_history_check ++ encodeLE 1 0 ++ B4.drop (Gen.off_history_check + 1)
+
 theorem reset_history_tail_refines (K : Keys) {M : Mem} (hZ : ZobristIn M K)
     (p : Position) (hs : p.Shaped) (hmat : p.materialOk = true)
     {posBlock : Nat} {w T : List UInt8} (hw : w.length = 12)
@@ -1438,21 +1446,22 @@ theorem reset_history_tail_refines (K : Keys) {M : Mem} (hZ : ZobristIn M K)
     {s0 : State} (hsmem : s0.mem = M) (hsro : s0.ro = false)
     (hl0arg : s0.locals 0 = some (posPtr' posBlock)) :
     ∃ s', ExS Gen.prog s0
-      (.seq (.call (some 6) 39 [(.var 0)])
-        (.seq (.store (.int ⟨64, false⟩) (.field (.var 0) 104) (.var 6))
-          (.seq (.store (.int ⟨64, false⟩) (.field (.var 0) 41080)
+      (.seq (.seq (.call (some 6) 39 [(.var 0)])
+        (.store (.int ⟨64, false⟩) (.field (.var 0) 104) (.var 6)))
+        (.seq (.store (.int ⟨64, false⟩) (.field (.var 0) 41080)
             (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 1))))
             (.seq (.store (.int ⟨64, false⟩) (.index (.field (.var 0) 120) (.const (.int ⟨32, true⟩ 0)) 8)
               (.load (.int ⟨64, false⟩) (.field (.var 0) 104)))
               (.seq (.store (.int ⟨8, false⟩) (.index (.field (.var 0) 32888) (.const (.int ⟨32, true⟩ 0)) 1)
                 (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 2))))
                 (.store (.int ⟨8, false⟩) (.index (.field (.var 0) 36984) (.const (.int ⟨32, true⟩ 0)) 1)
-                  (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0))))))))) .normal s' ∧
+                  (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0)))))))) .normal s' ∧
       readBytes s'.mem posBlock Gen.off_hash 8 = .ok (encodeLE 8 (Position.zobrist K p)) ∧
       readBytes s'.mem posBlock Gen.off_history_length 8 = .ok (encodeLE 8 1) ∧
       readBytes s'.mem posBlock Gen.off_history 8 = .ok (encodeLE 8 (Position.zobrist K p)) ∧
       readBytes s'.mem posBlock Gen.off_history_mover 1 = .ok (encodeLE 1 2) ∧
-      readBytes s'.mem posBlock Gen.off_history_check 1 = .ok (encodeLE 1 0) := by
+      readBytes s'.mem posBlock Gen.off_history_check 1 = .ok (encodeLE 1 0) ∧
+      s'.mem posBlock = some (resetTailBlock (encodeW p w ++ T) (Position.zobrist K p)) := by
   let hash := Position.zobrist K p
   have hboardlt : Position.zobristBoard K p < 2 ^ 64 := by
     rw [Position.zobristBoard_eq_xor]
@@ -1614,11 +1623,12 @@ theorem reset_history_tail_refines (K : Keys) {M : Mem} (hZ : ZobristIn M K)
       simpa [M5, store, IntTy.u8, Ty.size, IntTy.bytes, hl0s6] using
         writeBytes_ok hM4 (by rw [hlen0b, hlenB4, hWlen]; simp [Gen.off_history_check])
     )
-  refine ⟨s7, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact ExS.seq hcall (ExS.seq estore1 (ExS.seq estore2 (ExS.seq estore3 (ExS.seq estore4 estore5))))
+  refine ⟨s7, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact ExS.seq (ExS.seq hcall estore1) (ExS.seq estore2 (ExS.seq estore3 (ExS.seq estore4 estore5)))
   · simpa [s7] using (history_writes_facts hm hWlen hash).1
   · simpa [s7] using (history_writes_facts hm hWlen hash).2.1
   · simpa [s7] using (history_writes_facts hm hWlen hash).2.2.1
   · simpa [s7] using (history_writes_facts hm hWlen hash).2.2.2.1
   · simpa [s7] using (history_writes_facts hm hWlen hash).2.2.2.2
+  · simpa [s7, resetTailBlock, B1, B2, B3, B4, B5, hash] using hM5
 end Shogi.C.Proofs

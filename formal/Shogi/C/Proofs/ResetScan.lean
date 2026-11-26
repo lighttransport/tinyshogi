@@ -281,7 +281,8 @@ theorem resetLoopBody_step_none {p w T} (hw : w.length = 12)
     (hbi : boardOpt p i = none) :
     ∃ s', ExS Gen.prog s resetLoopBody .normal s' ∧
       s'.mem posBlock = some (scanBlock p w T (i + 1)) ∧
-      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 ∧ s'.ro = false := by
+      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 ∧ s'.ro = false ∧
+      (∀ b, b ≠ posBlock → s'.mem b = s.mem b) := by
   have hcond : EvE Gen.prog s (.bin .lt (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 1))
       (.const (.int ⟨32, true⟩ 81))) (boolVal true) := by
     apply EvE_of_eval
@@ -312,7 +313,7 @@ theorem resetLoopBody_step_none {p w T} (hw : w.length = 12)
       .normal s2 := by
     apply ExS.ite (bc := false) (EvE.var hl4s2) (by simp [truthy, boolVal])
     exact ExS.skip
-  refine ⟨s2, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨s2, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold resetLoopBody
     apply ExS.ite (bc := true) hcond (by simp [truthy, boolVal, hi])
     apply ExS.seq hset2
@@ -329,6 +330,7 @@ theorem resetLoopBody_step_none {p w T} (hw : w.length = 12)
   · simp [s2, s1, Locals.upd, hl1]
   · simp [s2, s1, Locals.upd, hl1]
   · simpa [s2, s1] using hro
+  · intro b hb; rfl
 
 theorem scanW_take112 (p : Position) {w : List UInt8} (hw : w.length = 12) (b0 b1 : Nat) :
     (scanW p w b0 b1).take 112 = (encode p).take 100 ++ w := by
@@ -431,7 +433,8 @@ theorem resetLoopBody_step_nonking {p w T} (hw : w.length = 12)
     (hbi : boardOpt p i = some pc) (ht : pc.type ≠ .king) :
     ∃ s', ExS Gen.prog s resetLoopBody .normal s' ∧
       s'.mem posBlock = some (scanBlock p w T (i + 1)) ∧
-      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 ∧ s'.ro = false := by
+      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 ∧ s'.ro = false ∧
+      (∀ b, b ≠ posBlock → s'.mem b = s.mem b) := by
   have hpiece : p.pieceAt ⟨i, hi⟩ = some pc := by simpa [boardOpt_eq p i hi] using hbi
   have hcond : EvE Gen.prog s (.bin .lt (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 1))
       (.const (.int ⟨32, true⟩ 81))) (boolVal true) := by
@@ -483,7 +486,7 @@ theorem resetLoopBody_step_nonking {p w T} (hw : w.length = 12)
       .normal s4 := by
     apply ExS.ite (bc := false) (EvE.var hl4s4) (by simp [truthy, boolVal])
     exact ExS.skip
-  refine ⟨s4, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨s4, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold resetLoopBody
     apply ExS.ite (bc := true) hcond (by simp [truthy, boolVal, hi])
     apply ExS.seq hset2
@@ -503,6 +506,7 @@ theorem resetLoopBody_step_nonking {p w T} (hw : w.length = 12)
   · simp [s4, s3, s1, Locals.upd, hl1]
   · simp [s4, s3, s1, Locals.upd, hl1]
   · simpa [s4, s3, s1] using hro
+  · intro b hb; rfl
 
 theorem st_scan_u {s : State} {e ev : Expr} {base x v : Nat} {t : IntTy}
     {p : Position} {w T : List UInt8} {posBlock i : Nat} (hw : w.length = 12)
@@ -536,7 +540,8 @@ theorem resetLoopBody_step_king {p w T} (hw : w.length = 12) (hK : KingsUnique p
     (hbi : boardOpt p i = some ⟨c, .king⟩) :
     ∃ s', ExS Gen.prog s resetLoopBody .normal s' ∧
       s'.mem posBlock = some (scanBlock p w T (i + 1)) ∧
-      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 ∧ s'.ro = false := by
+      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 ∧ s'.ro = false ∧
+      (∀ b, b ≠ posBlock → s'.mem b = s.mem b) := by
   have hpiece : p.pieceAt ⟨i, hi⟩ = some ⟨c, .king⟩ := by
     simpa [boardOpt_eq p i hi] using hbi
   have hcode256 : (Piece.code ⟨c, .king⟩) < 256 := by
@@ -608,7 +613,7 @@ theorem resetLoopBody_step_king {p w T} (hw : w.length = 12) (hK : KingsUnique p
       (.set 4 (.const (.int ⟨32, true⟩ 0)))) .normal s4 := by
     apply ExS.ite (bc := true) hne (by simp [truthy, boolVal])
     exact ExS.seq hcall3 hset4
-  refine ⟨s6, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨s6, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold resetLoopBody
     exact ExS.ite (bc := true) hcond (by simp [truthy, boolVal, hi])
       (ExS.seq hset2 (ExS.seq hite1 hite4))
@@ -617,6 +622,8 @@ theorem resetLoopBody_step_king {p w T} (hw : w.length = 12) (hK : KingsUnique p
   · simp [s6, s5, s4, s3, s1, Locals.upd, hl1]
   · simp [s6, s5, s4, s3, s1, Locals.upd, hl1]
   · simpa [s6, s5, s4, s3, s1] using hro
+  · intro b hb
+    simp [s6, s5, s4, s3, s1, Locals.upd, Mem.write_ne hb]
 
 theorem resetLoopBody_step {p w T} (hw : w.length = 12) (hS : p.Shaped) (hK : KingsUnique p)
     {s posBlock i} (hi : i < 81)
@@ -624,7 +631,8 @@ theorem resetLoopBody_step {p w T} (hw : w.length = 12) (hS : p.Shaped) (hK : Ki
     (hpos : s.mem posBlock = some (scanBlock p w T i)) (hro : s.ro = false) :
     ∃ s', ExS Gen.prog s resetLoopBody .normal s' ∧
       s'.mem posBlock = some (scanBlock p w T (i + 1)) ∧
-      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 ∧ s'.ro = false := by
+      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 ∧ s'.ro = false ∧
+      (∀ b, b ≠ posBlock → s'.mem b = s.mem b) := by
   cases hbi : boardOpt p i with
   | none =>
       exact resetLoopBody_step_none hw hi hl0 hl1 hpos hro hbi
@@ -654,13 +662,15 @@ theorem reset_history_loop0_runs {p w T} (hw : w.length = 12) (hS : p.Shaped) (h
     (hpos : s.mem posBlock = some (scanBlock p w T i)) (hro : s.ro = false) :
     ∃ s', ExS Gen.prog s Gen.reset_history_loop0 .normal s' ∧
       s'.mem posBlock = some (scanBlock p w T 81) ∧
-      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = some (u8 81) ∧ s'.ro = false := by
+      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = some (u8 81) ∧ s'.ro = false ∧
+      (∀ b, b ≠ posBlock → s'.mem b = s.mem b) := by
   let P : Nat → Prop := fun d => ∀ (i : Nat) (s : State), i + d = 81 → i ≤ 81 →
     s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (u8 i) →
     s.mem posBlock = some (scanBlock p w T i) → s.ro = false →
     ∃ s', ExS Gen.prog s Gen.reset_history_loop0 .normal s' ∧
       s'.mem posBlock = some (scanBlock p w T 81) ∧
-      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = some (u8 81) ∧ s'.ro = false
+      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = some (u8 81) ∧ s'.ro = false ∧
+      (∀ b, b ≠ posBlock → s'.mem b = s.mem b)
   have hP : ∀ d, P d := by
     intro d
     induction d using Nat.strongRecOn with
@@ -668,7 +678,7 @@ theorem reset_history_loop0_runs {p w T} (hw : w.length = 12) (hS : p.Shaped) (h
       intro i s hi_eq hi_le' hl0' hl1' hpos' hro'
       by_cases hi81 : i = 81
       · subst i
-        refine ⟨s, ?_, ?_, rfl, ?_, hro'⟩
+        refine ⟨s, ?_, ?_, rfl, ?_, hro', fun b hb => rfl⟩
         · unfold Gen.reset_history_loop0
           apply ExS.loop_brk
           apply ExS.ite (bc := false)
@@ -680,7 +690,7 @@ theorem reset_history_loop0_runs {p w T} (hw : w.length = 12) (hS : p.Shaped) (h
         · simpa using hpos'
         · simpa using hl1'
       · have hi : i < 81 := by omega
-        obtain ⟨s1, hbody, hpos1, hl0_1, hl1_1, hro1⟩ :=
+        obtain ⟨s1, hbody, hpos1, hl0_1, hl1_1, hro1, hframeBody⟩ :=
           resetLoopBody_step hw hS hK hi hl0' hl1' hpos' hro'
         let s2 : State := { s1 with locals := s1.locals.upd 1 (u8 (i + 1)) }
         have hl1_1' : s1.locals 1 = some (u8 i) := by rw [hl1_1]; exact hl1'
@@ -696,14 +706,16 @@ theorem reset_history_loop0_runs {p w T} (hw : w.length = 12) (hS : p.Shaped) (h
         have hpos2 : s2.mem posBlock = some (scanBlock p w T (i + 1)) := by
           simpa [s2] using hpos1
         have hro2 : s2.ro = false := by simpa [s2] using hro1
-        obtain ⟨s', hrest, hposF, hl0F, hl1F, hroF⟩ :=
+        obtain ⟨s', hrest, hposF, hl0F, hl1F, hroF, hframeRest⟩ :=
           ih (d - 1) (by omega) (i + 1) s2 (by omega) (by omega) hl0_2 rfl hpos2 hro2
-        refine ⟨s', ?_, ?_, ?_, ?_, hroF⟩
+        refine ⟨s', ?_, ?_, ?_, ?_, hroF, ?_⟩
         · unfold Gen.reset_history_loop0
           exact ExS.loop_next hbody (Or.inl rfl) hstep hrest
         · exact hposF
         · simpa [s2, Locals.upd] using hl0F.trans hl0_1
         · exact hl1F
+        · intro b hb
+          exact (hframeRest b hb).trans (hframeBody b hb)
   exact hP (81 - i) i s (by omega) hi_le hl0 hl1 hpos hro
 
 theorem w0len (p : Position) : (((encode p).drop 100).take 12).length = 12 := by
@@ -733,6 +745,7 @@ theorem encode_drop112 (p : Position) : (encode p).drop 112 = [kingByte p .black
       have hdrop2 : ([kingByte p .black, kingByte p .white] : List UInt8).length ≤ i := by simp; omega
       rw [List.getElem?_eq_none hdrop, List.getElem?_eq_none hdrop2]
 
+
 theorem scanBlock_81 (p : Position) (hS : p.Shaped) (hK : KingsUnique p) {w T : List UInt8}
     (hw : w.length = 12) : scanBlock p w T 81 = encodeW p w ++ T := by
   unfold scanBlock scanW encodeW
@@ -755,7 +768,17 @@ theorem reset_history_king_scan (p : Position) (hS : p.Shaped) (hK : KingsUnique
         (.seq (.store (.int ⟨8, false⟩) (.index (.field (.var 0) 112) (.const (.int ⟨32, true⟩ 1)) 1)
           (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 255))))
           (.seq (.set 1 (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0)))) Gen.reset_history_loop0))) .normal s' ∧
-      s'.mem posBlock = some (encodeW p w ++ T) ∧ s'.ro = false := by
+      s'.mem posBlock = some (encodeW p w ++ T) ∧ s'.ro = false ∧
+      s'.locals 0 = some (posPtr' posBlock) ∧ s'.mem = M ∧
+      (∃ sa sb sc : State,
+        ExS Gen.prog ⟨frameLocals Gen.reset_history.params [posPtr' posBlock], M, false⟩
+          (.store (.int ⟨8, false⟩) (.index (.field (.var 0) 112) (.const (.int ⟨32, true⟩ 0)) 1)
+            (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 255)))) .normal sa ∧
+        ExS Gen.prog sa
+          (.store (.int ⟨8, false⟩) (.index (.field (.var 0) 112) (.const (.int ⟨32, true⟩ 1)) 1)
+            (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 255)))) .normal sb ∧
+        ExS Gen.prog sb (.set 1 (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0)))) .normal sc ∧
+        ExS Gen.prog sc Gen.reset_history_loop0 .normal s') := by
   let s0 : State := ⟨frameLocals Gen.reset_history.params [posPtr' posBlock], M, false⟩
   have hl0 : s0.locals 0 = some (posPtr' posBlock) := by simp [s0, frameLocals, Gen.reset_history]
   have hpos81 : s0.mem posBlock = some (scanBlock p w T 81) := by
@@ -838,9 +861,19 @@ theorem reset_history_king_scan (p : Position) (hS : p.Shaped) (hK : KingsUnique
     simp [evalExpr, evalCast, u8, IntTy.u8, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt,
       Nat.mod_eq_of_lt (by omega : 0 < 256), show ¬ (2147483648 ≤ 0) by omega]
   have hpos3 : s3.mem posBlock = some (scanBlock p w T 0) := by simpa [s3] using hpos2
-  obtain ⟨s4, hloop, hpos4, hl0_4, _, hro4⟩ :=
+  obtain ⟨s4, hloop, hpos4, hl0_4, _, hro4, hframe4⟩ :=
     reset_history_loop0_runs (s := s3) hw hS hK (i := 0) (by omega)
       (by simpa [s3, s2, s1, Locals.upd] using hl0) rfl hpos3 rfl
-  refine ⟨s4, ?_, ?_, hro4⟩
+  have hmemFull : s4.mem = M := by
+    funext b
+    by_cases hb : b = posBlock
+    · subst b
+      rw [hm]
+      simpa [scanBlock_81 p hS hK hw] using hpos4
+    · have h := hframe4 b hb
+      simpa [s3, s2, s1, s0, Mem.upd_ne hb, Mem.write_ne hb] using h
+  refine ⟨s4, ?_, ?_, hro4, ?_, hmemFull, ?_⟩
   · exact ExS.seq hstore0 (ExS.seq hstore1 (ExS.seq hset1 hloop))
   · simpa [scanBlock_81 p hS hK hw] using hpos4
+  · exact hl0_4.trans hl0
+  · exact ⟨s1, s2, s3, hstore0, hstore1, hset1, hloop⟩
