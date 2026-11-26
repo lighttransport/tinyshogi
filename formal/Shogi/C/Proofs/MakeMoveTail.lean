@@ -292,3 +292,52 @@ theorem makeMove_board_store {s : State} {posBlock sq v : Nat} {B : Block} {ev :
       rw [← UInt8.toNat_inj]
       simp
     simpa [encodeLE] using hv'
+
+theorem makeMove_hand_store {s : State} {posBlock cidx i v off : Nat} {B : Block} {ev : Expr}
+    {jc ji : Nat}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hlc : s.locals jc = some (u8 cidx)) (hli : s.locals ji = some (u8 i))
+    (hoff : off = 81 + 7 * cidx + i)
+    (hro : s.ro = false) (hpos : s.mem posBlock = some B) (hfit : off < B.length)
+    (hv : EvE Gen.prog s ev (u8 v)) :
+    ∃ s', ExS Gen.prog s (.store (.int ⟨8, false⟩)
+      (.index (.index (.field (.var 0) 81) (.var jc) 7) (.var ji) 1) ev) .normal s' ∧
+      s'.mem posBlock = some (B.take off ++ [UInt8.ofNat v] ++ B.drop (off + 1)) := by
+  have hp0 : EvE Gen.prog s (.field (.var 0) 81) (.ptr posBlock 81) := by
+    exact EvE.field (EvE.var hl0) (by
+      have : 81 ≤ B.length := by omega
+      simpa [ptrAddN, posPtr', hpos] using this)
+  have hp1 : EvE Gen.prog s (.index (.field (.var 0) 81) (.var jc) 7) (.ptr posBlock (81 + cidx * 7)) := by
+    exact EvE.index (pb := .ptr posBlock 81) hp0 (EvE.var hlc) (by
+      simp [ptrAdd, ptrAddN, IntTy.u8, IntTy.toInt, hpos]
+      omega)
+  have hp2 : EvE Gen.prog s (.index (.index (.field (.var 0) 81) (.var jc) 7) (.var ji) 1)
+      (.ptr posBlock off) := by
+    exact EvE.index (pb := .ptr posBlock (81 + cidx * 7)) hp1 (EvE.var hli) (by
+      have hle : 81 + cidx * 7 + i ≤ B.length := by
+        rw [Nat.mul_comm cidx 7]
+        rw [← hoff]
+        exact Nat.le_of_lt hfit
+      simp [ptrAdd, ptrAddN, IntTy.u8, IntTy.toInt, hpos]
+      rw [if_pos hle]
+      rw [Nat.mul_comm 7 cidx] at hoff
+      rw [← hoff])
+  let s' : State := { s with mem := (s.mem.write posBlock off (encodeLE (IntTy.u8).bytes v)) }
+  have hbs : (encodeLE (IntTy.u8).bytes v).length = 1 := by simp [encodeLE, IntTy.bytes, IntTy.u8]
+  refine ⟨s', ?_, ?_⟩
+  · exact ExS.store hp2 hv hro (by
+      change writeBytes s.mem posBlock off (encodeLE (IntTy.u8).bytes v) = .ok s'.mem
+      unfold writeBytes
+      rw [hpos]
+      simp only
+      rw [if_pos (by omega)]
+      simp [s', Mem.write, hpos, IntTy.u8, IntTy.bytes])
+  · change s'.mem posBlock = _
+    rw [show s'.mem posBlock = B.take off ++ encodeLE 1 v ++ B.drop (off + 1) by
+      simpa [s', hbs, IntTy.u8, IntTy.bytes, encodeLE] using
+        write_some2 posBlock off (encodeLE (IntTy.u8).bytes v) hpos]
+    congr 1
+    have hv' : UInt8.ofNat (v % 256) = UInt8.ofNat v := by
+      rw [← UInt8.toNat_inj]
+      simp
+    simpa [encodeLE] using hv'
