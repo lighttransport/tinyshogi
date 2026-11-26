@@ -610,4 +610,96 @@ theorem ev_hand_byte {s : State} {posBlock c t : Nat} {p : Position} {w : List U
   rw [hget]
   simp [decodeLE, IntTy.u8]
 
+theorem position_hash_loop1_body_step {K : Keys} {p : Position} {w : List UInt8} {M : Mem} {s : State}
+    {posBlock c t acc : Nat} (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (.int IntTy.u64 acc))
+    (hl4 : s.locals 4 = some (.int IntTy.u64 c))
+    (hl5 : s.locals 5 = some (.int IntTy.u64 t))
+    (hpos : s.mem posBlock = some (encodeW p w)) (hmem : s.mem = M)
+    (hZ : ZobristIn M K) (hc : c < 2) (ht : t < 7) (hacc : acc < 2 ^ 64)
+    (hhand : p.hand (if c = 0 then Color.black else Color.white) ⟨t, ht⟩ ≤ 18)
+    (hro : s.ro = false) :
+    ∃ acc' s', ExS Gen.prog s
+      (.seq (.set 6 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+        (.index (.index (.field (.var 0) 81) (.var 4) 7) (.var 5) 1))))
+        (.seq (.ite (.bin .gt (some ⟨32, false⟩) (.var 6) (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 18))))
+          (.set 6 (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 18)))) .skip)
+          (.set 1 (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
+            (.cast ⟨64, false⟩ (.var 1))
+            (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩)
+              (.index (.index (.index (.const (.ptr 8198 0)) (.var 4) 1064) (.var 5) 152) (.var 6) 8))))))))
+      .normal s' ∧ s'.locals 1 = some (.int IntTy.u64 acc') ∧
+      s'.locals 2 = s.locals 2 ∧ s'.locals 4 = s.locals 4 ∧ s'.locals 5 = s.locals 5 ∧
+      s'.mem = M ∧ s'.ro = false := by
+  let col := if c = 0 then Color.black else Color.white
+  let n := p.hand col ⟨t, ht⟩
+  have hnle : n ≤ 18 := by simpa [col, n] using hhand
+  have hnlt : n < 256 := by omega
+  have hraw := ev_hand_byte (s := s) (posBlock := posBlock) (p := p) (w := w) hw hl0 hl4 hl5 hpos hc ht
+  have hbyte : EvE Gen.prog s (.load (.int ⟨8, false⟩)
+      (.index (.index (.field (.var 0) 81) (.var 4) 7) (.var 5) 1)) (.int IntTy.u8 n) := by
+    simpa [col, n, Nat.mod_eq_of_lt hnlt] using hraw
+  let s6 : State := { s with locals := s.locals.upd 6 (.int IntTy.u32 n) }
+  have hset6 : ExS Gen.prog s (.set 6 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+      (.index (.index (.field (.var 0) 81) (.var 4) 7) (.var 5) 1)))) .normal s6 := by
+    apply ExS.set
+    apply EvE.cast hbyte
+    simp [evalCast, IntTy.u8, IntTy.u32, IntTy.modulus,
+      Nat.mod_eq_of_lt (by omega : n < 2 ^ 32)]
+  have hl6s : s6.locals 6 = some (.int IntTy.u32 n) := by simp [s6, Locals.upd]
+  have hl1s : s6.locals 1 = some (.int IntTy.u64 acc) := by simpa [s6, Locals.upd] using hl1
+  have hl4s : s6.locals 4 = some (.int IntTy.u64 c) := by simpa [s6, Locals.upd] using hl4
+  have hl5s : s6.locals 5 = some (.int IntTy.u64 t) := by simpa [s6, Locals.upd] using hl5
+  have hcond : EvE Gen.prog s6 (.bin .gt (some ⟨32, false⟩) (.var 6) (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 18)))) (boolVal false) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, intOf, isPtr, hl6s, IntTy.u32,
+      IntTy.wrap, IntTy.modulus, IntTy.toInt, Res.bind, boolVal,
+      Nat.mod_eq_of_lt hnlt, Nat.mod_eq_of_lt (by omega : (18 : Nat) < 2 ^ 32),
+      show ¬ 18 < n by omega]
+  let key := K.hand ⟨c, hc⟩ ⟨t, ht⟩ ⟨n, by omega⟩
+  let s7 : State := { s6 with locals := s6.locals.upd 1 (.int IntTy.u64 (acc ^^^ key)) }
+  have hkey : EvE Gen.prog s6 (.load (.int ⟨64, false⟩)
+      (.index (.index (.index (.const (.ptr 8198 0)) (.var 4) 1064) (.var 5) 152) (.var 6) 8))
+      (.int ⟨64, false⟩ key) := by
+    simpa [key] using hZ.evHandKey (s := s6) (by simp [s6, hmem]) hc ht (by omega) hl4s hl5s hl6s
+  have hkey64 : key < 2 ^ 64 := by
+    rcases hZ with ⟨_, hb, _, _, _, _, _, _, _⟩
+    exact hb ⟨c, hc⟩ ⟨t, ht⟩ ⟨n, by omega⟩
+  have hv1 : EvE Gen.prog s6 (.var 1) (.int ⟨64, false⟩ acc) := EvE.var hl1s
+  have hc1 : EvE Gen.prog s6 (.cast ⟨64, false⟩ (.var 1)) (.int ⟨64, false⟩ acc) :=
+    EvE.cast hv1 (by simp [evalCast, IntTy.u64, IntTy.modulus, Nat.mod_eq_of_lt hacc])
+  have hc2 : EvE Gen.prog s6 (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩)
+      (.index (.index (.index (.const (.ptr 8198 0)) (.var 4) 1064) (.var 5) 152) (.var 6) 8)))
+      (.int ⟨64, false⟩ key) :=
+    EvE.cast hkey (by simp [evalCast, IntTy.u64, IntTy.modulus, Nat.mod_eq_of_lt hkey64])
+  have hbin : EvE Gen.prog s6 (.bin .bxor (some ⟨64, false⟩)
+      (.cast ⟨64, false⟩ (.var 1))
+      (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩)
+        (.index (.index (.index (.const (.ptr 8198 0)) (.var 4) 1064) (.var 5) 152) (.var 6) 8))))
+      (.int ⟨64, false⟩ (acc ^^^ key)) :=
+    EvE.bin hc1 hc2 (by
+      simp [evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.u64, IntTy.toInt, IntTy.modulus,
+        Res.bind, Nat.mod_eq_of_lt hacc, Nat.mod_eq_of_lt hkey64, Nat.xor_lt_two_pow hacc hkey64])
+  have hxor : EvE Gen.prog s6 (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
+      (.cast ⟨64, false⟩ (.var 1))
+      (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩)
+        (.index (.index (.index (.const (.ptr 8198 0)) (.var 4) 1064) (.var 5) 152) (.var 6) 8)))))
+      (.int ⟨64, false⟩ (acc ^^^ key)) :=
+    EvE.cast hbin (by simp [evalCast, IntTy.u64, IntTy.modulus,
+      Nat.mod_eq_of_lt (Nat.xor_lt_two_pow hacc hkey64)])
+  have hset1 : ExS Gen.prog s6 (.set 1 (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
+      (.cast ⟨64, false⟩ (.var 1))
+      (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩)
+        (.index (.index (.index (.const (.ptr 8198 0)) (.var 4) 1064) (.var 5) 152) (.var 6) 8)))))) .normal s7 :=
+    ExS.set hxor
+  refine ⟨acc ^^^ key, s7, ExS.seq hset6 (ExS.seq
+    (ExS.ite (bc := false) hcond rfl ExS.skip) hset1), ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [s7, Locals.upd]
+  · simp [s7, s6, Locals.upd]
+  · simp [s7, s6, Locals.upd]
+  · simp [s7, s6, Locals.upd]
+  · simp [s7, s6, hmem]
+  · simp [s7, s6, hro]
+
 end Shogi.C.Proofs
