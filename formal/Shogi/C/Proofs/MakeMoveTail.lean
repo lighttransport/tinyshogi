@@ -655,3 +655,48 @@ theorem FullRel.frame {M M' : Mem} {b : Nat} {K : Keys} {g : Game}
     simpa [readBytes, hb] using hmover j hj1 hj2
   · intro j hj1 hj2
     simpa [readBytes, hb] using hcheck j hj1 hj2
+
+theorem makeMove_histlen_store {s : State} {posBlock len : Nat} {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
+    (hpos : s.mem posBlock = some B) (hfit : 41080 + 8 ≤ B.length)
+    (hlen : len + 1 < 2 ^ 64)
+    (hload : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.int IntTy.u64 len)) :
+    ∃ s', ExS Gen.prog s (.store (.int ⟨64, false⟩) (.field (.var 0) 41080)
+      (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩)
+        (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+        (.const (.int ⟨64, false⟩ 1))))) .normal s' ∧
+      s'.mem posBlock = some (B.take 41080 ++ encodeLE 8 (len + 1) ++ B.drop 41088) := by
+  have hp : EvE Gen.prog s (.field (.var 0) 41080) (.ptr posBlock 41080) := by
+    exact EvE.field (EvE.var hl0) (by
+      have : 41080 ≤ B.length := by omega
+      simpa [ptrAddN, posPtr', hpos] using this)
+  have hc : EvE Gen.prog s (.const (.int ⟨64, false⟩ 1)) (.int IntTy.u64 1) := by
+    apply EvE_of_eval (n := 2)
+    simp [evalExpr, IntTy.u64]
+  have hadd : EvE Gen.prog s (.bin .add (some ⟨64, false⟩)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.const (.int ⟨64, false⟩ 1))) (.int IntTy.u64 (len + 1)) := by
+    apply EvE.bin hload hc
+    simp [evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.u64, IntTy.modulus, boolVal,
+      Nat.mod_eq_of_lt hlen]
+  have hev : EvE Gen.prog s (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.const (.int ⟨64, false⟩ 1)))) (.int IntTy.u64 (len + 1)) := by
+    exact EvE.cast hadd (by simp [evalCast, IntTy.u64, IntTy.modulus,
+      Nat.mod_eq_of_lt hlen])
+  let s' : State := { s with mem := (s.mem.write posBlock 41080 (encodeLE (IntTy.u64).bytes (len + 1))) }
+  have hbs : (encodeLE (IntTy.u64).bytes (len + 1)).length = 8 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u64]
+  refine ⟨s', ?_, ?_⟩
+  · exact ExS.store hp hev hro (by
+      change writeBytes s.mem posBlock 41080 (encodeLE (IntTy.u64).bytes (len + 1)) = .ok s'.mem
+      unfold writeBytes
+      rw [hpos]
+      simp only
+      rw [if_pos (by omega)]
+      simp [s', Mem.write, hpos, IntTy.u64, IntTy.bytes])
+  · change s'.mem posBlock = _
+    rw [show s'.mem posBlock = B.take 41080 ++ encodeLE 8 (len + 1) ++ B.drop 41088 by
+      simpa [s', hbs, IntTy.u64, IntTy.bytes, encodeLE] using
+        write_some2 posBlock 41080 (encodeLE (IntTy.u64).bytes (len + 1)) hpos]
