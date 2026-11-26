@@ -303,4 +303,85 @@ theorem ZobristIn.evBoardKey {M : Mem} {K : Keys} {s : State} (hZ : ZobristIn M 
       omega)
   exact EvE.load hp2 hload
 
+theorem position_hash_loop0_body_step {K : Keys} {p : Position} {w : List UInt8} {M : Mem} {s : State}
+    {posBlock i acc : Nat} (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (.int IntTy.u64 acc))
+    (hl2 : s.locals 2 = some (.int IntTy.u64 i))
+    (hpos : s.mem posBlock = some (encodeW p w)) (hmem : s.mem = M)
+    (hZ : ZobristIn M K) (hi : i < 81) (hacc : acc < 2 ^ 64) :
+    ∃ s', ExS Gen.prog s
+      (.seq (.set 3 (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 0) (.var 2) 1)))
+        (.ite (.bin .ne (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 3)) (.const (.int ⟨32, true⟩ 0)))
+          (.set 1 (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 1))
+            (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩)
+              (.index (.index (.const (.ptr 8197 0)) (.var 2) 256) (.var 3) 8)))))) .skip)) .normal s' := by
+  have hload := ev_board_byte (s := s) (posBlock := posBlock) (p := p) (w := w) hw hl0 hl2 hpos hi
+  let k := (pieceByte (p.pieceAt ⟨i, hi⟩)).toNat
+  have hk32 : k < 32 := by
+    cases hsq : p.pieceAt ⟨i, hi⟩ with
+    | none => simp [k, pieceByte, hsq]
+    | some pc =>
+      have hc256 : pc.code < 256 := by have := pieceCode_lt32 pc; omega
+      simpa [k, hsq, pieceByte, Nat.mod_eq_of_lt hc256] using pieceCode_lt32 pc
+  have set3 : ExS Gen.prog s (.set 3 (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 0) (.var 2) 1))) .normal
+      { s with locals := s.locals.upd 3 (.int IntTy.u8 k) } := by
+    apply ExS.set
+    simpa [k] using hload
+  let s3 : State := { s with locals := s.locals.upd 3 (.int IntTy.u8 k) }
+  by_cases hk0 : k = 0
+  · have hcond : EvE Gen.prog s3 (.bin .ne (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 3)) (.const (.int ⟨32, true⟩ 0))) (boolVal false) := by
+      apply EvE_of_eval (n := 4)
+      simp [evalExpr, evalCast, evalBin, isPtr, evalBinInt, binInt, intOf, s3, k, hk0, Locals.upd,
+        IntTy.u32, IntTy.wrap, IntTy.modulus, IntTy.toInt, Res.bind, boolVal]
+    exact ⟨s3, ExS.seq set3 (ExS.ite (bc := false) hcond rfl ExS.skip)⟩
+  · have hl2s : s3.locals 2 = some (.int IntTy.u64 i) := by simpa [s3, Locals.upd] using hl2
+    have hl3s : s3.locals 3 = some (.int IntTy.u8 k) := by simp [s3, Locals.upd]
+    let key := K.board ⟨i, hi⟩ ⟨k, hk32⟩
+    have hkey : EvE Gen.prog s3 (.load (.int ⟨64, false⟩)
+        (.index (.index (.const (.ptr 8197 0)) (.var 2) 256) (.var 3) 8))
+        (.int ⟨64, false⟩ (key)) :=
+      hZ.evBoardKey (s := s3) (by simp [s3, hmem]) hi hk32 hl2s hl3s
+    have hkw : key < 2 ^ 64 := by
+      rcases hZ with ⟨hb, _, _, _, _, _, _, _, _⟩
+      exact hb ⟨i, hi⟩ ⟨k, hk32⟩
+    let s4 : State := { s3 with locals := s3.locals.upd 1 (.int IntTy.u64 (acc ^^^ key)) }
+    have hloadNat : load s3.mem (Ty.int ⟨64, false⟩) (.ptr 8197 (i * 256 + k * 8)) =
+        .ok (.int ⟨64, false⟩ key) := by
+      simpa [s3, hmem, key] using hZ.loadBoardNat i k hi hk32
+    have hl1s : s3.locals 1 = some (.int IntTy.u64 acc) := by simpa [s3, Locals.upd] using hl1
+    have hv1 : EvE Gen.prog s3 (.var 1) (.int ⟨64, false⟩ acc) := EvE.var hl1s
+    have hc1 : EvE Gen.prog s3 (.cast ⟨64, false⟩ (.var 1)) (.int ⟨64, false⟩ acc) :=
+      EvE.cast hv1 (by simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt hacc])
+    have hc2 : EvE Gen.prog s3 (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩)
+        (.index (.index (.const (.ptr 8197 0)) (.var 2) 256) (.var 3) 8)))
+        (.int ⟨64, false⟩ key) :=
+      EvE.cast hkey (by simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt hkw])
+    have hbin : EvE Gen.prog s3 (.bin .bxor (some ⟨64, false⟩)
+        (.cast ⟨64, false⟩ (.var 1))
+        (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩)
+          (.index (.index (.const (.ptr 8197 0)) (.var 2) 256) (.var 3) 8))))
+        (.int ⟨64, false⟩ (acc ^^^ key)) :=
+      EvE.bin hc1 hc2 (by
+        simp [evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.u64, IntTy.toInt, IntTy.modulus,
+          Res.bind, Nat.mod_eq_of_lt hacc, Nat.mod_eq_of_lt hkw, Nat.xor_lt_two_pow hacc hkw])
+    have hxor : EvE Gen.prog s3 (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
+        (.cast ⟨64, false⟩ (.var 1))
+        (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩)
+          (.index (.index (.const (.ptr 8197 0)) (.var 2) 256) (.var 3) 8)))))
+        (.int ⟨64, false⟩ (acc ^^^ key)) :=
+      EvE.cast hbin (by simp [evalCast, IntTy.modulus,
+        Nat.mod_eq_of_lt (Nat.xor_lt_two_pow hacc hkw)])
+    have hset1 : ExS Gen.prog s3 (.set 1 (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
+        (.cast ⟨64, false⟩ (.var 1))
+        (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩)
+          (.index (.index (.const (.ptr 8197 0)) (.var 2) 256) (.var 3) 8)))))) .normal s4 :=
+      ExS.set hxor
+    have hcond : EvE Gen.prog s3 (.bin .ne (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 3)) (.const (.int ⟨32, true⟩ 0))) (boolVal true) := by
+      apply EvE_of_eval (n := 4)
+      simp [evalExpr, evalCast, evalBin, isPtr, evalBinInt, binInt, intOf, s3, hk0, Locals.upd,
+        IntTy.u8, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt, Res.bind, boolVal,
+        Nat.mod_eq_of_lt (by omega : k < 4294967296), show ¬ 2147483648 ≤ k by omega]
+    exact ⟨s4, ExS.seq set3 (ExS.ite (bc := true) hcond rfl hset1)⟩
+
 end Shogi.C.Proofs
