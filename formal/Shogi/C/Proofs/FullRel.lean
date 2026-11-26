@@ -192,4 +192,27 @@ theorem Game.play_history {g : Game} {m : Move} {g' : Game}
   cases heq
   rfl
 
+
+/-- A game step preserves the board/hand shape. -/
+theorem Game.play_shaped {g : Game} {m : Move} {g' : Game}
+    (h : Game.play g m = some g') (hs : g.pos.Shaped) : g'.pos.Shaped := by
+  rw [Game.play_pos h]
+  exact Position.play_shaped hs m
+
+/-- A legal game step preserves material feasibility. -/
+theorem Game.play_materialOk {g : Game} {m : Move} {g' : Game}
+    (h : Game.play g m = some g') (hs : g.pos.Shaped)
+    (hm : m ∈ g.pos.legalMoves) (hmat : g.pos.materialOk = true) :
+    g'.pos.materialOk = true := by
+  rw [Game.play_pos h]
+  have hfc := Position.play_familyCount hs (Position.legalMoves_pseudo hm)
+  have hall : (List.finRange 7).all (fun i => g.pos.familyCount i ≤ PieceType.handMax i) := by
+    simpa [Position.materialOk] using hmat
+  have hhall : ∀ i : Fin 7, (g.pos.play m).familyCount i ≤ PieceType.handMax i := by
+    intro i
+    rw [hfc i]
+    have hi := List.all_eq_true.mp hall i (by simp)
+    simpa using hi
+  simpa [Position.materialOk] using hhall
+
 end Shogi.C.Proofs
