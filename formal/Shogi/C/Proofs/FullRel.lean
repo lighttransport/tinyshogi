@@ -309,13 +309,16 @@ theorem position_hash_loop0_body_step {K : Keys} {p : Position} {w : List UInt8}
     (hl1 : s.locals 1 = some (.int IntTy.u64 acc))
     (hl2 : s.locals 2 = some (.int IntTy.u64 i))
     (hpos : s.mem posBlock = some (encodeW p w)) (hmem : s.mem = M)
-    (hZ : ZobristIn M K) (hi : i < 81) (hacc : acc < 2 ^ 64) :
-    ∃ s', ExS Gen.prog s
+    (hZ : ZobristIn M K) (hi : i < 81) (hacc : acc < 2 ^ 64) (hro : s.ro = false) :
+    ∃ acc' s', ExS Gen.prog s
       (.seq (.set 3 (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 0) (.var 2) 1)))
         (.ite (.bin .ne (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 3)) (.const (.int ⟨32, true⟩ 0)))
           (.set 1 (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 1))
             (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩)
-              (.index (.index (.const (.ptr 8197 0)) (.var 2) 256) (.var 3) 8)))))) .skip)) .normal s' := by
+              (.index (.index (.const (.ptr 8197 0)) (.var 2) 256) (.var 3) 8)))))) .skip)) .normal s' ∧
+      s'.locals 1 = some (.int IntTy.u64 acc') ∧
+      acc' = (if p.pieceAt ⟨i, hi⟩ = none then acc else acc ^^^ Position.boardKey K p ⟨i, hi⟩) ∧
+      s'.locals 2 = some (.int IntTy.u64 i) ∧ s'.mem = M ∧ s'.ro = false := by
   have hload := ev_board_byte (s := s) (posBlock := posBlock) (p := p) (w := w) hw hl0 hl2 hpos hi
   let k := (pieceByte (p.pieceAt ⟨i, hi⟩)).toNat
   have hk32 : k < 32 := by
@@ -334,7 +337,24 @@ theorem position_hash_loop0_body_step {K : Keys} {p : Position} {w : List UInt8}
       apply EvE_of_eval (n := 4)
       simp [evalExpr, evalCast, evalBin, isPtr, evalBinInt, binInt, intOf, s3, k, hk0, Locals.upd,
         IntTy.u32, IntTy.wrap, IntTy.modulus, IntTy.toInt, Res.bind, boolVal]
-    exact ⟨s3, ExS.seq set3 (ExS.ite (bc := false) hcond rfl ExS.skip)⟩
+    have hpiece : p.pieceAt ⟨i, hi⟩ = none := by
+      cases hsq : p.pieceAt ⟨i, hi⟩ with
+      | none => rfl
+      | some pc =>
+        have hc0 : pc.code ≠ 0 := by
+          cases pc with
+          | mk c t => cases c <;> cases t <;> decide
+        have hkneq : k ≠ 0 := by
+          dsimp [k]
+          rw [hsq, pieceByte]
+          simp [Nat.mod_eq_of_lt (by have := pieceCode_lt32 pc; omega : pc.code < 256), hc0]
+        exact False.elim (hkneq hk0)
+    refine ⟨acc, s3, ExS.seq set3 (ExS.ite (bc := false) hcond rfl ExS.skip), ?_, ?_, ?_, ?_, ?_⟩
+    · simpa [s3, Locals.upd] using hl1
+    · simp [hpiece]
+    · simpa [s3, Locals.upd] using hl2
+    · simp [s3, hmem]
+    · simpa [s3] using hro
   · have hl2s : s3.locals 2 = some (.int IntTy.u64 i) := by simpa [s3, Locals.upd] using hl2
     have hl3s : s3.locals 3 = some (.int IntTy.u8 k) := by simp [s3, Locals.upd]
     let key := K.board ⟨i, hi⟩ ⟨k, hk32⟩
@@ -382,7 +402,22 @@ theorem position_hash_loop0_body_step {K : Keys} {p : Position} {w : List UInt8}
       simp [evalExpr, evalCast, evalBin, isPtr, evalBinInt, binInt, intOf, s3, hk0, Locals.upd,
         IntTy.u8, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt, Res.bind, boolVal,
         Nat.mod_eq_of_lt (by omega : k < 4294967296), show ¬ 2147483648 ≤ k by omega]
-    exact ⟨s4, ExS.seq set3 (ExS.ite (bc := true) hcond rfl hset1)⟩
+    have hpiece : p.pieceAt ⟨i, hi⟩ ≠ none := by
+      intro hn
+      have : k = 0 := by simp [k, hn, pieceByte]
+      exact hk0 this
+    have hkeyeq : K.board ⟨i, hi⟩ ⟨k, hk32⟩ = Position.boardKey K p ⟨i, hi⟩ := by
+      cases hsq : p.pieceAt ⟨i, hi⟩ with
+      | none => exact False.elim (hpiece hsq)
+      | some pc =>
+        have hc256 : pc.code < 256 := by have := pieceCode_lt32 pc; omega
+        simp [Position.boardKey, hsq, k, pieceByte, Nat.mod_eq_of_lt hc256]
+    refine ⟨acc ^^^ key, s4, ExS.seq set3 (ExS.ite (bc := true) hcond rfl hset1), ?_, ?_, ?_, ?_, ?_⟩
+    · simp [s4, Locals.upd]
+    · simp [hpiece, key, hkeyeq]
+    · simpa [s4, s3, Locals.upd] using hl2
+    · simp [s4, s3, hmem]
+    · simpa [s4, s3] using hro
 
 
 /-- A board key is a 64-bit value. -/
