@@ -1038,7 +1038,8 @@ theorem position_hash_refines (K : Keys) {M : Mem} (hZ : ZobristIn M K)
     {posBlock : Nat} {w : List UInt8} (hw : w.length = 12)
     (hm : M posBlock = some (encodeW p w)) :
     ∃ s', ExS Gen.prog ⟨frameLocals Gen.position_hash.params [posPtr' posBlock], M, false⟩
-      Gen.position_hash.body (.ret (some (.int IntTy.u64 (Position.zobrist K p)))) s' := by
+      Gen.position_hash.body (.ret (some (.int IntTy.u64 (Position.zobrist K p)))) s' ∧
+      s'.mem = M := by
   let s0 : State := ⟨frameLocals Gen.position_hash.params [posPtr' posBlock], M, false⟩
   have hl0 : s0.locals 0 = some (posPtr' posBlock) := by simp [s0, frameLocals, Gen.position_hash]
   have hro : s0.ro = false := rfl
@@ -1114,7 +1115,7 @@ theorem position_hash_refines (K : Keys) {M : Mem} (hZ : ZobristIn M K)
   cases hps : p.side with
   | black =>
       rw [hps] at hcond
-      refine ⟨s5, ?_⟩
+      refine ⟨s5, ?_, hmems5⟩
       have hbefore : PH0Acc K p 81 ^^^ Position.zobristHand K p = Position.zobrist K p := by
         rw [PH0Acc_81 K p, Position.zobrist, hps]
         simp
@@ -1196,7 +1197,7 @@ theorem position_hash_refines (K : Keys) {M : Mem} (hZ : ZobristIn M K)
             (.cast ⟨64, false⟩ (.var 1))
             (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))))))) .normal s7 :=
         ExS.set hxor
-      refine ⟨s7, ?_⟩
+      refine ⟨s7, ?_, by simpa [s7, s6] using hmems5⟩
       have hcondT : EvE Gen.prog s6 (.bin .eq (some ⟨32, false⟩)
           (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
           (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1)))) (boolVal true) := by
@@ -1295,7 +1296,7 @@ theorem position_hash_refines_full (K : Keys) {M : Mem} (hZ : ZobristIn M K)
     · dsimp [m0]; rw [Mem.upd_ne (Ne.symm hglob.1)]
     · dsimp [m0]; rw [Mem.upd_ne (Ne.symm hglob.2.1)]
     · dsimp [m0]; rw [Mem.upd_ne (Ne.symm hglob.2.2)]
-  obtain ⟨s0, e0⟩ := position_hash_refines K hZ0 p hs hmat hw hm0
+  obtain ⟨s0, e0, hmem0⟩ := position_hash_refines K hZ0 p hs hmat hw hm0
   have hExt : MiniC.MemExt m0 M := by
     intro b
     by_cases hb : b = posBlock
