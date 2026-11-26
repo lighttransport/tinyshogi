@@ -83,4 +83,9 @@ import Shogi.C.Proofs.Fid18Spec
 import Shogi.C.Proofs.Fid18Guard
 import Shogi.C.Proofs.Fid18GeomAux
 import Shogi.C.Proofs.Fid18SpecMain
+import Shogi.C.Proofs.ResetScan
+import Shogi.C.Proofs.TailPrefix
+import Shogi.C.Proofs.ResetHistory
+import Shogi.C.Proofs.MakeMove
+import Shogi.C.Proofs.Repetition
 import Shogi.C.Main

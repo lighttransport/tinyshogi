@@ -1,0 +1,69 @@
+/-
+  R6 (repetition), part 1: `NoCollision` and the early-reject path of
+  `shogi_repetition_result` (fid 51). Axiom-clean.
+-/
+import Shogi.C.Proofs.MakeMove
+set_option maxRecDepth 1000000
+set_option maxHeartbeats 800000
+open MiniC Shogi Shogi.C Shogi.C.Proofs
+
+/-- The early-reject condition of `shogi_repetition_result` (fid 51). -/
+def repetitionEarlyCond : Expr :=
+  (.lor (.lor (.bin .eq none (.var 0) (.const .null))
+              (.bin .eq none (.var 1) (.const .null)))
+        (.bin .gt (some ⟨64, false⟩) (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+          (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 4096)))))
+
+theorem repetitionEarly_null {s : State} (hl0 : s.locals 0 = some .null) :
+    EvE Gen.prog s repetitionEarlyCond (boolVal true) := by
+  unfold repetitionEarlyCond
+  have hA : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  exact EvE.lor_true (EvE.lor_true hA (by simp [truthy, boolVal])) (by simp [truthy, boolVal])
+
+theorem repetition_result_null_reject {s : State} (hl0 : s.locals 0 = some .null) :
+    ExS Gen.prog s
+      (.ite repetitionEarlyCond
+        (.ret (some (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+          (.const (.int ⟨32, true⟩ 0)) (.const (.int ⟨32, true⟩ 0)))))) .skip)
+      (.ret (some (u8 0))) s := by
+  unfold repetitionEarlyCond
+  apply ExS.ite (bc := true) (repetitionEarly_null hl0) (by simp [truthy, boolVal])
+  apply ExS.ret
+  apply EvE_of_eval (n := 4)
+  simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
+    IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
+
+theorem ev_histlen_gt4096 {s : State} {posBlock : Nat} {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hpos : s.mem posBlock = some B) (hB : B.length = 41088)
+    (hgt : 4096 < decodeLE ((B.drop 41080).take 8)) :
+    EvE Gen.prog s (.bin .gt (some ⟨64, false⟩)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 4096)))) (boolVal true) := by
+  have hp : EvE Gen.prog s (.field (.var 0) 41080) (.ptr posBlock 41080) := by
+    exact EvE.field (EvE.var hl0) (by simp [ptrAddN, posPtr', hpos, hB])
+  have hload : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.int ⟨64, false⟩ (decodeLE ((B.drop 41080).take 8))) := by
+    apply EvE.load hp
+    simp [load, readBytes, hpos, hB, Ty.size, IntTy.bytes]
+  have hconst : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 4096)))
+      (.int ⟨64, false⟩ 4096) := by
+    apply EvE_of_eval (n := 2)
+    simp [evalExpr, evalCast, IntTy.u64, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt,
+      show ¬ (2147483648 ≤ 4096) by omega,
+      Nat.mod_eq_of_lt (by omega : 4096 < 2 ^ 64)]
+  apply EvE.bin hload hconst
+  simp [evalBin, isPtr, evalBinInt, binInt, intOf, boolVal, hgt, IntTy.u64]
+
+/-- Zobrist keys of history positions are distinct from the live key. -/
+def NoCollision (K : Keys) (g : Game) : Prop :=
+  ∀ e ∈ g.history, Position.zobrist K (keyPos e.key) = Position.zobrist K g.pos →
+    e.key = g.pos.key
+
+theorem noCollision_init (K : Keys) (p : Position) : NoCollision K (Game.init p) := by
+  intro e he hz
+  simp [Game.init] at he
+  subst e
+  rfl
