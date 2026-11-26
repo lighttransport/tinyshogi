@@ -700,3 +700,21 @@ theorem makeMove_histlen_store {s : State} {posBlock len : Nat} {B : Block}
     rw [show s'.mem posBlock = B.take 41080 ++ encodeLE 8 (len + 1) ++ B.drop 41088 by
       simpa [s', hbs, IntTy.u64, IntTy.bytes, encodeLE] using
         write_some2 posBlock 41080 (encodeLE (IntTy.u64).bytes (len + 1)) hpos]
+
+theorem encodeW_take114 (p : Position) {w : List UInt8} (hw : w.length = 12) :
+    (encodeW p w).take 114 = (encode p).take 100 ++ w ++
+      [kingByte p .black, kingByte p .white] := by
+  rw [encodeW]
+  rw [encode_drop112]
+  rw [List.take_eq_self_of_length (by simp [hw, Shogi.C.encode_length p] : ((encode p).take 100 ++ w ++
+    [kingByte p .black, kingByte p .white]).length = 114)]
+
+theorem encodeW_play_prefix (p : Position) (hS : p.Shaped) (hK : KingsUnique p)
+    {s d : Square} {pr : Bool} {pc : Piece}
+    (hpc : p.pieceAt s = some pc) (hcol : pc.color = p.side)
+    (hd : ∀ c', p.pieceAt d ≠ some ⟨c', .king⟩)
+    (mn hash : Nat) (hwmn : (encodeLE 4 mn).length = 4) (hwhash : (encodeLE 8 hash).length = 8) :
+    (encodeW (p.play (.normal s d pr)) (encodeLE 4 mn ++ encodeLE 8 hash)).take 114 =
+      (encode (p.play (.normal s d pr))).take 100 ++ encodeLE 4 mn ++ encodeLE 8 hash ++
+        [kingByte (p.play (.normal s d pr)) .black, kingByte (p.play (.normal s d pr)) .white] := by
+  exact encodeW_take114 _ (by simp [encodeLE])
