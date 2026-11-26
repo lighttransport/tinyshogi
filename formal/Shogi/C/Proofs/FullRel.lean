@@ -568,4 +568,46 @@ theorem ZobristIn.evHandKey {M : Mem} {K : Keys} {s : State} (hZ : ZobristIn M K
       omega)
   exact EvE.load hp3 hload
 
+theorem ev_hand_byte {s : State} {posBlock c t : Nat} {p : Position} {w : List UInt8}
+    (hw : w.length = 12) (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl4 : s.locals 4 = some (.int IntTy.u64 c))
+    (hl5 : s.locals 5 = some (.int IntTy.u64 t))
+    (hpos : s.mem posBlock = some (encodeW p w)) (hc : c < 2) (ht : t < 7) :
+    EvE Gen.prog s (.load (.int ⟨8, false⟩)
+      (.index (.index (.field (.var 0) 81) (.var 4) 7) (.var 5) 1))
+      (.int IntTy.u8 ((p.hand (if c = 0 then Color.black else Color.white) ⟨t, ht⟩).toUInt8).toNat) := by
+  have hlen : (encodeW p w).length = 114 := encodeW_length p hw
+  have hp0 : EvE Gen.prog s (.field (.var 0) 81) (.ptr posBlock 81) := by
+    exact EvE.field (EvE.var hl0) (by simp [ptrAddN, posPtr', hpos, hlen])
+  have hp1 : EvE Gen.prog s (.index (.field (.var 0) 81) (.var 4) 7) (.ptr posBlock (81 + c * 7)) := by
+    exact EvE.index (pb := .ptr posBlock 81) hp0 (EvE.var hl4) (by
+      have hb : 81 + c * 7 ≤ (encodeW p w).length := by rw [hlen]; omega
+      simp [ptrAddN, hpos, hb, show ¬ IntTy.u64.signed = true by decide])
+  have hp2 : EvE Gen.prog s (.index (.index (.field (.var 0) 81) (.var 4) 7) (.var 5) 1)
+      (.ptr posBlock (81 + 7 * c + t)) := by
+    exact EvE.index (pb := .ptr posBlock (81 + c * 7)) hp1 (EvE.var hl5) (by
+      have hb : 81 + c * 7 + t ≤ (encodeW p w).length := by rw [hlen]; omega
+      simp [ptrAddN, hpos, hb, Nat.mul_comm, show ¬ IntTy.u64.signed = true by decide])
+  apply EvE.load hp2
+  simp [load, readBytes, hpos, hlen, Ty.size, IntTy.bytes]
+  have hidx : (if c = 0 then Color.black else Color.white).idx = c := by
+    cases c with
+    | zero => rfl
+    | succ c =>
+      cases c with
+      | zero => rfl
+      | succ c => omega
+  have hget : (encodeW p w).getD (81 + 7 * c + t) 0 =
+      (p.hand (if c = 0 then Color.black else Color.white) ⟨t, ht⟩).toUInt8 := by
+    simpa [hidx, Nat.mul_comm] using encodeW_getD_hand p (w := w)
+      (if c = 0 then Color.black else Color.white) ⟨t, ht⟩
+  rw [if_pos (by omega)]
+  rw [show List.take 1 (List.drop (81 + 7 * c + t) (encodeW p w)) =
+      [(encodeW p w).getD (81 + 7 * c + t) 0] by
+    rw [List.take_one, List.head?_drop]
+    have hidxlt : 81 + c * 7 + t < (encodeW p w).length := by rw [hlen]; omega
+    simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidxlt, Nat.mul_comm]]
+  rw [hget]
+  simp [decodeLE, IntTy.u8]
+
 end Shogi.C.Proofs
