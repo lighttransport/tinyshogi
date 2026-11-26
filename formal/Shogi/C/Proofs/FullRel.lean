@@ -141,4 +141,35 @@ theorem ZobristIn.upd0 {M : Mem} {K : Keys} (hZ : ZobristIn M K) (blk : Block) :
   apply hZ.upd_ne blk
   decide
 
+
+/-- `FullRel` only depends on the position block. -/
+theorem FullRel.of_eq {M M' : Mem} {b : Nat} {K : Keys} {g : Game}
+    (h : FullRel M b K g) (heq : M' b = M b) : FullRel M' b K g := by
+  rcases h with ⟨hmn, hh, hpos, hlen, hhist, hmover, hcheck⟩
+  refine ⟨hmn, hh, ?_, ?_, ?_, ?_, ?_⟩
+  · rcases hpos with ⟨T, hT⟩
+    exact ⟨T, by rw [heq]; exact hT⟩
+  · rw [show readBytes M' b Gen.off_history_length 8 =
+        readBytes M b Gen.off_history_length 8 by simp only [readBytes, heq]]
+    exact hlen
+  · intro j hj1 hj2
+    rw [show readBytes M' b (Gen.off_history + 8 * j) 8 =
+        readBytes M b (Gen.off_history + 8 * j) 8 by simp only [readBytes, heq]]
+    exact hhist j hj1 hj2
+  · intro j hj1 hj2
+    rw [show readBytes M' b (Gen.off_history_mover + j) 1 =
+        readBytes M b (Gen.off_history_mover + j) 1 by simp only [readBytes, heq]]
+    exact hmover j hj1 hj2
+  · intro j hj1 hj2
+    rw [show readBytes M' b (Gen.off_history_check + j) 1 =
+        readBytes M b (Gen.off_history_check + j) 1 by simp only [readBytes, heq]]
+    exact hcheck j hj1 hj2
+
+/-- Writing any other block preserves `FullRel`. -/
+theorem FullRel.upd_ne {M : Mem} {b blk : Nat} {B : Block} {K : Keys} {g : Game}
+    (h : FullRel M b K g) (hblk : blk ≠ b) : FullRel (M.upd blk B) b K g := by
+  apply h.of_eq
+  rw [Mem.upd_ne]
+  exact Ne.symm hblk
+
 end Shogi.C.Proofs
