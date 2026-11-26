@@ -12,6 +12,7 @@ import Shogi.Zobrist
 import Shogi.Game
 import Shogi.C.Proofs.R2Reads
 import Shogi.C.Proofs.Probe4
+import Shogi.C.Proofs.EntryPoints
 
 set_option maxRecDepth 1000000
 namespace Shogi.C.Proofs
@@ -1320,4 +1321,109 @@ theorem List.take_eq_self_of_length {α : Type} {l : List α} {n : Nat} (h : l.l
     List.take n l = l := by
   rw [← h, List.take_length]
 
+theorem history_writes_facts {M : Mem} {b : Nat} {B : List UInt8} (hb : M b = some B)
+    (hB : B.length = 41088) (hash : Nat) :
+    let m1 := M.write b Gen.off_hash (encodeLE 8 hash)
+    let m2 := m1.write b Gen.off_history_length (encodeLE 8 1)
+    let m3 := m2.write b Gen.off_history (encodeLE 8 hash)
+    let m4 := m3.write b Gen.off_history_mover (encodeLE 1 2)
+    let m5 := m4.write b Gen.off_history_check (encodeLE 1 0)
+    readBytes m5 b Gen.off_hash 8 = .ok (encodeLE 8 hash) ∧
+    readBytes m5 b Gen.off_history_length 8 = .ok (encodeLE 8 1) ∧
+    readBytes m5 b Gen.off_history 8 = .ok (encodeLE 8 hash) ∧
+    readBytes m5 b Gen.off_history_mover 1 = .ok (encodeLE 1 2) ∧
+    readBytes m5 b Gen.off_history_check 1 = .ok (encodeLE 1 0) := by
+  have h8 : (encodeLE 8 hash).length = 8 := by simp [encodeLE]
+  have h8one : (encodeLE 8 1).length = 8 := by simp [encodeLE]
+  have h1two : (encodeLE 1 2).length = 1 := by simp [encodeLE]
+  have h1zero : (encodeLE 1 0).length = 1 := by simp [encodeLE]
+  have hfitH : Gen.off_hash + 8 ≤ B.length := by simp [Gen.off_hash, hB]
+  have hfitL : Gen.off_history_length + 8 ≤ B.length := by simp [Gen.off_history_length, hB]
+  have hfitHi : Gen.off_history + 8 ≤ B.length := by simp [Gen.off_history, hB]
+  have hfitM : Gen.off_history_mover + 1 ≤ B.length := by simp [Gen.off_history_mover, hB]
+  have hfitC : Gen.off_history_check + 1 ≤ B.length := by simp [Gen.off_history_check, hB]
+  let B1 := B.take Gen.off_hash ++ encodeLE 8 hash ++ B.drop (Gen.off_hash + 8)
+  let m1 := M.write b Gen.off_hash (encodeLE 8 hash)
+  have hm1 : m1 b = some B1 := by simpa [m1, B1, h8] using write_some2 b Gen.off_hash (encodeLE 8 hash) hb
+  have hlen1 : B1.length = B.length := by dsimp [B1]; exact hlen2 hfitH
+  have hfitL1 : Gen.off_history_length + 8 ≤ B1.length := by rw [hlen1]; exact hfitL
+  let B2 := B1.take Gen.off_history_length ++ encodeLE 8 1 ++ B1.drop (Gen.off_history_length + 8)
+  let m2 := m1.write b Gen.off_history_length (encodeLE 8 1)
+  have hm2 : m2 b = some B2 := by simpa [m2, B2, h8one] using write_some2 b Gen.off_history_length (encodeLE 8 1) hm1
+  have hlen2' : B2.length = B.length := by
+    have ha : B2.length = B1.length := by dsimp [B2]; exact hlen2 hfitL1
+    rw [ha, hlen1]
+  have hfitHi2 : Gen.off_history + 8 ≤ B2.length := by rw [hlen2']; exact hfitHi
+  let B3 := B2.take Gen.off_history ++ encodeLE 8 hash ++ B2.drop (Gen.off_history + 8)
+  let m3 := m2.write b Gen.off_history (encodeLE 8 hash)
+  have hm3 : m3 b = some B3 := by simpa [m3, B3, h8] using write_some2 b Gen.off_history (encodeLE 8 hash) hm2
+  have hlen3 : B3.length = B.length := by
+    have ha : B3.length = B2.length := by dsimp [B3]; exact hlen2 hfitHi2
+    rw [ha, hlen2']
+  have hfitM3 : Gen.off_history_mover + 1 ≤ B3.length := by rw [hlen3]; exact hfitM
+  let B4 := B3.take Gen.off_history_mover ++ encodeLE 1 2 ++ B3.drop (Gen.off_history_mover + 1)
+  let m4 := m3.write b Gen.off_history_mover (encodeLE 1 2)
+  have hm4 : m4 b = some B4 := by simpa [m4, B4, h1two] using write_some2 b Gen.off_history_mover (encodeLE 1 2) hm3
+  have hlen4 : B4.length = B.length := by
+    have ha : B4.length = B3.length := by dsimp [B4]; exact hlen2 hfitM3
+    rw [ha, hlen3]
+  have hfitC4 : Gen.off_history_check + 1 ≤ B4.length := by rw [hlen4]; exact hfitC
+  let B5 := B4.take Gen.off_history_check ++ encodeLE 1 0 ++ B4.drop (Gen.off_history_check + 1)
+  let m5 := m4.write b Gen.off_history_check (encodeLE 1 0)
+  have hm5 : m5 b = some B5 := by simpa [m5, B5, h1zero] using write_some2 b Gen.off_history_check (encodeLE 1 0) hm4
+  have hC : readBytes m5 b Gen.off_history_check 1 = .ok (encodeLE 1 0) := by
+    change readBytes (m4.write b Gen.off_history_check (encodeLE 1 0)) b Gen.off_history_check 1 = .ok (encodeLE 1 0)
+    have hw := readBytes_write_window (o := Gen.off_history_check) (bs := encodeLE 1 0) hm4 (by simpa [h1zero] using hfitC4) (by constructor <;> exact Nat.le_refl _)
+    rw [show Gen.off_history_check - Gen.off_history_check = 0 by simp, List.drop_zero] at hw
+    rw [show 1 = (encodeLE 1 0).length by rw [h1zero], List.take_length] at hw
+    exact hw
+  have hM4 : readBytes m5 b Gen.off_history_mover 1 = readBytes m4 b Gen.off_history_mover 1 :=
+    readBytes_write_disjoint hm4 hfitC4 (Or.inl (by simp [Gen.off_history_mover, Gen.off_history_check]))
+  have hM : readBytes m5 b Gen.off_history_mover 1 = .ok (encodeLE 1 2) := by
+    rw [hM4]
+    change readBytes (m3.write b Gen.off_history_mover (encodeLE 1 2)) b Gen.off_history_mover 1 = .ok (encodeLE 1 2)
+    have hw := readBytes_write_window (o := Gen.off_history_mover) (bs := encodeLE 1 2) hm3 (by simpa [h1two] using hfitM3) (by constructor <;> exact Nat.le_refl _)
+    rw [show Gen.off_history_mover - Gen.off_history_mover = 0 by simp, List.drop_zero] at hw
+    rw [show 1 = (encodeLE 1 2).length by rw [h1two], List.take_length] at hw
+    exact hw
+  have hHi4 : readBytes m5 b Gen.off_history 8 = readBytes m4 b Gen.off_history 8 :=
+    readBytes_write_disjoint hm4 hfitC4 (Or.inl (by simp [Gen.off_history, Gen.off_history_check]))
+  have hHi3 : readBytes m4 b Gen.off_history 8 = readBytes m3 b Gen.off_history 8 :=
+    readBytes_write_disjoint hm3 hfitM3 (Or.inl (by simp [Gen.off_history, Gen.off_history_mover]))
+  have hHi : readBytes m5 b Gen.off_history 8 = .ok (encodeLE 8 hash) := by
+    rw [hHi4, hHi3]
+    change readBytes (m2.write b Gen.off_history (encodeLE 8 hash)) b Gen.off_history 8 = .ok (encodeLE 8 hash)
+    have hw := readBytes_write_window (o := Gen.off_history) (bs := encodeLE 8 hash) hm2 (by simpa [h8] using hfitHi2) (by constructor <;> exact Nat.le_refl _)
+    rw [show Gen.off_history - Gen.off_history = 0 by simp, List.drop_zero] at hw
+    rw [show 8 = (encodeLE 8 hash).length by rw [h8], List.take_length] at hw
+    exact hw
+  have hL4 : readBytes m5 b Gen.off_history_length 8 = readBytes m4 b Gen.off_history_length 8 :=
+    readBytes_write_disjoint hm4 hfitC4 (Or.inr (by simp [Gen.off_history_length, Gen.off_history_check, h1zero]))
+  have hL3 : readBytes m4 b Gen.off_history_length 8 = readBytes m3 b Gen.off_history_length 8 :=
+    readBytes_write_disjoint hm3 hfitM3 (Or.inr (by simp [Gen.off_history_length, Gen.off_history_mover, h1two]))
+  have hL2 : readBytes m3 b Gen.off_history_length 8 = readBytes m2 b Gen.off_history_length 8 :=
+    readBytes_write_disjoint hm2 hfitHi2 (Or.inr (by simp [Gen.off_history_length, Gen.off_history, h8]))
+  have hL : readBytes m5 b Gen.off_history_length 8 = .ok (encodeLE 8 1) := by
+    rw [hL4, hL3, hL2]
+    change readBytes (m1.write b Gen.off_history_length (encodeLE 8 1)) b Gen.off_history_length 8 = .ok (encodeLE 8 1)
+    have hw := readBytes_write_window (o := Gen.off_history_length) (bs := encodeLE 8 1) hm1 (by simpa [h8one] using hfitL1) (by constructor <;> exact Nat.le_refl _)
+    rw [show Gen.off_history_length - Gen.off_history_length = 0 by simp, List.drop_zero] at hw
+    rw [show 8 = (encodeLE 8 1).length by rw [h8one], List.take_length] at hw
+    exact hw
+  have hH4 : readBytes m5 b Gen.off_hash 8 = readBytes m4 b Gen.off_hash 8 :=
+    readBytes_write_disjoint hm4 hfitC4 (Or.inl (by simp [Gen.off_hash, Gen.off_history_check]))
+  have hH3 : readBytes m4 b Gen.off_hash 8 = readBytes m3 b Gen.off_hash 8 :=
+    readBytes_write_disjoint hm3 hfitM3 (Or.inl (by simp [Gen.off_hash, Gen.off_history_mover]))
+  have hH2 : readBytes m3 b Gen.off_hash 8 = readBytes m2 b Gen.off_hash 8 :=
+    readBytes_write_disjoint hm2 hfitHi2 (Or.inl (by simp [Gen.off_hash, Gen.off_history]))
+  have hH1 : readBytes m2 b Gen.off_hash 8 = readBytes m1 b Gen.off_hash 8 :=
+    readBytes_write_disjoint hm1 hfitL1 (Or.inl (by simp [Gen.off_hash, Gen.off_history_length, h8one]))
+  have hH : readBytes m5 b Gen.off_hash 8 = .ok (encodeLE 8 hash) := by
+    rw [hH4, hH3, hH2, hH1]
+    change readBytes (M.write b Gen.off_hash (encodeLE 8 hash)) b Gen.off_hash 8 = .ok (encodeLE 8 hash)
+    have hw := readBytes_write_window (o := Gen.off_hash) (bs := encodeLE 8 hash) hb (by simpa [h8] using hfitH) (by constructor <;> exact Nat.le_refl _)
+    rw [show Gen.off_hash - Gen.off_hash = 0 by simp, List.drop_zero] at hw
+    rw [show 8 = (encodeLE 8 hash).length by rw [h8], List.take_length] at hw
+    exact hw
+  exact ⟨hH, hL, hHi, hM, hC⟩
 end Shogi.C.Proofs
