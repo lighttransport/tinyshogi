@@ -318,7 +318,8 @@ theorem position_hash_loop0_body_step {K : Keys} {p : Position} {w : List UInt8}
               (.index (.index (.const (.ptr 8197 0)) (.var 2) 256) (.var 3) 8)))))) .skip)) .normal s' ∧
       s'.locals 1 = some (.int IntTy.u64 acc') ∧
       acc' = (if p.pieceAt ⟨i, hi⟩ = none then acc else acc ^^^ Position.boardKey K p ⟨i, hi⟩) ∧
-      s'.locals 2 = some (.int IntTy.u64 i) ∧ s'.mem = M ∧ s'.ro = false := by
+      s'.locals 2 = some (.int IntTy.u64 i) ∧ s'.mem = M ∧ s'.ro = false ∧
+      s'.locals 0 = s.locals 0 := by
   have hload := ev_board_byte (s := s) (posBlock := posBlock) (p := p) (w := w) hw hl0 hl2 hpos hi
   let k := (pieceByte (p.pieceAt ⟨i, hi⟩)).toNat
   have hk32 : k < 32 := by
@@ -332,6 +333,7 @@ theorem position_hash_loop0_body_step {K : Keys} {p : Position} {w : List UInt8}
     apply ExS.set
     simpa [k] using hload
   let s3 : State := { s with locals := s.locals.upd 3 (.int IntTy.u8 k) }
+  have hl0s : s3.locals 0 = s.locals 0 := by simp [s3, Locals.upd]
   by_cases hk0 : k = 0
   · have hcond : EvE Gen.prog s3 (.bin .ne (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 3)) (.const (.int ⟨32, true⟩ 0))) (boolVal false) := by
       apply EvE_of_eval (n := 4)
@@ -349,12 +351,13 @@ theorem position_hash_loop0_body_step {K : Keys} {p : Position} {w : List UInt8}
           rw [hsq, pieceByte]
           simp [Nat.mod_eq_of_lt (by have := pieceCode_lt32 pc; omega : pc.code < 256), hc0]
         exact False.elim (hkneq hk0)
-    refine ⟨acc, s3, ExS.seq set3 (ExS.ite (bc := false) hcond rfl ExS.skip), ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨acc, s3, ExS.seq set3 (ExS.ite (bc := false) hcond rfl ExS.skip), ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simpa [s3, Locals.upd] using hl1
     · simp [hpiece]
     · simpa [s3, Locals.upd] using hl2
     · simp [s3, hmem]
     · simpa [s3] using hro
+    · exact hl0s
   · have hl2s : s3.locals 2 = some (.int IntTy.u64 i) := by simpa [s3, Locals.upd] using hl2
     have hl3s : s3.locals 3 = some (.int IntTy.u8 k) := by simp [s3, Locals.upd]
     let key := K.board ⟨i, hi⟩ ⟨k, hk32⟩
@@ -412,12 +415,14 @@ theorem position_hash_loop0_body_step {K : Keys} {p : Position} {w : List UInt8}
       | some pc =>
         have hc256 : pc.code < 256 := by have := pieceCode_lt32 pc; omega
         simp [Position.boardKey, hsq, k, pieceByte, Nat.mod_eq_of_lt hc256]
-    refine ⟨acc ^^^ key, s4, ExS.seq set3 (ExS.ite (bc := true) hcond rfl hset1), ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨acc ^^^ key, s4, ExS.seq set3 (ExS.ite (bc := true) hcond rfl hset1), ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp [s4, Locals.upd]
     · simp [hpiece, key, hkeyeq]
     · simpa [s4, s3, Locals.upd] using hl2
     · simp [s4, s3, hmem]
     · simpa [s4, s3] using hro
+    · rw [show s4.locals 0 = s3.locals 0 by simp [s4, Locals.upd]]
+      exact hl0s
 
 
 /-- A board key is a 64-bit value. -/
@@ -431,5 +436,104 @@ theorem ZobristIn.boardKey_lt {M : Mem} {K : Keys} (hZ : ZobristIn M K)
     simpa [hpc] using hb sq ⟨pc.code, pieceCode_lt32 pc⟩
 
 
+
+
+/-- The xor of board keys for the first `i` squares. -/
+def PH0Acc (K : Keys) (p : Position) (i : Nat) : Nat :=
+  XorList.xorList (((List.finRange 81).take i).map (Position.boardKey K p))
+
+theorem PH0Acc_succ (K : Keys) (p : Position) (i : Nat) (hi : i < 81) :
+    PH0Acc K p (i + 1) = PH0Acc K p i ^^^ Position.boardKey K p ⟨i, hi⟩ := by
+  unfold PH0Acc
+  rw [List.take_succ]
+  simp [hi, XorList.xorList_append, XorList.xorList]
+
+theorem PH0Acc_lt {M : Mem} {K : Keys} (hZ : ZobristIn M K) (p : Position)
+    (i : Nat) (hi : i ≤ 81) : PH0Acc K p i < 2 ^ 64 := by
+  induction i with
+  | zero => simp [PH0Acc, XorList.xorList]
+  | succ i ih =>
+    have hi' : i < 81 := by omega
+    rw [PH0Acc_succ K p i hi']
+    exact Nat.xor_lt_two_pow (ih (by omega)) (hZ.boardKey_lt p ⟨i, hi'⟩)
+
+theorem position_hash_loop0_runs {K : Keys} {p : Position} {w : List UInt8} {M : Mem}
+    {s : State} {posBlock i acc : Nat} (hw : w.length = 12) (hZ : ZobristIn M K)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (.int IntTy.u64 acc))
+    (hl2 : s.locals 2 = some (.int IntTy.u64 i))
+    (hpos : s.mem posBlock = some (encodeW p w)) (hmem : s.mem = M)
+    (hro : s.ro = false) (hi_le : i ≤ 81) (hacc : acc = PH0Acc K p i) :
+    ∃ s', ExS Gen.prog s Gen.position_hash_loop0 .normal s' ∧
+      s'.locals 1 = some (.int IntTy.u64 (PH0Acc K p 81)) := by
+  let P : Nat → Prop := fun d => ∀ (i acc : Nat) (s : State), i + d = 81 → i ≤ 81 →
+    acc = PH0Acc K p i →
+    s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (.int IntTy.u64 acc) →
+    s.locals 2 = some (.int IntTy.u64 i) → s.mem = M → s.ro = false →
+    ∃ s', ExS Gen.prog s Gen.position_hash_loop0 .normal s' ∧
+      s'.locals 1 = some (.int IntTy.u64 (PH0Acc K p 81))
+  have hP : ∀ d, P d := by
+    intro d
+    induction d using Nat.strongRecOn with
+    | ind d ih =>
+      intro i acc s hi_eq hi_le' hacc' hl0' hl1' hl2' hmem' hro'
+      by_cases hi81 : i = 81
+      · subst i
+        refine ⟨s, ?_, ?_⟩
+        · have hcond : EvE Gen.prog s (.bin .lt (some ⟨64, false⟩) (.var 2)
+              (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 81)))) (boolVal false) := by
+            apply EvE_of_eval (n := 4)
+            simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, intOf, isPtr, hl2', IntTy.u64,
+              IntTy.wrap, IntTy.modulus, IntTy.toInt, Res.bind, boolVal,
+              Nat.mod_eq_of_lt (by omega : (81 : Nat) < 2 ^ 64),
+              show ¬ (81 < 81) by omega]
+          exact ExS.loop_brk (ExS.ite (bc := false) hcond rfl ExS.brk)
+        · simpa [hacc'] using hl1'
+      · have hi_lt : i < 81 := by omega
+        have hacclt : acc < 2 ^ 64 := by rw [hacc']; exact PH0Acc_lt hZ p i hi_le'
+        have hpos' : s.mem posBlock = some (encodeW p w) := by rw [hmem', ← hmem]; exact hpos
+        obtain ⟨acc', s3, ebody, hl1s, haccs, hl2s, hmems, hros, hl0same⟩ :=
+          position_hash_loop0_body_step (K := K) (p := p) (w := w) (M := M) (s := s)
+            (posBlock := posBlock) (i := i) (acc := acc)
+            hw hl0' hl1' hl2' hpos' hmem' hZ hi_lt hacclt hro'
+        have haccnext : acc' = PH0Acc K p (i + 1) := by
+          rw [haccs, PH0Acc_succ K p i hi_lt]
+          cases hsq : p.pieceAt ⟨i, hi_lt⟩ with
+          | none => simp [hsq, XorList.xorList, Position.boardKey, hacc']
+          | some pc => simp [hsq, XorList.xorList, hacc']
+        have hl2s' : s3.locals 2 = some (.int IntTy.u64 i) := hl2s
+        let s4 : State := { s3 with locals := s3.locals.upd 2 (.int IntTy.u64 (i+1)) }
+        have hstep : ExS Gen.prog s3 (.set 2 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩)
+            (.cast ⟨64, false⟩ (.var 2)) (.const (.int ⟨64, false⟩ 1))))) .normal s4 := by
+          apply ExS.set
+          apply EvE_of_eval (n := 5)
+          simp [evalExpr, evalCast, evalBin, isPtr, evalBinInt, binInt, intOf, s4, Locals.upd,
+            hl2s', IntTy.u64, IntTy.wrap, IntTy.modulus, IntTy.toInt, Res.bind,
+            Nat.mod_eq_of_lt (by omega : i < 2 ^ 64),
+            Nat.mod_eq_of_lt (by omega : i + 1 < 2 ^ 64)]
+        have hcond : EvE Gen.prog s (.bin .lt (some ⟨64, false⟩) (.var 2)
+            (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 81)))) (boolVal true) := by
+          apply EvE_of_eval (n := 4)
+          simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, intOf, isPtr, hl2', IntTy.u64,
+            IntTy.wrap, IntTy.modulus, IntTy.toInt, Res.bind, boolVal, hi_lt,
+            Nat.mod_eq_of_lt (by omega : (81 : Nat) < 2 ^ 64)]
+        unfold Gen.position_hash_loop0
+        have hiter : ExS Gen.prog s
+            (.ite (.bin .lt (some ⟨64, false⟩) (.var 2)
+              (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 81))))
+              (.seq (.set 3 (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 0) (.var 2) 1)))
+                (.ite (.bin .ne (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 3)) (.const (.int ⟨32, true⟩ 0)))
+                  (.set 1 (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 1))
+                    (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩)
+                      (.index (.index (.const (.ptr 8197 0)) (.var 2) 256) (.var 3) 8)))))) .skip)) .brk)
+            .normal s3 := by
+          exact ExS.ite (bc := true) hcond rfl ebody
+        have hl0s' : s3.locals 0 = some (posPtr' posBlock) := by rw [hl0same]; exact hl0'
+        obtain ⟨sf, erec, hfin⟩ := ih (d - 1) (by omega) (i + 1) acc' s4 (by omega) (by omega)
+          haccnext (by simpa [s4, Locals.upd] using hl0s')
+          (by simpa [s4, Locals.upd] using hl1s) (by simp [s4, Locals.upd])
+          (by simp [s4, hmems]) (by simpa [s4] using hros)
+        exact ⟨sf, ExS.loop_next hiter (Or.inl rfl) hstep erec, hfin⟩
+  exact hP (81 - i) i acc s (by omega) hi_le hacc hl0 hl1 hl2 hmem hro
 
 end Shogi.C.Proofs
