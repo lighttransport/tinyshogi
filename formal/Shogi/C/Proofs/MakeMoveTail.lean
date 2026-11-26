@@ -640,3 +640,18 @@ theorem fastUndoEarly_null_reject {s : State} (hl0 : s.locals 0 = some .null) :
   apply EvE_of_eval (n := 4)
   simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
     IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
+
+/-- `FullRel` is invariant under changes to blocks other than the live one. -/
+theorem FullRel.frame {M M' : Mem} {b : Nat} {K : Keys} {g : Game}
+    (h : FullRel M b K g) (hb : M' b = M b)
+    (hother : ∀ x, x ≠ b → M' x = M x) : FullRel M' b K g := by
+  rcases h with ⟨hmn, hh, ⟨T, hT⟩, hlen, hhist, hmover, hcheck⟩
+  refine ⟨hmn, hh, ⟨T, ?_⟩, ?_, ?_, ?_, ?_⟩
+  · rw [hb]; exact hT
+  · simpa [readBytes, hb] using hlen
+  · intro j hj1 hj2
+    simpa [readBytes, hb] using hhist j hj1 hj2
+  · intro j hj1 hj2
+    simpa [readBytes, hb] using hmover j hj1 hj2
+  · intro j hj1 hj2
+    simpa [readBytes, hb] using hcheck j hj1 hj2
