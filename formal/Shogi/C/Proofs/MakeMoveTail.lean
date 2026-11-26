@@ -522,3 +522,14 @@ theorem unmakeEarly_null_reject {s : State} (hl0 : s.locals 0 = some .null) :
   apply EvE_of_eval (n := 4)
   simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
     IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
+
+theorem search_null_move_null {s : State} (hl0 : s.locals 0 = some .null) :
+    ExS Gen.prog s Gen.shogi_search_null_move.body (.ret none) s := by
+  have hcond : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  have hite : ExS Gen.prog s (.ite (.bin .eq none (.var 0) (.const .null))
+      (.ret none) .skip) (.ret none) s := by
+    apply ExS.ite (bc := true) hcond (by simp [truthy, boolVal])
+    exact ExS.ret_none
+  simpa [Gen.shogi_search_null_move] using (ExS.seq_ret hite)
