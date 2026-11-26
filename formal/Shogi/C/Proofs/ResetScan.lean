@@ -705,3 +705,30 @@ theorem reset_history_loop0_runs {p w T} (hw : w.length = 12) (hS : p.Shaped) (h
         · simpa [s2, Locals.upd] using hl0F.trans hl0_1
         · exact hl1F
   exact hP (81 - i) i s (by omega) hi_le hl0 hl1 hpos hro
+
+theorem w0len (p : Position) : (((encode p).drop 100).take 12).length = 12 := by
+  simp [Shogi.C.encode_length p]
+theorem encode_drop112 (p : Position) : (encode p).drop 112 = [kingByte p .black, kingByte p .white] := by
+  have hlen : (encode p).length = 114 := Shogi.C.encode_length p
+  have hw0 : (((encode p).drop 100).take 12).length = 12 := w0len p
+  apply List.ext_getElem?
+  intro i
+  by_cases hi : i = 0
+  · subst i
+    rw [List.getElem?_drop]
+    have hlt : 112 < (encode p).length := by rw [hlen]; omega
+    rw [List.getElem?_eq_getElem hlt]
+    have hkw := encodeW_getD_king p (w := ((encode p).drop 100).take 12) hw0 .black
+    rw [encodeW_self] at hkw
+    simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Color.idx] using hkw
+  · by_cases hi1 : i = 1
+    · subst i
+      rw [List.getElem?_drop]
+      have hlt : 113 < (encode p).length := by rw [hlen]; omega
+      rw [List.getElem?_eq_getElem hlt]
+      have hkw := encodeW_getD_king p (w := ((encode p).drop 100).take 12) hw0 .white
+      rw [encodeW_self] at hkw
+      simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt, Color.idx] using hkw
+    · have hdrop : (List.drop 112 (encode p)).length ≤ i := by simp [hlen]; omega
+      have hdrop2 : ([kingByte p .black, kingByte p .white] : List UInt8).length ≤ i := by simp; omega
+      rw [List.getElem?_eq_none hdrop, List.getElem?_eq_none hdrop2]
