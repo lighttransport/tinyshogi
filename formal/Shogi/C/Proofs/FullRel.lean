@@ -12,6 +12,7 @@ import Shogi.Game
 import Shogi.C.Proofs.R2Reads
 import Shogi.C.Proofs.Probe4
 
+set_option maxRecDepth 1000000
 namespace Shogi.C.Proofs
 open MiniC Shogi Shogi.C
 
@@ -23,6 +24,9 @@ def ZobristIn (M : Mem) (K : Keys) : Prop :=
   (∀ (s : Square) (pc : Fin 32), K.board s pc < 2 ^ 64) ∧
   (∀ (c : Fin 2) (t : Fin 7) (n : Fin 19), K.hand c t n < 2 ^ 64) ∧
   K.side < 2 ^ 64 ∧
+  (∃ B, M 8197 = some B ∧ 81 * 256 ≤ B.length) ∧
+  (∃ B, M 8198 = some B ∧ 2 * 1064 ≤ B.length) ∧
+  (∃ B, M 8199 = some B ∧ 8 ≤ B.length) ∧
   (∀ (s : Square) (pc : Fin 32),
     readBytes M 8197 (s.val * 256 + pc.val * 8) 8 = .ok (encodeLE 8 (K.board s pc))) ∧
   (∀ (c : Fin 2) (t : Fin 7) (n : Fin 19),
@@ -89,7 +93,7 @@ theorem ZobristIn.loadBoard {M : Mem} {K : Keys} (hZ : ZobristIn M K)
     (s : Square) (pc : Fin 32) :
     load M (Ty.int ⟨64, false⟩) (.ptr 8197 (s.val * 256 + pc.val * 8)) =
       .ok (.int ⟨64, false⟩ (K.board s pc)) := by
-  rcases hZ with ⟨hbnd, _, _, hbytes, _, _⟩
+  rcases hZ with ⟨hbnd, _, _, hlenB, _, _, hbytes, _, _⟩
   simp [load, Ty.size, IntTy.bytes, hbytes s pc, decode_encode8 _ (hbnd s pc)]
 
 /-- A 64-bit load of a Zobrist hand key. -/
@@ -97,21 +101,27 @@ theorem ZobristIn.loadHand {M : Mem} {K : Keys} (hZ : ZobristIn M K)
     (c : Fin 2) (t : Fin 7) (n : Fin 19) :
     load M (Ty.int ⟨64, false⟩) (.ptr 8198 (c.val * 1064 + t.val * 152 + n.val * 8)) =
       .ok (.int ⟨64, false⟩ (K.hand c t n)) := by
-  rcases hZ with ⟨_, hbnd, _, _, hbytes, _⟩
+  rcases hZ with ⟨_, hbnd, _, _, hlenH, _, _, hbytes, _⟩
   simp [load, Ty.size, IntTy.bytes, hbytes c t n, decode_encode8 _ (hbnd c t n)]
 
 /-- A 64-bit load of the side key. -/
 theorem ZobristIn.loadSide {M : Mem} {K : Keys} (hZ : ZobristIn M K) :
     load M (Ty.int ⟨64, false⟩) (.ptr 8199 0) = .ok (.int ⟨64, false⟩ K.side) := by
-  rcases hZ with ⟨_, _, hbnd, _, _, hbytes⟩
+  rcases hZ with ⟨_, _, hbnd, _, _, hlenS, _, _, hbytes⟩
   simp [load, Ty.size, IntTy.bytes, hbytes, decode_encode8 _ hbnd]
 
 
 /-- `ZobristIn` only depends on the three global blocks. -/
 theorem ZobristIn.of_eq {M M' : Mem} {K : Keys} (hZ : ZobristIn M K)
     (heq : ∀ b, b = 8197 ∨ b = 8198 ∨ b = 8199 → M' b = M b) : ZobristIn M' K := by
-  rcases hZ with ⟨hb, hh, hs, hbr, hhr, hsr⟩
-  refine ⟨hb, hh, hs, ?_, ?_, ?_⟩
+  rcases hZ with ⟨hb, hh, hs, hlenB, hlenH, hlenS, hbr, hhr, hsr⟩
+  refine ⟨hb, hh, hs, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rcases hlenB with ⟨B, hB, hBl⟩
+    exact ⟨B, by rw [heq 8197 (Or.inl rfl)]; exact hB, hBl⟩
+  · rcases hlenH with ⟨B, hB, hBl⟩
+    exact ⟨B, by rw [heq 8198 (Or.inr (Or.inl rfl))]; exact hB, hBl⟩
+  · rcases hlenS with ⟨B, hB, hBl⟩
+    exact ⟨B, by rw [heq 8199 (Or.inr (Or.inr rfl))]; exact hB, hBl⟩
   · intro s pc
     rw [show readBytes M' 8197 (s.val * 256 + pc.val * 8) 8 =
         readBytes M 8197 (s.val * 256 + pc.val * 8) 8 by
@@ -266,5 +276,31 @@ theorem ev_board_byte {s : State} {posBlock i : Nat} {p : Position} {w : List UI
     simpa using encodeW_getD_board p (w := w) ⟨i, hi⟩
   rw [hget] at hraw
   simpa [IntTy.u8] using hraw
+
+
+/-- The 64-bit board-key load used by `position_hash`'s first loop. -/
+theorem ZobristIn.evBoardKey {M : Mem} {K : Keys} {s : State} (hZ : ZobristIn M K)
+    (hmem : s.mem = M) {i k : Nat} (hi : i < 81) (hk : k < 32)
+    (hl2 : s.locals 2 = some (.int IntTy.u64 i))
+    (hl3 : s.locals 3 = some (.int IntTy.u8 k)) :
+    EvE Gen.prog s (.load (.int ⟨64, false⟩)
+      (.index (.index (.const (.ptr 8197 0)) (.var 2) 256) (.var 3) 8))
+      (.int ⟨64, false⟩ (K.board ⟨i, hi⟩ ⟨k, hk⟩)) := by
+  subst hmem
+  have hload := hZ.loadBoardNat i k hi hk
+  rcases hZ with ⟨_, _, _, hlenB, _, _, _, _, _⟩
+  rcases hlenB with ⟨B, hB, hBl⟩
+  have hp0 : EvE Gen.prog s (.const (.ptr 8197 0)) (.ptr 8197 0) := EvE.const _
+  have hp1 : EvE Gen.prog s (.index (.const (.ptr 8197 0)) (.var 2) 256)
+      (.ptr 8197 (i * 256)) := by
+    exact EvE.index (pb := .ptr 8197 0) hp0 (EvE.var hl2) (by
+      simp [ptrAddN, IntTy.u64, hB]
+      omega)
+  have hp2 : EvE Gen.prog s (.index (.index (.const (.ptr 8197 0)) (.var 2) 256) (.var 3) 8)
+      (.ptr 8197 (i * 256 + k * 8)) := by
+    exact EvE.index (pb := .ptr 8197 (i * 256)) hp1 (EvE.var hl3) (by
+      simp [ptrAddN, IntTy.u8, hB]
+      omega)
+  exact EvE.load hp2 hload
 
 end Shogi.C.Proofs
