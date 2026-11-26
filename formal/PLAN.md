@@ -344,8 +344,14 @@ lemma for both move constructors and for `m ∈ p.pseudoMoves`.
 key arrays) and `FullRel M b K g` (live fields of a 41088-byte block through
 `readBytes`), with `FullRel.isPos` and `FullRel.hash` helpers, plus
 `ZobristIn.loadBoard/loadHand/loadSide` for 64-bit key loads.
-**Remaining:** fid 39/40 refinements connecting `position_hash` and
-`reset_history` to `ZobristIn`/`FullRel`.
+fid 39 is proved (`position_hash_refines`, its full-block lift
+`position_hash_refines_full` with exact memory preservation), and the two
+large parts of fid 40 are in place: `reset_history_tail_refines` (the
+`position_hash` call plus the five history-field stores) in
+`Shogi/C/Proofs/FullRel.lean`, and `reset_history_loop0_runs` (the complete
+81-square king scan, with `KingsUnique`) in `Shogi/C/Proofs/ResetScan.lean`.
+**Remaining for fid 40:** compose the king-scan prefix with the tail and
+package the resulting `readBytes` facts into `FullRel` via `FullRel.of_parts`.
 
 * `Shogi/Zobrist.lean` (spec): `Keys` (board 81×32, hand 2×7×19, side), and
   `zobrist K p` mirroring `position_hash` (hand count clamped at 18, side key
