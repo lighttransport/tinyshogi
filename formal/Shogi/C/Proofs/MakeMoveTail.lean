@@ -125,3 +125,46 @@ theorem makeMove_hash_store {K : Keys} {s : State} {posBlock : Nat} {p : Positio
     rw [List.take_of_length_le (by simp [Shogi.C.encode_length p] : ((encode p).take 100).length ≤ 104)]
     rw [List.drop_eq_nil_of_le (by simp [Shogi.C.encode_length p] : ((encode p).take 100).length ≤ 112)]
     simp [hash]
+
+theorem makeMove_side_store {s : State} {posBlock side : Nat} {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
+    (hpos : s.mem posBlock = some B) (hBlen : 100 ≤ B.length)
+    (hside : side < 2 ^ 32) (hside' : side ^^^ 1 < 2 ^ 32)
+    (hload : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side)) :
+    ∃ s', ExS Gen.prog s (.store (.int ⟨32, false⟩) (.field (.var 0) 96)
+      (.cast ⟨32, false⟩ (.bin .bxor (some ⟨32, false⟩)
+        (.load (.int ⟨32, false⟩) (.field (.var 0) 96))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1)))))) .normal s' ∧
+      s'.mem posBlock = some (B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100) := by
+  have hp : EvE Gen.prog s (.field (.var 0) 96) (.ptr posBlock 96) := by
+    exact EvE.field (EvE.var hl0) (by simp [ptrAddN, posPtr', hpos, hBlen]; omega)
+  have hconst : EvE Gen.prog s (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))) (u32 1) := by
+    apply EvE_of_eval (n := 2)
+    simp [evalExpr, evalCast, u32, IntTy.u32, IntTy.i32, IntTy.wrap, IntTy.modulus,
+      IntTy.toInt, show ¬ (2147483648 ≤ 1) by omega,
+      Nat.mod_eq_of_lt (by omega : 1 < 2 ^ 32)]
+  have hxor : EvE Gen.prog s (.bin .bxor (some ⟨32, false⟩)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 96))
+      (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1)))) (u32 (side ^^^ 1)) := by
+    apply EvE.bin hload hconst
+    simp [evalBin, isPtr, evalBinInt, binInt, intOf, u32, IntTy.u32, boolVal, hside, hside']
+  have hev : EvE Gen.prog s (.cast ⟨32, false⟩ (.bin .bxor (some ⟨32, false⟩)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 96))
+      (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))))) (u32 (side ^^^ 1)) := by
+    exact EvE.cast hxor (by simp [evalCast, u32, IntTy.u32, IntTy.modulus,
+      Nat.mod_eq_of_lt hside'])
+  let s' : State := { s with mem := (s.mem.write posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1))) }
+  have hbs : (encodeLE (IntTy.u32).bytes (side ^^^ 1)).length = 4 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u32]
+  refine ⟨s', ?_, ?_⟩
+  · exact ExS.store hp hev hro (by
+      change writeBytes s.mem posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1)) = .ok s'.mem
+      unfold writeBytes
+      rw [hpos]
+      simp only
+      rw [if_pos (by omega)]
+      simp [s', Mem.write, hpos, IntTy.bytes, IntTy.u32])
+  · change s'.mem posBlock = _
+    rw [show s'.mem posBlock = B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop (96 + 4) by
+      simpa [s', hbs, IntTy.u32, IntTy.bytes, encodeLE] using
+        write_some2 posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1)) hpos]
