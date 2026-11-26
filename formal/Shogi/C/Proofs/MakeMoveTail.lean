@@ -90,3 +90,38 @@ theorem makeMove_moveNumber_store {K : Keys} {s : State} {posBlock : Nat} {p : P
       simpa [s', hbs, IntTy.u32, IntTy.bytes, encodeLE] using write_some2 posBlock 100 (encodeLE (IntTy.u32).bytes (p.moveNumber + 1)) hpos]
     rw [hwdef]
     simp [encodeW, IntTy.bytes, Shogi.C.encode_length p, List.take_append, List.drop_append, encodeLE]
+
+theorem makeMove_hash_store {K : Keys} {s : State} {posBlock : Nat} {p : Position}
+    {w T : List UInt8} (hw : w.length = 12)
+    (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
+    (hl8 : s.locals 8 = some (.int ⟨64, false⟩ (Position.zobrist K p)))
+    (hpos : s.mem posBlock = some (encodeW p w ++ T)) :
+    ∃ s', ExS Gen.prog s (.store (.int ⟨64, false⟩) (.field (.var 0) 104) (.var 8)) .normal s' ∧
+      s'.mem posBlock = some (encodeW p (encodeLE 4 p.moveNumber ++
+        encodeLE 8 (Position.zobrist K p)) ++ T) := by
+  let hash := Position.zobrist K p
+  have hp : EvE Gen.prog s (.field (.var 0) 104) (.ptr posBlock 104) := by
+    exact EvE.field (EvE.var hl0) (by simp [ptrAddN, posPtr', hpos, hTlen])
+  let s' : State := { s with mem := (s.mem.write posBlock 104 (encodeLE (IntTy.u64).bytes hash)) }
+  have hbs : (encodeLE (IntTy.u64).bytes hash).length = 8 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u64]
+  refine ⟨s', ?_, ?_⟩
+  · exact ExS.store hp (EvE.var hl8) hro (by
+      change writeBytes s.mem posBlock 104 (encodeLE (IntTy.u64).bytes hash) = .ok s'.mem
+      unfold writeBytes
+      rw [hpos]
+      simp only
+      rw [if_pos (by rw [hTlen]; simp [IntTy.bytes, IntTy.u64, encodeLE])]
+      simp [s', Mem.write, hpos, IntTy.bytes, IntTy.u64])
+  · change s'.mem posBlock = _
+    rw [show s'.mem posBlock = (encodeW p w ++ T).take 104 ++ encodeLE 8 hash ++
+        (encodeW p w ++ T).drop (104 + 8) by
+      simpa [s', hbs, IntTy.u64, IntTy.bytes, encodeLE] using
+        write_some2 posBlock 104 (encodeLE (IntTy.u64).bytes hash) hpos]
+    rw [hwdef]
+    simp [encodeW, IntTy.bytes, Shogi.C.encode_length p, List.take_append, List.drop_append, encodeLE]
+    rw [List.take_of_length_le (by simp [Shogi.C.encode_length p] : ((encode p).take 100).length ≤ 104)]
+    rw [List.drop_eq_nil_of_le (by simp [Shogi.C.encode_length p] : ((encode p).take 100).length ≤ 112)]
+    simp [hash]
