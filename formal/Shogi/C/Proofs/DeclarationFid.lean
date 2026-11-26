@@ -1,0 +1,37 @@
+/-
+  R6: the early-reject path of `shogi_is_declaration_win` (fid 50).
+  Axiom-clean.
+-/
+import Shogi.C.Proofs.Repetition
+set_option maxRecDepth 1000000
+set_option maxHeartbeats 800000
+open MiniC Shogi Shogi.C Shogi.C.Proofs
+
+/-- Early-reject condition of `shogi_is_declaration_win` (fid 50). -/
+def declarationEarlyCond : Expr :=
+  (.lor (.bin .eq none (.var 0) (.const .null))
+    (.land (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 1))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0))))
+      (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 1))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))))))
+
+theorem declarationEarly_null {s : State} (hl0 : s.locals 0 = some .null) :
+    EvE Gen.prog s declarationEarlyCond (boolVal true) := by
+  unfold declarationEarlyCond
+  have hA : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  exact EvE.lor_true hA (by simp [truthy, boolVal])
+
+theorem declaration_result_null_reject {s : State} (hl0 : s.locals 0 = some .null) :
+    ExS Gen.prog s
+      (.ite declarationEarlyCond
+        (.ret (some (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+          (.const (.int ⟨32, true⟩ 0)) (.const (.int ⟨32, true⟩ 0)))))) .skip)
+      (.ret (some (u8 0))) s := by
+  unfold declarationEarlyCond
+  apply ExS.ite (bc := true) (declarationEarly_null hl0) (by simp [truthy, boolVal])
+  apply ExS.ret
+  apply EvE_of_eval (n := 4)
+  simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
+    IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
