@@ -465,13 +465,15 @@ theorem position_hash_loop0_runs {K : Keys} {p : Position} {w : List UInt8} {M :
     (hpos : s.mem posBlock = some (encodeW p w)) (hmem : s.mem = M)
     (hro : s.ro = false) (hi_le : i ≤ 81) (hacc : acc = PH0Acc K p i) :
     ∃ s', ExS Gen.prog s Gen.position_hash_loop0 .normal s' ∧
-      s'.locals 1 = some (.int IntTy.u64 (PH0Acc K p 81)) := by
+      s'.locals 1 = some (.int IntTy.u64 (PH0Acc K p 81)) ∧
+      s'.mem = M ∧ s'.ro = false ∧ s'.locals 0 = s.locals 0 := by
   let P : Nat → Prop := fun d => ∀ (i acc : Nat) (s : State), i + d = 81 → i ≤ 81 →
     acc = PH0Acc K p i →
     s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (.int IntTy.u64 acc) →
     s.locals 2 = some (.int IntTy.u64 i) → s.mem = M → s.ro = false →
     ∃ s', ExS Gen.prog s Gen.position_hash_loop0 .normal s' ∧
-      s'.locals 1 = some (.int IntTy.u64 (PH0Acc K p 81))
+      s'.locals 1 = some (.int IntTy.u64 (PH0Acc K p 81)) ∧
+      s'.mem = M ∧ s'.ro = false ∧ s'.locals 0 = s.locals 0
   have hP : ∀ d, P d := by
     intro d
     induction d using Nat.strongRecOn with
@@ -479,7 +481,7 @@ theorem position_hash_loop0_runs {K : Keys} {p : Position} {w : List UInt8} {M :
       intro i acc s hi_eq hi_le' hacc' hl0' hl1' hl2' hmem' hro'
       by_cases hi81 : i = 81
       · subst i
-        refine ⟨s, ?_, ?_⟩
+        refine ⟨s, ?_, ?_, hmem', hro', rfl⟩
         · have hcond : EvE Gen.prog s (.bin .lt (some ⟨64, false⟩) (.var 2)
               (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 81)))) (boolVal false) := by
             apply EvE_of_eval (n := 4)
@@ -529,11 +531,12 @@ theorem position_hash_loop0_runs {K : Keys} {p : Position} {w : List UInt8} {M :
             .normal s3 := by
           exact ExS.ite (bc := true) hcond rfl ebody
         have hl0s' : s3.locals 0 = some (posPtr' posBlock) := by rw [hl0same]; exact hl0'
-        obtain ⟨sf, erec, hfin⟩ := ih (d - 1) (by omega) (i + 1) acc' s4 (by omega) (by omega)
+        obtain ⟨sf, erec, hfin, hmemfin, hrofin, hl0fin⟩ := ih (d - 1) (by omega) (i + 1) acc' s4 (by omega) (by omega)
           haccnext (by simpa [s4, Locals.upd] using hl0s')
           (by simpa [s4, Locals.upd] using hl1s) (by simp [s4, Locals.upd])
           (by simp [s4, hmems]) (by simpa [s4] using hros)
-        exact ⟨sf, ExS.loop_next hiter (Or.inl rfl) hstep erec, hfin⟩
+        exact ⟨sf, ExS.loop_next hiter (Or.inl rfl) hstep erec, hfin, hmemfin, hrofin,
+          by rw [hl0fin, show s4.locals 0 = s3.locals 0 by simp [s4, Locals.upd], hl0same]⟩
   exact hP (81 - i) i acc s (by omega) hi_le hacc hl0 hl1 hl2 hmem hro
 
 
@@ -911,14 +914,16 @@ theorem position_hash_loop2_runs {K : Keys} {p : Position} {w : List UInt8} {M :
     (hacc : acc = PH0Acc K p 81 ^^^ PH2Acc K p c) :
     ∃ s', ExS Gen.prog s Gen.position_hash_loop2 .normal s' ∧
       s'.locals 1 = some (.int IntTy.u64 (PH0Acc K p 81 ^^^ Position.zobristHand K p)) ∧
-      s'.locals 4 = some (.int IntTy.u64 2) := by
+      s'.locals 4 = some (.int IntTy.u64 2) ∧ s'.mem = M ∧ s'.ro = false ∧
+      s'.locals 0 = s.locals 0 := by
   let P : Nat → Prop := fun d => ∀ (c acc : Nat) (s : State), c + d = 2 → c ≤ 2 →
     s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (.int IntTy.u64 acc) →
     s.locals 4 = some (.int IntTy.u64 c) → s.mem = M → s.ro = false →
     acc = PH0Acc K p 81 ^^^ PH2Acc K p c →
     ∃ s', ExS Gen.prog s Gen.position_hash_loop2 .normal s' ∧
       s'.locals 1 = some (.int IntTy.u64 (PH0Acc K p 81 ^^^ Position.zobristHand K p)) ∧
-      s'.locals 4 = some (.int IntTy.u64 2)
+      s'.locals 4 = some (.int IntTy.u64 2) ∧ s'.mem = M ∧ s'.ro = false ∧
+      s'.locals 0 = s.locals 0
   have hP : ∀ d, P d := by
     intro d
     induction d using Nat.strongRecOn with
@@ -926,7 +931,7 @@ theorem position_hash_loop2_runs {K : Keys} {p : Position} {w : List UInt8} {M :
       intro c acc s hc_eq hc_le' hl0' hl1' hl4' hmem' hro' hacc'
       by_cases hc2 : c = 2
       · subst c
-        refine ⟨s, ?_, ?_, hl4'⟩
+        refine ⟨s, ?_, ?_, hl4', hmem', hro', rfl⟩
         · have hcond : EvE Gen.prog s (.bin .lt (some ⟨64, false⟩) (.var 4)
               (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 2)))) (boolVal false) := by
             apply EvE_of_eval (n := 4)
@@ -985,13 +990,15 @@ theorem position_hash_loop2_runs {K : Keys} {p : Position} {w : List UInt8} {M :
         have hl0s7 : s7.locals 0 = some (posPtr' posBlock) := by
           rw [show s7.locals 0 = s6.locals 0 by simp [s7, Locals.upd], hl0six]
           simpa [s5, Locals.upd] using hl0'
-        obtain ⟨sf, erec, hfin, hl4fin⟩ := ih (d - 1) (by omega) (c + 1)
+        obtain ⟨sf, erec, hfin, hl4fin, hmemfin, hrofin, hl0fin⟩ := ih (d - 1) (by omega) (c + 1)
           (acc ^^^ PH1Acc K p c hc_lt 7) s7 (by omega) (by omega)
           hl0s7
           (by simpa [s7, Locals.upd] using hl1six)
           (by simp [s7, Locals.upd])
           (by simpa [s7] using hmems6) (by simpa [s7] using hros6) haccnext
-        exact ⟨sf, ExS.loop_next hiter (Or.inl rfl) hstep erec, hfin, hl4fin⟩
+        exact ⟨sf, ExS.loop_next hiter (Or.inl rfl) hstep erec, hfin, hl4fin, hmemfin, hrofin,
+          by rw [hl0fin, show s7.locals 0 = s6.locals 0 by simp [s7, Locals.upd], hl0six]
+             simpa [s5, Locals.upd] using hl0'⟩
   exact hP (2 - c) c acc s (by omega) hc_le hl0 hl1 hl4 hmem hro hacc
 
 /-- The board accumulator at 81 squares is the spec board hash contribution. -/
