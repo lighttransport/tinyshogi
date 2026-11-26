@@ -350,8 +350,10 @@ large parts of fid 40 are in place: `reset_history_tail_refines` (the
 `position_hash` call plus the five history-field stores) in
 `Shogi/C/Proofs/FullRel.lean`, and `reset_history_loop0_runs` (the complete
 81-square king scan, with `KingsUnique`) in `Shogi/C/Proofs/ResetScan.lean`.
-**Remaining for fid 40:** compose the king-scan prefix with the tail and
-package the resulting `readBytes` facts into `FullRel` via `FullRel.of_parts`.
+fid 40 is now complete: `Shogi/C/Proofs/ResetHistory.lean` composes the
+king-scan prefix, the tail, and the `TailPrefix.lean` block-prefix lemma into
+`reset_history_refines`, which yields `FullRel ... (Game.init p)` via
+`FullRel.of_parts` / `FullRel.init_history`. R5 (make/unmake) remains open.
 
 * `Shogi/Zobrist.lean` (spec): `Keys` (board 81×32, hand 2×7×19, side), and
   `zobrist K p` mirroring `position_hash` (hand count clamped at 18, side key
