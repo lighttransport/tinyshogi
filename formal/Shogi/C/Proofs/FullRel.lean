@@ -13,6 +13,7 @@ import Shogi.Game
 import Shogi.C.Proofs.R2Reads
 import Shogi.C.Proofs.Probe4
 import Shogi.C.Proofs.EntryPoints
+import Shogi.C.Proofs.NoWrite
 
 set_option maxRecDepth 1000000
 namespace Shogi.C.Proofs
@@ -1287,7 +1288,8 @@ theorem position_hash_refines_full (K : Keys) {M : Mem} (hZ : ZobristIn M K)
     (hm : M posBlock = some (encodeW p w ++ T))
     (hglob : posBlock ≠ 8197 ∧ posBlock ≠ 8198 ∧ posBlock ≠ 8199) :
     ∃ s', ExS Gen.prog ⟨frameLocals Gen.position_hash.params [posPtr' posBlock], M, false⟩
-      Gen.position_hash.body (.ret (some (.int IntTy.u64 (Position.zobrist K p)))) s' := by
+      Gen.position_hash.body (.ret (some (.int IntTy.u64 (Position.zobrist K p)))) s' ∧
+      s'.mem = M := by
   let m0 : Mem := M.upd posBlock (encodeW p w)
   have hm0 : m0 posBlock = some (encodeW p w) := by dsimp [m0]; rw [Mem.upd_eq]
   have hZ0 : ZobristIn m0 K := by
@@ -1314,7 +1316,8 @@ theorem position_hash_refines_full (K : Keys) {M : Mem} (hZ : ZobristIn M K)
         · dsimp [m0]; rw [Mem.upd_ne hb]; exact hmb
         · simp [hmb]
   obtain ⟨s1, e1, hrel⟩ := MiniC.ExS_mem_ext hExt e0
-  exact ⟨s1, e1⟩
+  have hmem : s1.mem = M := (ExS_noWrite (by decide) e1).1
+  exact ⟨s1, e1, hmem⟩
 
 /-- A take of the whole list returns the list itself. -/
 theorem List.take_eq_self_of_length {α : Type} {l : List α} {n : Nat} (h : l.length = n) :
