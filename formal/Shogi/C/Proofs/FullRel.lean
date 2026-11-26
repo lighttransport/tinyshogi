@@ -224,4 +224,15 @@ theorem Game.play_zobrist {g : Game} {m : Move} {g' : Game} (K : Keys)
   rw [Game.play_pos h]
   exact Position.zobrist_play_pseudo K g.pos hs hmat m (Position.legalMoves_pseudo hm)
 
+
+/-- The game history never exceeds the C history cap. -/
+theorem Game.play_history_length_le {g : Game} {m : Move} {g' : Game}
+    (h : Game.play g m = some g') (hlen : g.history.length ≤ maxHistory) :
+    g'.history.length ≤ maxHistory := by
+  rw [Game.play_history h]
+  by_cases hcap : g.history.length < maxHistory
+  · simp [hcap]
+    omega
+  · simp [hcap, hlen]
+
 end Shogi.C.Proofs
