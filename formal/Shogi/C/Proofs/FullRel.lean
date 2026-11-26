@@ -10,6 +10,7 @@ import Shogi.C.Model
 import Shogi.Zobrist
 import Shogi.Game
 import Shogi.C.Proofs.R2Reads
+import Shogi.C.Proofs.Probe4
 
 namespace Shogi.C.Proofs
 open MiniC Shogi Shogi.C
@@ -234,5 +235,36 @@ theorem Game.play_history_length_le {g : Game} {m : Move} {g' : Game}
   · simp [hcap]
     omega
   · simp [hcap, hlen]
+
+
+/-- Piece codes fit in the 32-entry Zobrist board table. -/
+theorem pieceCode_lt32 (pc : Piece) : pc.code < 32 := by
+  cases pc with
+  | mk c t =>
+    cases c <;> cases t <;> decide
+
+/-- Nat-indexed form of the board key load, used by `position_hash`. -/
+theorem ZobristIn.loadBoardNat {M : Mem} {K : Keys} (hZ : ZobristIn M K)
+    (i k : Nat) (hi : i < 81) (hk : k < 32) :
+    load M (Ty.int ⟨64, false⟩) (.ptr 8197 (i * 256 + k * 8)) =
+      .ok (.int ⟨64, false⟩ (K.board ⟨i, hi⟩ ⟨k, hk⟩)) := by
+  exact hZ.loadBoard ⟨i, hi⟩ ⟨k, hk⟩
+
+
+/-- The board-byte read used by `position_hash`'s first loop. -/
+theorem ev_board_byte {s : State} {posBlock i : Nat} {p : Position} {w : List UInt8}
+    (hw : w.length = 12) (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl2 : s.locals 2 = some (.int IntTy.u64 i)) (hpos : s.mem posBlock = some (encodeW p w))
+    (hi : i < 81) :
+    EvE Gen.prog s (.load (.int ⟨8, false⟩) (.index (.field (.var 0) 0) (.var 2) 1))
+      (.int IntTy.u8 (pieceByte (p.pieceAt ⟨i, hi⟩)).toNat) := by
+  have hlen : (encodeW p w).length = 114 := encodeW_length p hw
+  have hraw := ev_pos_u (s := s) (P := encodeW p w) hlen hl0 hpos
+    (e := .var 2) (t := IntTy.u64) (x := i) (base := 0) (by decide)
+    (EvE.var hl2) (by omega)
+  have hget : (encodeW p w).getD (0 + i) 0 = pieceByte (p.pieceAt ⟨i, hi⟩) := by
+    simpa using encodeW_getD_board p (w := w) ⟨i, hi⟩
+  rw [hget] at hraw
+  simpa [IntTy.u8] using hraw
 
 end Shogi.C.Proofs
