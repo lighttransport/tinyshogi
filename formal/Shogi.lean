@@ -87,6 +87,7 @@ import Shogi.C.Proofs.ResetScan
 import Shogi.C.Proofs.TailPrefix
 import Shogi.C.Proofs.ResetHistory
 import Shogi.C.Proofs.MakeMove
+import Shogi.C.Proofs.MakeMoveTail
 import Shogi.C.Proofs.Repetition
 import Shogi.C.Proofs.DeclarationFid
 import Shogi.C.Main

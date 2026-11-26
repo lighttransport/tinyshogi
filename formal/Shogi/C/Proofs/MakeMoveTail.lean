@@ -1,0 +1,92 @@
+/-
+  R5: `shogi_make_move_internal` move-number field update. The C store at
+  offset 100 increments the little-endian move number of the encoded block,
+  preserving the rest of the position. Axiom-clean.
+-/
+import Shogi.C.Proofs.MakeMove
+set_option maxRecDepth 1000000
+set_option maxHeartbeats 800000
+open MiniC Shogi Shogi.C Shogi.C.Proofs
+
+theorem readBytes_moveNumber (p : Position) {w T : List UInt8} (hw : w.length = 12)
+    (hTlen : (encodeW p w ++ T).length = 41088) (posBlock : Nat) {M : Mem}
+    (hm : M posBlock = some (encodeW p w ++ T)) :
+    readBytes M posBlock 100 4 = .ok (w.take 4) := by
+  unfold readBytes
+  rw [hm]
+  simp only
+  rw [if_pos (by rw [hTlen]; omega)]
+  rw [show (encodeW p w ++ T).drop 100 = w ++ ((encode p).drop 112 ++ T) by
+    unfold encodeW
+    simp only [List.append_assoc]
+    rw [List.drop_append_of_le_length (i := 100)
+      (by simp [Shogi.C.encode_length p] : 100 ≤ ((encode p).take 100).length)]
+    rw [List.drop_eq_nil_of_le (by simp [Shogi.C.encode_length p] : ((encode p).take 100).length ≤ 100)]
+    simp]
+  rw [List.take_append_of_le_length (i := 4) (by rw [hw]; omega)]
+
+theorem ev_moveNumber {K : Keys} {s : State} {posBlock : Nat} {p : Position} {w T : List UInt8}
+    (hw : w.length = 12) (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
+    (hmn : p.moveNumber < 2 ^ 32)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T)) :
+    EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 p.moveNumber) := by
+  have hp : EvE Gen.prog s (.field (.var 0) 100) (.ptr posBlock 100) := by
+    exact EvE.field (EvE.var hl0) (by simp [ptrAddN, posPtr', hpos, hTlen])
+  apply EvE.load hp
+  have hr := readBytes_moveNumber p hw hTlen posBlock hpos
+  rw [hwdef] at hr
+  simp [load, Ty.size, IntTy.bytes, IntTy.u32, hr, u32]
+  rw [List.take_append_of_le_length (i := 4) (by simp [encodeLE] : (encodeLE 4 p.moveNumber).length ≥ 4)]
+  have ht : List.take 4 (encodeLE 4 p.moveNumber) = encodeLE 4 p.moveNumber := by
+    rw [List.take_eq_self_of_length (by simp [encodeLE])]
+  rw [ht]
+  simp [encodeLE, decodeLE]
+  omega
+
+theorem makeMove_moveNumber_store {K : Keys} {s : State} {posBlock : Nat} {p : Position}
+    {w T : List UInt8} (hw : w.length = 12)
+    (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmn : p.moveNumber + 1 < 2 ^ 32)
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T)) :
+    ∃ s', ExS Gen.prog s (.store (.int ⟨32, false⟩) (.field (.var 0) 100)
+      (.cast ⟨32, false⟩ (.bin .add (some ⟨32, false⟩)
+        (.load (.int ⟨32, false⟩) (.field (.var 0) 100))
+        (.const (.int ⟨32, false⟩ 1))))) .normal s' ∧
+      s'.mem posBlock = some (encodeW p (encodeLE 4 (p.moveNumber + 1) ++
+        encodeLE 8 (Position.zobrist K p)) ++ T) := by
+  have hp : EvE Gen.prog s (.field (.var 0) 100) (.ptr posBlock 100) := by
+    exact EvE.field (EvE.var hl0) (by simp [ptrAddN, posPtr', hpos, hTlen])
+  have hmn0 : p.moveNumber < 2 ^ 32 := by omega
+  have hload := ev_moveNumber (K := K) (s := s) (posBlock := posBlock) (p := p)
+    (w := w) (T := T) hw hwdef hmn0 hl0 hTlen hpos
+  have hadd : EvE Gen.prog s (.bin .add (some ⟨32, false⟩)
+        (.load (.int ⟨32, false⟩) (.field (.var 0) 100))
+        (.const (.int ⟨32, false⟩ 1))) (u32 (p.moveNumber + 1)) := by
+    apply EvE.bin hload (EvE.const (u32 1))
+    simp [evalBin, isPtr, evalBinInt, binInt, intOf, u32, IntTy.u32, boolVal,
+      IntTy.modulus, Nat.mod_eq_of_lt hmn]
+  have hev : EvE Gen.prog s (.cast ⟨32, false⟩ (.bin .add (some ⟨32, false⟩)
+        (.load (.int ⟨32, false⟩) (.field (.var 0) 100))
+        (.const (.int ⟨32, false⟩ 1)))) (u32 (p.moveNumber + 1)) := by
+    exact EvE.cast hadd (by simp [evalCast, u32, IntTy.u32, IntTy.modulus, IntTy.wrap,
+      IntTy.toInt, Nat.mod_eq_of_lt hmn])
+  let s' : State := { s with mem := (s.mem.write posBlock 100 (encodeLE (IntTy.u32).bytes (p.moveNumber + 1))) }
+  have hbs : (encodeLE (IntTy.u32).bytes (p.moveNumber + 1)).length = 4 := by simp [encodeLE, IntTy.bytes, IntTy.u32]
+  refine ⟨s', ?_, ?_⟩
+  · exact ExS.store hp hev hro (by
+      change writeBytes s.mem posBlock 100 (encodeLE (IntTy.u32).bytes (p.moveNumber + 1)) = .ok s'.mem
+      unfold writeBytes
+      rw [hpos]
+      simp only
+      rw [if_pos (by rw [hTlen]; simp [IntTy.bytes, IntTy.u32, encodeLE])]
+      simp [s', Mem.write, hpos, IntTy.bytes, IntTy.u32])
+  · change s'.mem posBlock = _
+    rw [show s'.mem posBlock = (encodeW p w ++ T).take 100 ++ encodeLE 4 (p.moveNumber + 1) ++
+        (encodeW p w ++ T).drop (100 + 4) by
+      simpa [s', hbs, IntTy.u32, IntTy.bytes, encodeLE] using write_some2 posBlock 100 (encodeLE (IntTy.u32).bytes (p.moveNumber + 1)) hpos]
+    rw [hwdef]
+    simp [encodeW, IntTy.bytes, Shogi.C.encode_length p, List.take_append, List.drop_append, encodeLE]
