@@ -536,4 +536,36 @@ theorem position_hash_loop0_runs {K : Keys} {p : Position} {w : List UInt8} {M :
         exact ⟨sf, ExS.loop_next hiter (Or.inl rfl) hstep erec, hfin⟩
   exact hP (81 - i) i acc s (by omega) hi_le hacc hl0 hl1 hl2 hmem hro
 
+
+/-- The 64-bit hand-key load used by `position_hash`'s hand loops. -/
+theorem ZobristIn.evHandKey {M : Mem} {K : Keys} {s : State} (hZ : ZobristIn M K)
+    (hmem : s.mem = M) {c t k : Nat} (hc : c < 2) (ht : t < 7) (hk : k < 19)
+    (hl4 : s.locals 4 = some (.int IntTy.u64 c))
+    (hl5 : s.locals 5 = some (.int IntTy.u64 t))
+    (hl6 : s.locals 6 = some (.int IntTy.u32 k)) :
+    EvE Gen.prog s (.load (.int ⟨64, false⟩)
+      (.index (.index (.index (.const (.ptr 8198 0)) (.var 4) 1064) (.var 5) 152) (.var 6) 8))
+      (.int ⟨64, false⟩ (K.hand ⟨c, hc⟩ ⟨t, ht⟩ ⟨k, hk⟩)) := by
+  subst hmem
+  have hload := hZ.loadHand ⟨c, hc⟩ ⟨t, ht⟩ ⟨k, hk⟩
+  rcases hZ with ⟨_, _, _, _, hlenH, _, _, _, _⟩
+  rcases hlenH with ⟨B, hB, hBl⟩
+  have hp0 : EvE Gen.prog s (.const (.ptr 8198 0)) (.ptr 8198 0) := EvE.const _
+  have hp1 : EvE Gen.prog s (.index (.const (.ptr 8198 0)) (.var 4) 1064)
+      (.ptr 8198 (c * 1064)) := by
+    exact EvE.index (pb := .ptr 8198 0) hp0 (EvE.var hl4) (by
+      simp [ptrAddN, IntTy.u64, hB]
+      omega)
+  have hp2 : EvE Gen.prog s (.index (.index (.const (.ptr 8198 0)) (.var 4) 1064) (.var 5) 152)
+      (.ptr 8198 (c * 1064 + t * 152)) := by
+    exact EvE.index (pb := .ptr 8198 (c * 1064)) hp1 (EvE.var hl5) (by
+      simp [ptrAddN, IntTy.u64, hB]
+      omega)
+  have hp3 : EvE Gen.prog s (.index (.index (.index (.const (.ptr 8198 0)) (.var 4) 1064) (.var 5) 152) (.var 6) 8)
+      (.ptr 8198 (c * 1064 + t * 152 + k * 8)) := by
+    exact EvE.index (pb := .ptr 8198 (c * 1064 + t * 152)) hp2 (EvE.var hl6) (by
+      simp [ptrAddN, IntTy.u32, hB]
+      omega)
+  exact EvE.load hp3 hload
+
 end Shogi.C.Proofs
