@@ -384,4 +384,17 @@ theorem position_hash_loop0_body_step {K : Keys} {p : Position} {w : List UInt8}
         Nat.mod_eq_of_lt (by omega : k < 4294967296), show ¬ 2147483648 ≤ k by omega]
     exact ⟨s4, ExS.seq set3 (ExS.ite (bc := true) hcond rfl hset1)⟩
 
+
+/-- A board key is a 64-bit value. -/
+theorem ZobristIn.boardKey_lt {M : Mem} {K : Keys} (hZ : ZobristIn M K)
+    (p : Position) (sq : Square) : Position.boardKey K p sq < 2 ^ 64 := by
+  rcases hZ with ⟨hb, _, _, _, _, _, _, _, _⟩
+  unfold Position.boardKey
+  cases hpc : p.pieceAt sq with
+  | none => simp
+  | some pc =>
+    simpa [hpc] using hb sq ⟨pc.code, pieceCode_lt32 pc⟩
+
+
+
 end Shogi.C.Proofs
