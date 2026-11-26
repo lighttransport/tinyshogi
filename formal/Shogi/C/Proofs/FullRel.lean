@@ -630,8 +630,10 @@ theorem position_hash_loop1_body_step {K : Keys} {p : Position} {w : List UInt8}
             (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩)
               (.index (.index (.index (.const (.ptr 8198 0)) (.var 4) 1064) (.var 5) 152) (.var 6) 8))))))))
       .normal s' ∧ s'.locals 1 = some (.int IntTy.u64 acc') ∧
+      acc' = acc ^^^ Position.keyForCount K (if c = 0 then Color.black else Color.white)
+        ⟨t, ht⟩ (p.hand (if c = 0 then Color.black else Color.white) ⟨t, ht⟩) ∧
       s'.locals 2 = s.locals 2 ∧ s'.locals 4 = s.locals 4 ∧ s'.locals 5 = s.locals 5 ∧
-      s'.mem = M ∧ s'.ro = false := by
+      s'.mem = M ∧ s'.ro = false ∧ s'.locals 0 = s.locals 0 := by
   let col := if c = 0 then Color.black else Color.white
   let n := p.hand col ⟨t, ht⟩
   have hnle : n ≤ 18 := by simpa [col, n] using hhand
@@ -693,14 +695,27 @@ theorem position_hash_loop1_body_step {K : Keys} {p : Position} {w : List UInt8}
       (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩)
         (.index (.index (.index (.const (.ptr 8198 0)) (.var 4) 1064) (.var 5) 152) (.var 6) 8)))))) .normal s7 :=
     ExS.set hxor
+  have hcolidx : (if c = 0 then Color.black else Color.white).idx = c := by
+    cases c with
+    | zero => rfl
+    | succ c =>
+      cases c with
+      | zero => rfl
+      | succ c => omega
+  have hkey_eq : key = Position.keyForCount K col ⟨t, ht⟩ (p.hand col ⟨t, ht⟩) := by
+    unfold Position.keyForCount Position.countIndex
+    simp [key, col, n, hnle, hcolidx,
+      show ¬ 18 < p.hand (if c = 0 then Color.black else Color.white) ⟨t, ht⟩ by omega]
   refine ⟨acc ^^^ key, s7, ExS.seq hset6 (ExS.seq
-    (ExS.ite (bc := false) hcond rfl ExS.skip) hset1), ?_, ?_, ?_, ?_, ?_, ?_⟩
+    (ExS.ite (bc := false) hcond rfl ExS.skip) hset1), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [s7, Locals.upd]
+  · simp [hkey_eq, col]
   · simp [s7, s6, Locals.upd]
   · simp [s7, s6, Locals.upd]
   · simp [s7, s6, Locals.upd]
   · simp [s7, s6, hmem]
   · simp [s7, s6, hro]
+  · simp [s7, s6, Locals.upd]
 
 
 /-- The xor of hand keys for one colour and the first `t` hand slots. -/
@@ -732,5 +747,96 @@ theorem PH1Acc_lt {M : Mem} {K : Keys} (hZ : ZobristIn M K) (p : Position)
     have ht' : t < 7 := by omega
     rw [PH1Acc_succ K p c hc t ht']
     exact Nat.xor_lt_two_pow (ih (by omega)) (hZ.keyForCount_lt _ _ _)
+
+theorem position_hash_loop1_runs {K : Keys} {p : Position} {w : List UInt8} {M : Mem}
+    {s : State} {posBlock base c acc t : Nat} (hw : w.length = 12) (hZ : ZobristIn M K)
+    (hmat : p.materialOk = true) (hc : c < 2)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (.int IntTy.u64 acc))
+    (hl4 : s.locals 4 = some (.int IntTy.u64 c))
+    (hl5 : s.locals 5 = some (.int IntTy.u64 t))
+    (hpos : s.mem posBlock = some (encodeW p w)) (hmem : s.mem = M)
+    (hro : s.ro = false) (ht_le : t ≤ 7)
+    (hacc : acc = base ^^^ PH1Acc K p c hc t) (hbase : base < 2 ^ 64) :
+    ∃ s', ExS Gen.prog s Gen.position_hash_loop1 .normal s' ∧
+      s'.locals 1 = some (.int IntTy.u64 (base ^^^ PH1Acc K p c hc 7)) ∧
+      s'.locals 4 = some (.int IntTy.u64 c) := by
+  let P : Nat → Prop := fun d => ∀ (t acc : Nat) (s : State), t + d = 7 → t ≤ 7 →
+    acc = base ^^^ PH1Acc K p c hc t →
+    s.locals 0 = some (posPtr' posBlock) → s.locals 1 = some (.int IntTy.u64 acc) →
+    s.locals 4 = some (.int IntTy.u64 c) → s.locals 5 = some (.int IntTy.u64 t) →
+    s.mem = M → s.ro = false →
+    ∃ s', ExS Gen.prog s Gen.position_hash_loop1 .normal s' ∧
+      s'.locals 1 = some (.int IntTy.u64 (base ^^^ PH1Acc K p c hc 7)) ∧
+      s'.locals 4 = some (.int IntTy.u64 c)
+  have hP : ∀ d, P d := by
+    intro d
+    induction d using Nat.strongRecOn with
+    | ind d ih =>
+      intro t acc s ht_eq ht_le' hacc' hl0' hl1' hl4' hl5' hmem' hro'
+      by_cases ht7 : t = 7
+      · subst t
+        refine ⟨s, ?_, ?_, hl4'⟩
+        have hcond : EvE Gen.prog s (.bin .lt (some ⟨64, false⟩) (.var 5)
+            (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 7)))) (boolVal false) := by
+          apply EvE_of_eval (n := 4)
+          simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, intOf, isPtr, hl5', IntTy.u64,
+            IntTy.modulus, IntTy.toInt, IntTy.wrap, Res.bind, boolVal, show ¬ (7 : Nat) < 7 by omega,
+            Nat.mod_eq_of_lt (by omega : (7 : Nat) < 2 ^ 64)]
+        exact ExS.loop_brk (ExS.ite (bc := false) hcond rfl ExS.brk)
+        · simpa [hacc'] using hl1'
+      · have ht_lt : t < 7 := by omega
+        let col := if c = 0 then Color.black else Color.white
+        have hnle : p.hand col ⟨t, ht_lt⟩ ≤ 18 := by
+          dsimp [col]
+          exact Sfen.hand_le_18 hmat _ _
+        have hacclt : acc < 2 ^ 64 := by
+          rw [hacc']
+          exact Nat.xor_lt_two_pow hbase (PH1Acc_lt hZ p c hc t ht_le')
+        have hpos' : s.mem posBlock = some (encodeW p w) := by rw [hmem', ← hmem]; exact hpos
+        obtain ⟨acc', s7, ebody, hl1s, hacckey, hl2s, hl4s, hl5s, hmems, hros, hl0same⟩ :=
+          position_hash_loop1_body_step (K := K) (p := p) (w := w) (M := M) (s := s)
+            (posBlock := posBlock) (c := c) (t := t) (acc := acc)
+            hw hl0' hl1' hl4' hl5' hpos' hmem' hZ hc ht_lt hacclt hnle hro'
+        have haccnext : acc' = base ^^^ PH1Acc K p c hc (t + 1) := by
+          rw [hacckey, hacc', PH1Acc_succ K p c hc t ht_lt]
+          ac_rfl
+        let s8 : State := { s7 with locals := s7.locals.upd 5 (.int IntTy.u64 (t+1)) }
+        have hstep : ExS Gen.prog s7 (.set 5 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩)
+            (.cast ⟨64, false⟩ (.var 5)) (.const (.int ⟨64, false⟩ 1))))) .normal s8 := by
+          apply ExS.set
+          apply EvE_of_eval (n := 5)
+          simp [evalExpr, evalCast, evalBin, isPtr, evalBinInt, binInt, intOf, s8, Locals.upd,
+            hl5', hl5s, IntTy.u64, IntTy.modulus, IntTy.toInt, Res.bind,
+            Nat.mod_eq_of_lt (by omega : t < 2 ^ 64),
+            Nat.mod_eq_of_lt (by omega : t + 1 < 2 ^ 64)]
+        have hcond : EvE Gen.prog s (.bin .lt (some ⟨64, false⟩) (.var 5)
+            (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 7)))) (boolVal true) := by
+          apply EvE_of_eval (n := 4)
+          simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, intOf, isPtr, hl5', IntTy.u64,
+            IntTy.modulus, IntTy.toInt, IntTy.wrap, Res.bind, boolVal, ht_lt,
+            Nat.mod_eq_of_lt (by omega : (7 : Nat) < 2 ^ 64)]
+        unfold Gen.position_hash_loop1
+        have hiter : ExS Gen.prog s
+            (.ite (.bin .lt (some ⟨64, false⟩) (.var 5)
+              (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 7))))
+              (.seq (.set 6 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+                (.index (.index (.field (.var 0) 81) (.var 4) 7) (.var 5) 1))))
+                (.seq (.ite (.bin .gt (some ⟨32, false⟩) (.var 6)
+                  (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 18))))
+                  (.set 6 (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 18)))) .skip)
+                  (.set 1 (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
+                    (.cast ⟨64, false⟩ (.var 1))
+                    (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩)
+                      (.index (.index (.index (.const (.ptr 8198 0)) (.var 4) 1064) (.var 5) 152) (.var 6) 8)))))))) .brk)
+            .normal s7 := by
+          exact ExS.ite (bc := true) hcond rfl ebody
+        obtain ⟨sf, erec, hfin, hl4fin⟩ := ih (d - 1) (by omega) (t + 1) acc' s8
+          (by omega) (by omega) haccnext (by simpa [s8, Locals.upd] using (by rw [hl0same]; exact hl0'))
+          (by simpa [s8, Locals.upd] using hl1s)
+          (by rw [show s8.locals 4 = s7.locals 4 by simp [s8, Locals.upd], hl4s]; exact hl4')
+          (by simp [s8, Locals.upd]) (by simp [s8, hmems]) (by simpa [s8] using hros)
+        exact ⟨sf, ExS.loop_next hiter (Or.inl rfl) hstep erec, hfin, hl4fin⟩
+  exact hP (7 - t) t acc s (by omega) ht_le hacc hl0 hl1 hl4 hl5 hmem hro
 
 end Shogi.C.Proofs
