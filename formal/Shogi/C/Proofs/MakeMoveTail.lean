@@ -493,3 +493,32 @@ theorem undoEarly_null_reject {s : State} (hl0 : s.locals 0 = some .null) :
   apply EvE_of_eval (n := 4)
   simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
     IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
+
+/-- Early-reject condition of `shogi_unmake_move` (fid 46). -/
+def unmakeEarlyCond : Expr :=
+  (.lor (.lor (.bin .eq none (.var 0) (.const .null))
+              (.bin .eq none (.var 1) (.const .null)))
+        (.bin .eq (some ⟨32, true⟩)
+          (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 1) 11)))
+          (.const (.int ⟨32, true⟩ 0))))
+
+theorem unmakeEarly_null {s : State} (hl0 : s.locals 0 = some .null) :
+    EvE Gen.prog s unmakeEarlyCond (boolVal true) := by
+  unfold unmakeEarlyCond
+  have hA : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  exact EvE.lor_true (EvE.lor_true hA (by simp [truthy, boolVal])) (by simp [truthy, boolVal])
+
+theorem unmakeEarly_null_reject {s : State} (hl0 : s.locals 0 = some .null) :
+    ExS Gen.prog s
+      (.ite unmakeEarlyCond
+        (.ret (some (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+          (.const (.int ⟨32, true⟩ 0)) (.const (.int ⟨32, true⟩ 0)))))) .skip)
+      (.ret (some (u8 0))) s := by
+  unfold unmakeEarlyCond
+  apply ExS.ite (bc := true) (unmakeEarly_null hl0) (by simp [truthy, boolVal])
+  apply ExS.ret
+  apply EvE_of_eval (n := 4)
+  simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
+    IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
