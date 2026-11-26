@@ -105,4 +105,40 @@ theorem ZobristIn.loadSide {M : Mem} {K : Keys} (hZ : ZobristIn M K) :
   rcases hZ with ⟨_, _, hbnd, _, _, hbytes⟩
   simp [load, Ty.size, IntTy.bytes, hbytes, decode_encode8 _ hbnd]
 
+
+/-- `ZobristIn` only depends on the three global blocks. -/
+theorem ZobristIn.of_eq {M M' : Mem} {K : Keys} (hZ : ZobristIn M K)
+    (heq : ∀ b, b = 8197 ∨ b = 8198 ∨ b = 8199 → M' b = M b) : ZobristIn M' K := by
+  rcases hZ with ⟨hb, hh, hs, hbr, hhr, hsr⟩
+  refine ⟨hb, hh, hs, ?_, ?_, ?_⟩
+  · intro s pc
+    rw [show readBytes M' 8197 (s.val * 256 + pc.val * 8) 8 =
+        readBytes M 8197 (s.val * 256 + pc.val * 8) 8 by
+      simp only [readBytes, heq 8197 (Or.inl rfl)]]
+    exact hbr s pc
+  · intro c t n
+    rw [show readBytes M' 8198 (c.val * 1064 + t.val * 152 + n.val * 8) 8 =
+        readBytes M 8198 (c.val * 1064 + t.val * 152 + n.val * 8) 8 by
+      simp only [readBytes, heq 8198 (Or.inr (Or.inl rfl))]]
+    exact hhr c t n
+  · rw [show readBytes M' 8199 0 8 = readBytes M 8199 0 8 by
+      simp only [readBytes, heq 8199 (Or.inr (Or.inr rfl))]]
+    exact hsr
+
+/-- Allocating or writing any block other than the Zobrist globals preserves `ZobristIn`. -/
+theorem ZobristIn.upd_ne {M : Mem} {K : Keys} (hZ : ZobristIn M K) {b : Nat}
+    (blk : Block) (hb : b ≠ 8197 ∧ b ≠ 8198 ∧ b ≠ 8199) : ZobristIn (M.upd b blk) K := by
+  apply hZ.of_eq
+  intro g hg
+  rw [Mem.upd_ne]
+  rcases hg with rfl | rfl | rfl
+  · exact Ne.symm hb.1
+  · exact Ne.symm hb.2.1
+  · exact Ne.symm hb.2.2
+
+theorem ZobristIn.upd0 {M : Mem} {K : Keys} (hZ : ZobristIn M K) (blk : Block) :
+    ZobristIn (M.upd 0 blk) K := by
+  apply hZ.upd_ne blk
+  decide
+
 end Shogi.C.Proofs
