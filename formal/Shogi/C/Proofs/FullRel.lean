@@ -172,4 +172,24 @@ theorem FullRel.upd_ne {M : Mem} {b blk : Nat} {B : Block} {K : Keys} {g : Game}
   rw [Mem.upd_ne]
   exact Ne.symm hblk
 
+
+/-- The spec game step uses `Position.play` on the live position. -/
+theorem Game.play_pos {g : Game} {m : Move} {g' : Game}
+    (h : Game.play g m = some g') : g'.pos = g.pos.play m := by
+  simp [Game.play] at h
+  rcases h with ⟨_, heq⟩
+  cases heq
+  rfl
+
+/-- The history grows by exactly one entry until the cap is reached. -/
+theorem Game.play_history {g : Game} {m : Move} {g' : Game}
+    (h : Game.play g m = some g') :
+    g'.history = if g.history.length < maxHistory then
+      g.history ++ [⟨(g.pos.play m).key, some g.pos.side, (g.pos.play m).inCheck (g.pos.play m).side⟩]
+    else g.history := by
+  simp [Game.play] at h
+  rcases h with ⟨_, heq⟩
+  cases heq
+  rfl
+
 end Shogi.C.Proofs
