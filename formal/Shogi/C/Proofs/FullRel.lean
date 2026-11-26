@@ -702,4 +702,35 @@ theorem position_hash_loop1_body_step {K : Keys} {p : Position} {w : List UInt8}
   · simp [s7, s6, hmem]
   · simp [s7, s6, hro]
 
+
+/-- The xor of hand keys for one colour and the first `t` hand slots. -/
+def PH1Acc (K : Keys) (p : Position) (c : Nat) (hc : c < 2) (t : Nat) : Nat :=
+  let col := if c = 0 then Color.black else Color.white
+  XorList.xorList (((List.finRange 7).take t).map fun i =>
+    Position.keyForCount K col i (p.hand col i))
+
+theorem PH1Acc_succ (K : Keys) (p : Position) (c : Nat) (hc : c < 2) (t : Nat)
+    (ht : t < 7) :
+    PH1Acc K p c hc (t + 1) =
+      PH1Acc K p c hc t ^^^ Position.keyForCount K (if c = 0 then Color.black else Color.white)
+        ⟨t, ht⟩ (p.hand (if c = 0 then Color.black else Color.white) ⟨t, ht⟩) := by
+  unfold PH1Acc
+  rw [List.take_succ]
+  simp [ht, XorList.xorList_append, XorList.xorList]
+
+/-- A hand key by count is a 64-bit value. -/
+theorem ZobristIn.keyForCount_lt {M : Mem} {K : Keys} (hZ : ZobristIn M K)
+    (c : Color) (i : Fin 7) (n : Nat) : Position.keyForCount K c i n < 2 ^ 64 := by
+  rcases hZ with ⟨_, hb, _, _, _, _, _, _, _⟩
+  exact hb ⟨c.idx, by cases c <;> decide⟩ i (Position.countIndex n)
+
+theorem PH1Acc_lt {M : Mem} {K : Keys} (hZ : ZobristIn M K) (p : Position)
+    (c : Nat) (hc : c < 2) (t : Nat) (ht : t ≤ 7) : PH1Acc K p c hc t < 2 ^ 64 := by
+  induction t with
+  | zero => simp [PH1Acc, XorList.xorList]
+  | succ t ih =>
+    have ht' : t < 7 := by omega
+    rw [PH1Acc_succ K p c hc t ht']
+    exact Nat.xor_lt_two_pow (ih (by omega)) (hZ.keyForCount_lt _ _ _)
+
 end Shogi.C.Proofs
