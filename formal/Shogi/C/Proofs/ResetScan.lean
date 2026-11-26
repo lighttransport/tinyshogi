@@ -732,3 +732,115 @@ theorem encode_drop112 (p : Position) : (encode p).drop 112 = [kingByte p .black
     · have hdrop : (List.drop 112 (encode p)).length ≤ i := by simp [hlen]; omega
       have hdrop2 : ([kingByte p .black, kingByte p .white] : List UInt8).length ≤ i := by simp; omega
       rw [List.getElem?_eq_none hdrop, List.getElem?_eq_none hdrop2]
+
+theorem scanBlock_81 (p : Position) (hS : p.Shaped) (hK : KingsUnique p) {w T : List UInt8}
+    (hw : w.length = 12) : scanBlock p w T 81 = encodeW p w ++ T := by
+  unfold scanBlock scanW encodeW
+  rw [kingByteUpTo_81 p hS hK .black, kingByteUpTo_81 p hS hK .white]
+  rw [encode_drop112]
+  simp
+
+theorem ev_const_u8_255 {s : State} :
+    EvE Gen.prog s (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 255))) (u8 255) := by
+  apply EvE_of_eval (n := 2)
+  simp [evalExpr, evalCast, u8, IntTy.u8, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt,
+    Nat.mod_eq_of_lt (by omega : 255 < 256), show ¬ (2147483648 ≤ 255) by decide]
+
+theorem reset_history_king_scan (p : Position) (hS : p.Shaped) (hK : KingsUnique p)
+    {w T : List UInt8} (hw : w.length = 12) (hWlen : (encodeW p w ++ T).length = 41088)
+    {M : Mem} {posBlock : Nat} (hm : M posBlock = some (encodeW p w ++ T)) :
+    ∃ s', ExS Gen.prog ⟨frameLocals Gen.reset_history.params [posPtr' posBlock], M, false⟩
+      (.seq (.store (.int ⟨8, false⟩) (.index (.field (.var 0) 112) (.const (.int ⟨32, true⟩ 0)) 1)
+          (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 255))))
+        (.seq (.store (.int ⟨8, false⟩) (.index (.field (.var 0) 112) (.const (.int ⟨32, true⟩ 1)) 1)
+          (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 255))))
+          (.seq (.set 1 (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0)))) Gen.reset_history_loop0))) .normal s' ∧
+      s'.mem posBlock = some (encodeW p w ++ T) ∧ s'.ro = false := by
+  let s0 : State := ⟨frameLocals Gen.reset_history.params [posPtr' posBlock], M, false⟩
+  have hl0 : s0.locals 0 = some (posPtr' posBlock) := by simp [s0, frameLocals, Gen.reset_history]
+  have hpos81 : s0.mem posBlock = some (scanBlock p w T 81) := by
+    simpa [s0, scanBlock_81 p hS hK hw] using hm
+  let s1 : State := { s0 with mem := s0.mem.write posBlock 112 (encodeLE 1 255) }
+  have hstore0 : ExS Gen.prog s0 (.store (.int ⟨8, false⟩)
+      (.index (.field (.var 0) 112) (.const (.int ⟨32, true⟩ 0)) 1)
+      (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 255)))) .normal s1 := by
+    have hp0 : EvE Gen.prog s0 (.field (.var 0) 112) (.ptr posBlock 112) := by
+      exact EvE.field (EvE.var hl0) (by
+        simp [ptrAddN, posPtr', hpos81, scanBlock_length hw 81]; omega)
+    have hp : EvE Gen.prog s0 (.index (.field (.var 0) 112) (.const (.int ⟨32, true⟩ 0)) 1)
+        (.ptr posBlock 112) := by
+      have hto : ({width:=32,signed:=true} : IntTy).toInt 0 = 0 := by simp [IntTy.toInt, IntTy.i32]
+      have hr : ptrAdd s0.mem (.ptr posBlock 112) (({width:=32,signed:=true} : IntTy).toInt 0 * 1) =
+          .ok (.ptr posBlock 112) := by
+        rw [hto]
+        simp [ptrAdd]
+        rw [hpos81]
+        simp only
+        rw [if_pos (by rw [scanBlock_length hw 81]; omega)]
+      exact EvE.index (pb := .ptr posBlock 112) hp0 (EvE.const _) (by simpa using hr)
+    exact ExS.store hp ev_const_u8_255 rfl (by
+      change writeBytes s0.mem posBlock 112 (encodeLE 1 255) = .ok s1.mem
+      unfold writeBytes
+      rw [hpos81]
+      simp only
+      rw [if_pos (by rw [scanBlock_length hw 81]; simp [encodeLE]; omega)]
+      simp [s1, Mem.write, hpos81])
+  have hpos1 : s1.mem posBlock = some (scanW p w 255 (kingByteUpTo p .white 81) ++ T) := by
+    rw [show s1.mem posBlock = (scanBlock p w T 81).take 112 ++ encodeLE 1 255 ++
+        (scanBlock p w T 81).drop 113 by
+      exact write_some2 posBlock 112 (encodeLE 1 255) hpos81]
+    exact congrArg some (scanBlock_write_king0 (p := p) hw
+      (kingByteUpTo p .black 81) (kingByteUpTo p .white 81) 255 (by omega) (T := T))
+  let s2 : State := { s1 with mem := s1.mem.write posBlock 113 (encodeLE 1 255) }
+  have hp0 : EvE Gen.prog s1 (.field (.var 0) 112) (.ptr posBlock 112) := by
+    exact EvE.field (EvE.var (by simpa [s1] using hl0)) (by
+      simp [ptrAddN, posPtr', hpos1]
+      have hsw : (scanW p w 255 (kingByteUpTo p .white 81)).length = 114 :=
+        scanW_length p hw 255 (kingByteUpTo p .white 81)
+      omega)
+  have hp1 : EvE Gen.prog s1 (.index (.field (.var 0) 112) (.const (.int ⟨32, true⟩ 1)) 1)
+      (.ptr posBlock 113) := by
+    have hto : ({width:=32,signed:=true} : IntTy).toInt 1 = 1 := by simp [IntTy.toInt]
+    have hr : ptrAdd s1.mem (.ptr posBlock 112) (({width:=32,signed:=true} : IntTy).toInt 1 * 1) =
+        .ok (.ptr posBlock 113) := by
+      rw [hto]
+      simp [ptrAdd]
+      rw [hpos1]
+      simp only
+      rw [if_pos (by
+        have hlen := scanW_length p hw 255 (kingByteUpTo p .white 81)
+        rw [List.length_append, hlen]
+        omega)]
+    exact EvE.index (pb := .ptr posBlock 112) hp0 (EvE.const _) (by simpa using hr)
+  have hstore1 : ExS Gen.prog s1 (.store (.int ⟨8, false⟩)
+      (.index (.field (.var 0) 112) (.const (.int ⟨32, true⟩ 1)) 1)
+      (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 255)))) .normal s2 := by
+    exact ExS.store hp1 ev_const_u8_255 rfl (by
+      change writeBytes s1.mem posBlock 113 (encodeLE 1 255) = .ok s2.mem
+      unfold writeBytes
+      rw [hpos1]
+      simp only
+      rw [if_pos (by
+        have hlen := scanW_length p hw 255 (kingByteUpTo p .white 81)
+        rw [List.length_append, hlen]
+        simp [encodeLE])]
+      simp [s2, Mem.write, hpos1])
+  have hpos2 : s2.mem posBlock = some (scanBlock p w T 0) := by
+    rw [show s2.mem posBlock = (scanW p w 255 (kingByteUpTo p .white 81) ++ T).take 113 ++
+        encodeLE 1 255 ++ (scanW p w 255 (kingByteUpTo p .white 81) ++ T).drop 114 by
+      exact write_some2 posBlock 113 (encodeLE 1 255) hpos1]
+    rw [scanBlock_write_king1 (p := p) hw 255 (kingByteUpTo p .white 81) 255 (by omega)]
+    rfl
+  let s3 : State := { s2 with locals := s2.locals.upd 1 (u8 0) }
+  have hset1 : ExS Gen.prog s2 (.set 1 (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0)))) .normal s3 := by
+    apply ExS.set
+    apply EvE_of_eval (n := 2)
+    simp [evalExpr, evalCast, u8, IntTy.u8, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt,
+      Nat.mod_eq_of_lt (by omega : 0 < 256), show ¬ (2147483648 ≤ 0) by omega]
+  have hpos3 : s3.mem posBlock = some (scanBlock p w T 0) := by simpa [s3] using hpos2
+  obtain ⟨s4, hloop, hpos4, hl0_4, _, hro4⟩ :=
+    reset_history_loop0_runs (s := s3) hw hS hK (i := 0) (by omega)
+      (by simpa [s3, s2, s1, Locals.upd] using hl0) rfl hpos3 rfl
+  refine ⟨s4, ?_, ?_, hro4⟩
+  · exact ExS.seq hstore0 (ExS.seq hstore1 (ExS.seq hset1 hloop))
+  · simpa [scanBlock_81 p hS hK hw] using hpos4

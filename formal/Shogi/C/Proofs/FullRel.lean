@@ -1434,8 +1434,10 @@ theorem reset_history_tail_refines (K : Keys) {M : Mem} (hZ : ZobristIn M K)
     {posBlock : Nat} {w T : List UInt8} (hw : w.length = 12)
     (hm : M posBlock = some (encodeW p w ++ T))
     (hWlen : (encodeW p w ++ T).length = 41088)
-    (hglob : posBlock ≠ 8197 ∧ posBlock ≠ 8198 ∧ posBlock ≠ 8199) :
-    ∃ s', ExS Gen.prog ⟨frameLocals Gen.reset_history.params [posPtr' posBlock], M, false⟩
+    (hglob : posBlock ≠ 8197 ∧ posBlock ≠ 8198 ∧ posBlock ≠ 8199)
+    {s0 : State} (hsmem : s0.mem = M) (hsro : s0.ro = false)
+    (hl0arg : s0.locals 0 = some (posPtr' posBlock)) :
+    ∃ s', ExS Gen.prog s0
       (.seq (.call (some 6) 39 [(.var 0)])
         (.seq (.store (.int ⟨64, false⟩) (.field (.var 0) 104) (.var 6))
           (.seq (.store (.int ⟨64, false⟩) (.field (.var 0) 41080)
@@ -1505,17 +1507,19 @@ theorem reset_history_tail_refines (K : Keys) {M : Mem} (hZ : ZobristIn M K)
   have hlenB5 : B5.length = B0.length := by
     have ha : B5.length = B4.length := by dsimp [B5]; exact hlen2 (by rw [hlenB4]; exact hfitC)
     rw [ha, hlenB4]
-  let s0 : State := ⟨frameLocals Gen.reset_history.params [posPtr' posBlock], M, false⟩
-  have hl0 : s0.locals 0 = some (posPtr' posBlock) := by simp [s0, frameLocals, Gen.reset_history]
-  have hro0 : s0.ro = false := rfl
+  have hl0 : s0.locals 0 = some (posPtr' posBlock) := hl0arg
+  have hro0 : s0.ro = false := hsro
   obtain ⟨s1, e1, hmem1⟩ := position_hash_refines_full K hZ p hs hmat (w := w) hw hm hglob
   have hargs : EvArgs Gen.prog s0 [(.var 0)] [posPtr' posBlock] := EvArgs.cons (EvE.var hl0) EvArgs.nil
   let s2 : State := { s0 with mem := s1.mem, locals := s0.locals.upd 6 (.int IntTy.u64 hash) }
   have hmem2 : s2.mem = M := by simpa [s2] using hmem1
   have hro2 : s2.ro = false := by simpa [s2] using hro0
   have hl6 : s2.locals 6 = some (.int IntTy.u64 hash) := by simp [s2, Locals.upd]
+  have e1' : ExS Gen.prog ⟨frameLocals Gen.position_hash.params [posPtr' posBlock], s0.mem, s0.ro⟩
+      Gen.position_hash.body (Outcome.ret (some (.int IntTy.u64 hash))) s1 := by
+    simpa [hash, ← hsmem, ← hsro] using e1
   have hcall : ExS Gen.prog s0 (.call (some 6) 39 [(.var 0)]) .normal s2 := by
-    simpa [s2, hash] using ExS.call_dst (p := Gen.prog) (d := 6) (f := 39) hargs rfl rfl e1
+    simpa [s2, hash] using ExS.call_dst (p := Gen.prog) (d := 6) (f := 39) hargs rfl rfl e1'
   have haddrH : EvE Gen.prog s2 (.field (.var 0) Gen.off_hash) (.ptr posBlock Gen.off_hash) := by
     exact EvE.field (EvE.var hl0) (by simp [ptrAddN, posPtr', hmem2, hm, hWlen, Gen.off_hash])
   let s3 : State := { s2 with mem := M1 }
