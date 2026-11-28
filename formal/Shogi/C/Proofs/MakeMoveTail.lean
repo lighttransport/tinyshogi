@@ -787,7 +787,9 @@ theorem makeMove_hash_xor_store {s : State} {posBlock hash key : Nat} {B : Block
       (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
         (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.field (.var 0) 104)))
         (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))))))) .normal s' ∧
-      s'.mem posBlock = some (B.take 104 ++ encodeLE 8 (hash ^^^ key) ++ B.drop 112) := by
+      s'.mem posBlock = some (B.take 104 ++ encodeLE 8 (hash ^^^ key) ++ B.drop 112) ∧
+      readBytes s'.mem posBlock 96 4 = readBytes s.mem posBlock 96 4 ∧
+      readBytes s'.mem posBlock 104 8 = .ok (encodeLE 8 (hash ^^^ key)) := by
   have hp : EvE Gen.prog s (.field (.var 0) 104) (.ptr posBlock 104) := by
     exact EvE.field (EvE.var hl0) (by
       have : 104 ≤ B.length := by omega
@@ -815,7 +817,23 @@ theorem makeMove_hash_xor_store {s : State} {posBlock hash key : Nat} {B : Block
   let s' : State := { s with mem := (s.mem.write posBlock 104 (encodeLE (IntTy.u64).bytes (hash ^^^ key))) }
   have hbs : (encodeLE (IntTy.u64).bytes (hash ^^^ key)).length = 8 := by
     simp [encodeLE, IntTy.bytes, IntTy.u64]
-  refine ⟨s', ?_, ?_⟩
+  have hread96 : readBytes s'.mem posBlock 96 4 = readBytes s.mem posBlock 96 4 := by
+    change readBytes (s.mem.write posBlock 104 (encodeLE (IntTy.u64).bytes (hash ^^^ key))) posBlock 96 4 = _
+    exact readBytes_write_disjoint hpos (by rw [hbs]; simp [IntTy.u64, IntTy.bytes]; omega)
+      (Or.inl (by omega))
+  have hread104 : readBytes s'.mem posBlock 104 8 = .ok (encodeLE 8 (hash ^^^ key)) := by
+    change readBytes (s.mem.write posBlock 104 (encodeLE (IntTy.u64).bytes (hash ^^^ key))) posBlock 104 8 = _
+    have hw := readBytes_write_window (o := 104) (bs := encodeLE (IntTy.u64).bytes (hash ^^^ key))
+      (o' := 104) (k := 8) hpos (by rw [hbs]; simp [IntTy.u64, IntTy.bytes]; omega)
+      (by constructor <;> omega)
+    rw [show 104 - 104 = 0 by omega, List.drop_zero] at hw
+    have htake : List.take 8 (encodeLE (IntTy.u64).bytes (hash ^^^ key)) =
+        encodeLE 8 (hash ^^^ key) := by
+      rw [List.take_eq_self_of_length hbs]
+      simp [IntTy.u64, IntTy.bytes]
+    rw [htake] at hw
+    simpa [IntTy.u64, IntTy.bytes] using hw
+  refine ⟨s', ?_, ?_, hread96, hread104⟩
   · exact ExS.store hp hev hro (by
       change writeBytes s.mem posBlock 104 (encodeLE (IntTy.u64).bytes (hash ^^^ key)) = .ok s'.mem
       unfold writeBytes
@@ -827,3 +845,117 @@ theorem makeMove_hash_xor_store {s : State} {posBlock hash key : Nat} {B : Block
     rw [show s'.mem posBlock = B.take 104 ++ encodeLE 8 (hash ^^^ key) ++ B.drop (104 + 8) by
       simpa [s', hbs, IntTy.u64, IntTy.bytes, encodeLE] using
         write_some2 posBlock 104 (encodeLE (IntTy.u64).bytes (hash ^^^ key)) hpos]
+
+theorem read96_after_side (B : List UInt8) (side : Nat) (hfit : 100 ≤ B.length) :
+    List.take 4 (List.drop 96 (B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100)) =
+      encodeLE 4 (side ^^^ 1) := by
+  have hlen96 : (B.take 96).length = 96 := by
+    simp [Nat.min_eq_left (by omega : 96 ≤ B.length)]
+  rw [List.drop_append_of_le_length (i := 96)
+    (by simp [List.length_take, Nat.min_eq_left (by omega : 96 ≤ B.length), encodeLE])]
+  rw [List.drop_append_of_le_length (l₁ := B.take 96) (l₂ := encodeLE 4 (side ^^^ 1))
+    (i := 96) (by rw [hlen96]; omega)]
+  rw [List.drop_eq_nil_of_le (by omega : (B.take 96).length ≤ 96)]
+  simp
+  rw [List.take_append_of_le_length (i := 4) (by simp [encodeLE] : (encodeLE 4 (side ^^^ 1)).length ≥ 4)]
+  rw [List.take_eq_self_of_length (by simp [encodeLE] : (encodeLE 4 (side ^^^ 1)).length = 4)]
+
+theorem drop104_of_side_store (B : List UInt8) (side : Nat) (hfit : 100 ≤ B.length) :
+    (B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100).drop 104 = B.drop 104 := by
+  have hlen : (B.take 96 ++ encodeLE 4 (side ^^^ 1)).length = 100 := by
+    simp [List.length_take, Nat.min_eq_left (by omega : 96 ≤ B.length), encodeLE]
+  rw [show B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100 =
+      (B.take 96 ++ encodeLE 4 (side ^^^ 1)) ++ B.drop 100 by simp [List.append_assoc]]
+  rw [List.drop_append]
+  have hmin : min 96 B.length = 96 := by omega
+  rw [hlen]
+  simp [List.drop_drop, hmin, encodeLE]
+
+theorem search_null_move_success {s : State} {posBlock side hash key : Nat} {B : List UInt8}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
+    (hpos : s.mem posBlock = some B) (hfitS : 100 ≤ B.length) (hfitH : 104 + 8 ≤ B.length)
+    (hside0 : side < 2 ^ 32) (hside' : side ^^^ 1 < 2 ^ 32)
+    (hhash : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 104))
+      (.int IntTy.u64 hash)) (hhashlt : hash < 2 ^ 64) (hnew : hash ^^^ key < 2 ^ 64)
+    (hkey : load s.mem (.int ⟨64, false⟩) (.ptr 8199 0) = .ok (.int IntTy.u64 key))
+    (hkeylt : key < 2 ^ 64)
+    (hloadSide : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side))
+    (hglob : posBlock ≠ 8199) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_search_null_move.body .normal sF ∧
+      readBytes sF.mem posBlock 96 4 = .ok (encodeLE 4 (side ^^^ 1)) ∧
+      readBytes sF.mem posBlock 104 8 = .ok (encodeLE 8 (hash ^^^ key)) := by
+  have hcond : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal, posPtr']
+  have hskip : ExS Gen.prog s (.ite (.bin .eq none (.var 0) (.const .null)) (.ret none) .skip)
+      .normal s := by
+    apply ExS.ite (bc := false) hcond (by simp [truthy, boolVal])
+    exact ExS.skip
+  let s1 := Classical.choose (makeMove_side_store hl0 hro hpos hfitS hside0 hside' hloadSide)
+  have hs1 := Classical.choose_spec (makeMove_side_store hl0 hro hpos hfitS hside0 hside' hloadSide)
+  have hstS : ExS Gen.prog s (.store (.int ⟨32, false⟩) (.field (.var 0) 96)
+      (.cast ⟨32, false⟩ (.bin .bxor (some ⟨32, false⟩)
+        (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1)))))) .normal s1 := hs1.1
+  have hblockS : s1.mem posBlock = some (B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100) := by
+    exact hs1.2.1
+  have hl0S : s1.locals 0 = s.locals 0 := by exact hs1.2.2.1
+  have hroS : s1.ro = s.ro := by exact hs1.2.2.2.1
+  have hframeS : ∀ x, x ≠ posBlock → s1.mem x = s.mem x := by exact hs1.2.2.2.2
+  have hlenNew : (B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100).length = B.length := by
+    have hbs4 : (encodeLE 4 (side ^^^ 1)).length = 4 := by simp [encodeLE]
+    simp [List.length_append, hbs4]
+    omega
+  have hpH : EvE Gen.prog s1 (.field (.var 0) 104) (.ptr posBlock 104) := by
+    exact EvE.field (EvE.var (hl0S.trans hl0)) (by
+      have : 104 ≤ (B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100).length := by
+        rw [hlenNew]; omega
+      simpa [ptrAddN, posPtr', hblockS] using this)
+  have hloadEq : load s.mem (.int ⟨64, false⟩) (.ptr posBlock 104) =
+      .ok (.int IntTy.u64 hash) := by
+    obtain ⟨K0, hK0⟩ := hhash
+    have hh := hK0 (K0 + 10) (by omega)
+    have hh' := hh
+    simp [evalExpr, hl0, posPtr', ptrAddN, Res.bind_eq, Res.bind_ok, hpos, hfitH] at hh'
+    rw [if_pos (by omega : 104 ≤ B.length)] at hh'
+    simpa [Res.bind_eq, Res.bind_ok] using hh'
+  have hdrop104 := drop104_of_side_store B side hfitS
+  have hread1 : readBytes s1.mem posBlock 104 8 = readBytes s.mem posBlock 104 8 := by
+    simp only [readBytes, hblockS, hpos]
+    rw [if_pos (by rw [hlenNew]; omega)]
+    rw [if_pos hfitH]
+    rw [hdrop104]
+  have hloadHash1 : EvE Gen.prog s1 (.load (.int ⟨64, false⟩) (.field (.var 0) 104))
+      (.int IntTy.u64 hash) := by
+    apply EvE.load hpH
+    simp [load, Ty.size, IntTy.bytes, IntTy.u64]
+    rw [hread1]
+    exact hloadEq
+  have hkey1 : load s1.mem (.int ⟨64, false⟩) (.ptr 8199 0) = .ok (.int IntTy.u64 key) := by
+    rw [load, readBytes, hframeS 8199 (Ne.symm hglob)]
+    exact hkey
+  let s2 := Classical.choose (makeMove_hash_xor_store (hl0S.trans hl0) (hroS.trans hro) hblockS
+    (by rw [hlenNew]; exact hfitH) hloadHash1 hhashlt hkeylt hnew hkey1)
+  have hs2 := Classical.choose_spec (makeMove_hash_xor_store (hl0S.trans hl0) (hroS.trans hro) hblockS
+    (by rw [hlenNew]; exact hfitH) hloadHash1 hhashlt hkeylt hnew hkey1)
+  have hstH : ExS Gen.prog s1 (.store (.int ⟨64, false⟩) (.field (.var 0) 104)
+      (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
+        (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.field (.var 0) 104)))
+        (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))))))) .normal s2 := hs2.1
+  have hblockH : s2.mem posBlock = some ((B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100).take 104 ++
+      encodeLE 8 (hash ^^^ key) ++ (B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100).drop 112) := by
+    exact hs2.2.1
+  have hread96H : readBytes s2.mem posBlock 96 4 = readBytes s1.mem posBlock 96 4 := by
+    exact hs2.2.2.1
+  have hread104H : readBytes s2.mem posBlock 104 8 = .ok (encodeLE 8 (hash ^^^ key)) := by
+    exact hs2.2.2.2
+  refine ⟨s2, ?_, ?_, ?_⟩
+  · simpa [Gen.shogi_search_null_move, evalCast, u32, IntTy.u32, IntTy.u64] using
+      (ExS.seq hskip (ExS.seq hstS hstH))
+  · rw [hread96H]
+    unfold readBytes
+    rw [hblockS]
+    simp only
+    rw [if_pos (by rw [hlenNew]; omega)]
+    exact congrArg Res.ok (read96_after_side B side hfitS)
+  · exact hread104H
