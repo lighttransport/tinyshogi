@@ -106,3 +106,7 @@ theorem result_of_no_legal (g : Game)
     (hlegal : g.pos.legalMoves.isEmpty = true) :
     g.result = Result.winFor g.pos.side.opp := by
   simp [Game.result, hrep, hdecl, hlegal]
+
+theorem result_of_repetition (g : Game) (r : Result)
+    (hrep : g.repetition = some r) : g.result = r := by
+  simp [Game.result, hrep]
