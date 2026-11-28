@@ -718,3 +718,15 @@ theorem encodeW_play_prefix (p : Position) (hS : p.Shaped) (hK : KingsUnique p)
       (encode (p.play (.normal s d pr))).take 100 ++ encodeLE 4 mn ++ encodeLE 8 hash ++
         [kingByte (p.play (.normal s d pr)) .black, kingByte (p.play (.normal s d pr)) .white] := by
   exact encodeW_take114 _ (by simp [encodeLE])
+
+theorem encodeW_play_normal_full (p : Position) (hS : p.Shaped) (hK : KingsUnique p)
+    {s d : Square} {pr : Bool} {pc : Piece}
+    (hpc : p.pieceAt s = some pc) (hcol : pc.color = p.side)
+    (hd : ∀ c', p.pieceAt d ≠ some ⟨c', .king⟩)
+    (mn hash : Nat) :
+    encodeW (p.play (.normal s d pr)) (encodeLE 4 mn ++ encodeLE 8 hash) =
+      (encode (p.play (.normal s d pr))).take 100 ++ encodeLE 4 mn ++ encodeLE 8 hash ++
+        [kingByte (p.play (.normal s d pr)) .black, kingByte (p.play (.normal s d pr)) .white] := by
+  rw [encodeW]
+  rw [encode_drop112]
+  simp [List.append_assoc]
