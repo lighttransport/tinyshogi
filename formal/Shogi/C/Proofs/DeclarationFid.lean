@@ -35,3 +35,11 @@ theorem declaration_result_null_reject {s : State} (hl0 : s.locals 0 = some .nul
   apply EvE_of_eval (n := 4)
   simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
     IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
+
+theorem points_eq_five_iff (t : PieceType) :
+    Position.points t = 5 ↔ t.unpromote = PieceType.bishop ∨ t.unpromote = PieceType.rook := by
+  cases h : t.unpromote <;> simp [Position.points, h]
+
+theorem points_pos (t : PieceType) : 0 < Position.points t := by
+  generalize h : t.unpromote = u
+  cases u <;> simp [Position.points, h]
