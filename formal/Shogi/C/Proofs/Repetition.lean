@@ -93,3 +93,16 @@ theorem result_ongoing_of (g : Game)
     (hdecl : g.pos.declarationWin g.pos.side = false)
     (hlegal : g.pos.legalMoves.isEmpty = false) : g.result = .ongoing := by
   simp [Game.result, hrep, hdecl, hlegal]
+
+theorem result_of_declaration (g : Game)
+    (hrep : g.repetition = none)
+    (hdecl : g.pos.declarationWin g.pos.side = true) :
+    g.result = Result.winFor g.pos.side := by
+  simp [Game.result, hrep, hdecl]
+
+theorem result_of_no_legal (g : Game)
+    (hrep : g.repetition = none)
+    (hdecl : g.pos.declarationWin g.pos.side = false)
+    (hlegal : g.pos.legalMoves.isEmpty = true) :
+    g.result = Result.winFor g.pos.side.opp := by
+  simp [Game.result, hrep, hdecl, hlegal]
