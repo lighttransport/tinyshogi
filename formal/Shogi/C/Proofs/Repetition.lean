@@ -87,3 +87,9 @@ theorem repetition_none_of_no_key (g : Game)
   apply Game.repetition_none_of_lt_four
   rw [occurrences_nil_of_no_key g h]
   simp
+
+theorem result_ongoing_of (g : Game)
+    (hrep : g.repetition = none)
+    (hdecl : g.pos.declarationWin g.pos.side = false)
+    (hlegal : g.pos.legalMoves.isEmpty = false) : g.result = .ongoing := by
+  simp [Game.result, hrep, hdecl, hlegal]
