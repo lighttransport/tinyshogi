@@ -740,3 +740,31 @@ theorem encodeW_play_drop_full (p : Position) (hS : p.Shaped) {t : PieceType} {d
   rw [encodeW]
   rw [encode_drop112]
   simp [List.append_assoc]
+
+/-- A block with the encoded position and the initial history fields is
+    `FullRel` for `Game.init p`. -/
+theorem fullRel_init_of_fields (K : Keys) {M : Mem} {b : Nat} {p : Position}
+    {T : List UInt8}
+    (hblock : M b = some (encodeW p (encodeLE 4 p.moveNumber ++
+      encodeLE 8 (Position.zobrist K p)) ++ T))
+    (hmn : p.moveNumber < 2 ^ 32) (hh : Position.zobrist K p < 2 ^ 64)
+    (hlen : readBytes M b Gen.off_history_length 8 = .ok (encodeLE 8 1))
+    (hhist : readBytes M b Gen.off_history 8 = .ok (encodeLE 8 (Position.zobrist K p)))
+    (hmv : readBytes M b Gen.off_history_mover 1 = .ok (encodeLE 1 2))
+    (hck : readBytes M b Gen.off_history_check 1 = .ok (encodeLE 1 0)) :
+    FullRel M b K (Game.init p) := by
+  apply FullRel.of_parts (K := K) (g := Game.init p) hmn hh
+  · exact ⟨T, hblock⟩
+  · simpa [Game.init, maxHistory] using hlen
+  · intro j hj1 hj2
+    have hj0 : j = 0 := by simp [Game.init] at hj1; omega
+    subst j
+    simpa [Game.init, zobrist_keyPos_key] using hhist
+  · intro j hj1 hj2
+    have hj0 : j = 0 := by simp [Game.init] at hj1; omega
+    subst j
+    simpa [Game.init, moverByte] using hmv
+  · intro j hj1 hj2
+    have hj0 : j = 0 := by simp [Game.init] at hj1; omega
+    subst j
+    simpa [Game.init] using hck
