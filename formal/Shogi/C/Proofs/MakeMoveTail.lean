@@ -730,3 +730,13 @@ theorem encodeW_play_normal_full (p : Position) (hS : p.Shaped) (hK : KingsUniqu
   rw [encodeW]
   rw [encode_drop112]
   simp [List.append_assoc]
+
+theorem encodeW_play_drop_full (p : Position) (hS : p.Shaped) {t : PieceType} {d : Square} {i : Fin 7}
+    (hi : t.handIndex = some i) (hd : p.pieceAt d = none)
+    (mn hash : Nat) :
+    encodeW (p.play (.drop t d)) (encodeLE 4 mn ++ encodeLE 8 hash) =
+      (encode (p.play (.drop t d))).take 100 ++ encodeLE 4 mn ++ encodeLE 8 hash ++
+        [kingByte (p.play (.drop t d)) .black, kingByte (p.play (.drop t d)) .white] := by
+  rw [encodeW]
+  rw [encode_drop112]
+  simp [List.append_assoc]
