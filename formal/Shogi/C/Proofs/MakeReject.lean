@@ -105,3 +105,24 @@ theorem make_move_reject_preserves_FullRel {K : Keys} {M : Mem} {p : Position}
       simpa [readBytes, hblockEq] using hmover j hj1 hj2
     · intro j hj1 hj2
       simpa [readBytes, hblockEq] using hcheck j hj1 hj2
+
+/-- If a successful `shogi_make_move_internal` execution leaves the live block
+    and history fields of the played game, the result is `FullRel`. -/
+theorem fid41_fullRel_of_final_facts (K : Keys) {M : Mem} {b : Nat} {g : Game} {sF : State}
+    (hpos : g.pos.moveNumber < 2 ^ 32)
+    (hh : Position.zobrist K g.pos < 2 ^ 64)
+    (hblock : ∃ T, sF.mem b = some (encodeW g.pos
+      (encodeLE 4 g.pos.moveNumber ++ encodeLE 8 (Position.zobrist K g.pos)) ++ T))
+    (hlen : readBytes sF.mem b Gen.off_history_length 8 =
+      .ok (encodeLE 8 (min g.history.length maxHistory)))
+    (hhist : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sF.mem b (Gen.off_history + 8 * j) 8 =
+        .ok (encodeLE 8 (Position.zobrist K (keyPos (g.history.get ⟨j, hj1⟩).key))))
+    (hmv : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sF.mem b (Gen.off_history_mover + j) 1 =
+        .ok (encodeLE 1 (moverByte (g.history.get ⟨j, hj1⟩).mover)))
+    (hck : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sF.mem b (Gen.off_history_check + j) 1 =
+        .ok (encodeLE 1 (if (g.history.get ⟨j, hj1⟩).check then 1 else 0))) :
+    FullRel sF.mem b K g :=
+  FullRel.of_parts hpos hh hblock hlen hhist hmv hck
