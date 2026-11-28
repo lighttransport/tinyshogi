@@ -133,7 +133,7 @@ theorem makeMove_side_store {s : State} {posBlock side : Nat} {B : Block}
     (hload : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side)) :
     ∃ s', ExS Gen.prog s (.store (.int ⟨32, false⟩) (.field (.var 0) 96)
       (.cast ⟨32, false⟩ (.bin .bxor (some ⟨32, false⟩)
-        (.load (.int ⟨32, false⟩) (.field (.var 0) 96))
+        (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
         (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1)))))) .normal s' ∧
       s'.mem posBlock = some (B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100) ∧
       s'.locals 0 = s.locals 0 ∧ s'.ro = s.ro ∧
@@ -145,13 +145,16 @@ theorem makeMove_side_store {s : State} {posBlock side : Nat} {B : Block}
     simp [evalExpr, evalCast, u32, IntTy.u32, IntTy.i32, IntTy.wrap, IntTy.modulus,
       IntTy.toInt, show ¬ (2147483648 ≤ 1) by omega,
       Nat.mod_eq_of_lt (by omega : 1 < 2 ^ 32)]
+  have hloadcast : EvE Gen.prog s (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+      (u32 side) := EvE.cast hload (by simp [evalCast, u32, IntTy.u32, IntTy.modulus,
+        Nat.mod_eq_of_lt hside])
   have hxor : EvE Gen.prog s (.bin .bxor (some ⟨32, false⟩)
-      (.load (.int ⟨32, false⟩) (.field (.var 0) 96))
+      (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
       (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1)))) (u32 (side ^^^ 1)) := by
-    apply EvE.bin hload hconst
+    apply EvE.bin hloadcast hconst
     simp [evalBin, isPtr, evalBinInt, binInt, intOf, u32, IntTy.u32, boolVal, hside, hside']
   have hev : EvE Gen.prog s (.cast ⟨32, false⟩ (.bin .bxor (some ⟨32, false⟩)
-      (.load (.int ⟨32, false⟩) (.field (.var 0) 96))
+      (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
       (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))))) (u32 (side ^^^ 1)) := by
     exact EvE.cast hxor (by simp [evalCast, u32, IntTy.u32, IntTy.modulus,
       Nat.mod_eq_of_lt hside'])
@@ -777,12 +780,13 @@ theorem makeMove_hash_xor_store {s : State} {posBlock hash key : Nat} {B : Block
     (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
     (hpos : s.mem posBlock = some B) (hfit : 104 + 8 ≤ B.length)
     (hhash : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 104))
-      (.int IntTy.u64 hash)) (hnew : hash ^^^ key < 2 ^ 64)
+      (.int IntTy.u64 hash)) (hhashlt : hash < 2 ^ 64) (hkeylt : key < 2 ^ 64)
+    (hnew : hash ^^^ key < 2 ^ 64)
     (hkey : load s.mem (.int ⟨64, false⟩) (.ptr 8199 0) = .ok (.int IntTy.u64 key)) :
     ∃ s', ExS Gen.prog s (.store (.int ⟨64, false⟩) (.field (.var 0) 104)
       (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
-        (.load (.int ⟨64, false⟩) (.field (.var 0) 104))
-        (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0)))))) .normal s' ∧
+        (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.field (.var 0) 104)))
+        (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))))))) .normal s' ∧
       s'.mem posBlock = some (B.take 104 ++ encodeLE 8 (hash ^^^ key) ++ B.drop 112) := by
   have hp : EvE Gen.prog s (.field (.var 0) 104) (.ptr posBlock 104) := by
     exact EvE.field (EvE.var hl0) (by
@@ -791,15 +795,21 @@ theorem makeMove_hash_xor_store {s : State} {posBlock hash key : Nat} {B : Block
   have hpG : EvE Gen.prog s (.const (.ptr 8199 0)) (.ptr 8199 0) := EvE.const _
   have hloadKey : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0)))
       (.int IntTy.u64 key) := EvE.load hpG hkey
+  have hhashcast : EvE Gen.prog s (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.field (.var 0) 104)))
+      (.int IntTy.u64 hash) := EvE.cast hhash (by simp [evalCast, IntTy.u64, IntTy.modulus,
+        Nat.mod_eq_of_lt (by omega : hash < 2 ^ 64)])
   have hxor : EvE Gen.prog s (.bin .bxor (some ⟨64, false⟩)
-      (.load (.int ⟨64, false⟩) (.field (.var 0) 104))
-      (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0)))) (.int IntTy.u64 (hash ^^^ key)) := by
-    apply EvE.bin hhash hloadKey
+      (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.field (.var 0) 104)))
+      (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))))) (.int IntTy.u64 (hash ^^^ key)) := by
+    have hkeycast : EvE Gen.prog s (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))))
+        (.int IntTy.u64 key) := EvE.cast hloadKey (by simp [evalCast, IntTy.u64, IntTy.modulus,
+          Nat.mod_eq_of_lt hkeylt])
+    apply EvE.bin hhashcast hkeycast
     simp [evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.u64, IntTy.modulus, boolVal,
       Nat.mod_eq_of_lt hnew]
   have hev : EvE Gen.prog s (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
-      (.load (.int ⟨64, false⟩) (.field (.var 0) 104))
-      (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))))) (.int IntTy.u64 (hash ^^^ key)) := by
+      (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.field (.var 0) 104)))
+      (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0)))))) (.int IntTy.u64 (hash ^^^ key)) := by
     exact EvE.cast hxor (by simp [evalCast, IntTy.u64, IntTy.modulus,
       Nat.mod_eq_of_lt hnew])
   let s' : State := { s with mem := (s.mem.write posBlock 104 (encodeLE (IntTy.u64).bytes (hash ^^^ key))) }
