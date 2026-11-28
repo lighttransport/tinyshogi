@@ -959,3 +959,91 @@ theorem search_null_move_success {s : State} {posBlock side hash key : Nat} {B :
     rw [if_pos (by rw [hlenNew]; omega)]
     exact congrArg Res.ok (read96_after_side B side hfitS)
   · exact hread104H
+
+theorem shogi_make_move_null_wrapper {s : State} {m : Mem} {posBlock moveBlock n : Nat} {Bmove : Block}
+    (hl0 : s.locals 0 = some .null)
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hmove0 : moveBlock ≠ 0)
+    (hfresh : Fresh s.mem n) (h64 : n < 2 ^ 64) (hro : s.ro = false)
+    (hmem_eq : m = (((s.mem.upd 0 (encodeLE 8 (n + 1))).upd n (List.replicate 5 (0 : UInt8))).write n 0 (Bmove.take 5)))
+    (hcall : ExS Gen.prog
+      ⟨frameLocals Gen.shogi_make_move_internal.params
+        [.null, posPtr' n, u8 1, u8 1], m, false⟩
+      Gen.shogi_make_move_internal.body (.ret (some (u8 0)))
+      sF) :
+    ∃ sF', ExS Gen.prog s Gen.shogi_make_move.body (.ret (some (u8 0))) sF' := by
+  let s1 : State := { s with locals := s.locals.upd 2 (posPtr' moveBlock) }
+  have hset2 : ExS Gen.prog s (.set 2 (.var 1)) .normal s1 := ExS.set (p := Gen.prog) (i := 2) (EvE.var hl1)
+  have hf1 : Fresh s1.mem n := by simpa [s1] using hfresh
+  let s2 : State := { s1 with
+    mem := (s1.mem.upd 0 (encodeLE 8 (n + 1))).upd n (List.replicate 5 (0 : UInt8)),
+    locals := s1.locals.upd 1 (posPtr' n) }
+  have halloc : ExS Gen.prog s1 (.alloc 1 5) .normal s2 := by
+    simpa [s2, s1, posPtr'] using (exec_alloc (s := s1) (Fresh.allocAt hf1 h64) 1 5)
+  have hl1s2 : s2.locals 1 = some (posPtr' n) := by simp [s2, Locals.upd]
+  have hl2s2 : s2.locals 2 = some (posPtr' moveBlock) := by simp [s2, s1, Locals.upd]
+  have hl0s2 : s2.locals 0 = s.locals 0 := by simp [s2, s1, Locals.upd]
+  have hnew : s2.mem n = some (List.replicate 5 (0 : UInt8)) := by simp [s2, Mem.upd_eq]
+  have hmvB : s2.mem moveBlock = some Bmove := by
+    have hlt : moveBlock < n := Fresh.lt hfresh (by rw [hmove]; simp)
+    have hs0move : s1.mem moveBlock = some Bmove := by simpa [s1] using hmove
+    change (s1.mem.upd 0 (encodeLE 8 (n + 1))).upd n (List.replicate 5 (0 : UInt8)) moveBlock = some Bmove
+    rw [Mem.upd]
+    rw [if_neg (by omega : ¬ moveBlock = n)]
+    change (if moveBlock = 0 then some (encodeLE 8 (n+1)) else s1.mem moveBlock) = some Bmove
+    rw [if_neg hmove0]
+    exact hs0move
+  have hro2 : s2.ro = false := by simpa [s2, s1] using hro
+  let s3 : State := { s2 with mem := s2.mem.write n 0 (Bmove.take 5) }
+  have hmemcpy : ExS Gen.prog s2 (.memcpy (.var 1) (.var 2)
+      (.const (.int ⟨64, false⟩ 5))) .normal s3 := by
+    apply ExS.memcpy (bytes := Bmove.take 5) (hd := EvE.var hl1s2) (hs := EvE.var hl2s2)
+      (hn := EvE.const (.int ⟨64, false⟩ 5)) hro2
+    · have hlt : moveBlock < n := Fresh.lt hfresh (by rw [hmove]; simp)
+      have hne : ¬ n = moveBlock := by omega
+      simp [posPtr', hne]
+    · simp [readBytes, hmvB, hBlen]
+    · simpa [s3] using (writeBytes_ok hnew (by simp [hBlen] : 0 + (Bmove.take 5).length ≤
+          (List.replicate 5 (0 : UInt8)).length))
+  have hargs : EvArgs Gen.prog s3
+      [(.var 0), (.var 1),
+       (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+         (.const (.int ⟨32, true⟩ 1)) (.const (.int ⟨32, true⟩ 0)))),
+       (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+         (.const (.int ⟨32, true⟩ 1)) (.const (.int ⟨32, true⟩ 0))))]
+      [.null, posPtr' n, u8 1, u8 1] := by
+    refine EvArgs.cons (EvE.var (by simpa [s3, s2, s1, Locals.upd] using hl0)) ?_
+    refine EvArgs.cons (EvE.var (by simpa [s3] using hl1s2)) ?_
+    refine EvArgs.cons ?_ ?_
+    · apply EvE_of_eval (n := 4)
+      simp [evalExpr, evalCast, evalBin, isPtr, evalBinInt, binInt, intOf, u8, IntTy.u8,
+        IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
+    refine EvArgs.cons ?_ EvArgs.nil
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalCast, evalBin, isPtr, evalBinInt, binInt, intOf, u8, IntTy.u8,
+      IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
+  have hro3 : s3.ro = false := by simpa [s3, s2] using hro
+  have hcall' : ExS Gen.prog s3 (.call (some 3) 41
+      [(.var 0), (.var 1),
+       (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+         (.const (.int ⟨32, true⟩ 1)) (.const (.int ⟨32, true⟩ 0)))),
+       (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+         (.const (.int ⟨32, true⟩ 1)) (.const (.int ⟨32, true⟩ 0))))]) .normal
+      { s3 with mem := sF.mem, locals := s3.locals.upd 3 (u8 0) } := by
+    have hmem3 : m = s3.mem := hmem_eq
+    have hframe : ExS Gen.prog ⟨frameLocals Gen.shogi_make_move_internal.params
+        [.null, posPtr' n, u8 1, u8 1], s3.mem, s3.ro⟩
+        Gen.shogi_make_move_internal.body (.ret (some (u8 0))) sF := by
+      rw [hro3, ← hmem3]
+      simpa using hcall
+    simpa using ExS.call_dst (p := Gen.prog) (d := 3) (f := 41) hargs rfl rfl hframe
+  have hret : ExS Gen.prog { s3 with mem := sF.mem, locals := s3.locals.upd 3 (u8 0) }
+      (.ret (some (.var 3))) (.ret (some (u8 0)))
+      { s3 with mem := sF.mem, locals := s3.locals.upd 3 (u8 0) } := by
+    exact ExS.ret (p := Gen.prog) (EvE.var (by simp [Locals.upd]))
+  refine ⟨{ s3 with mem := sF.mem, locals := s3.locals.upd 3 (u8 0) }, ?_⟩
+  change ExS Gen.prog s Gen.shogi_make_move.body (.ret (some (u8 0)))
+    { s3 with mem := sF.mem, locals := s3.locals.upd 3 (u8 0) }
+  dsimp [Gen.shogi_make_move]
+  exact ExS.seq hset2 (ExS.seq halloc (ExS.seq hmemcpy (ExS.seq hcall' hret)))
