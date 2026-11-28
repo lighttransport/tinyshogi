@@ -3,6 +3,7 @@
   `shogi_repetition_result` (fid 51). Axiom-clean.
 -/
 import Shogi.C.Proofs.MakeMove
+import Shogi.GameTheorems
 set_option maxRecDepth 1000000
 set_option maxHeartbeats 800000
 open MiniC Shogi Shogi.C Shogi.C.Proofs
@@ -67,3 +68,22 @@ theorem noCollision_init (K : Keys) (p : Position) : NoCollision K (Game.init p)
   simp [Game.init] at he
   subst e
   rfl
+
+theorem occurrences_nil_of_no_key (g : Game)
+    (h : ∀ e ∈ g.history, e.key ≠ g.pos.key) : g.occurrences = [] := by
+  unfold Game.occurrences
+  rw [List.map_eq_nil_iff]
+  rw [List.eq_nil_iff_forall_not_mem]
+  intro p hp
+  rcases p with ⟨e, i⟩
+  simp only [List.mem_filter, List.mem_zipIdx] at hp
+  have hzi := List.mem_zipIdx' hp.1
+  have hemem : e ∈ g.history := by rw [hzi.2]; exact List.getElem_mem hzi.1
+  have he := h e hemem
+  simp [he] at hp
+
+theorem repetition_none_of_no_key (g : Game)
+    (h : ∀ e ∈ g.history, e.key ≠ g.pos.key) : g.repetition = none := by
+  apply Game.repetition_none_of_lt_four
+  rw [occurrences_nil_of_no_key g h]
+  simp
