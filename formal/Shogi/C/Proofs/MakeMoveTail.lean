@@ -135,7 +135,8 @@ theorem makeMove_side_store {s : State} {posBlock side : Nat} {B : Block}
       (.cast ⟨32, false⟩ (.bin .bxor (some ⟨32, false⟩)
         (.load (.int ⟨32, false⟩) (.field (.var 0) 96))
         (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1)))))) .normal s' ∧
-      s'.mem posBlock = some (B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100) := by
+      s'.mem posBlock = some (B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100) ∧
+      s'.locals 0 = s.locals 0 ∧ s'.ro = s.ro := by
   have hp : EvE Gen.prog s (.field (.var 0) 96) (.ptr posBlock 96) := by
     exact EvE.field (EvE.var hl0) (by simp [ptrAddN, posPtr', hpos, hBlen]; omega)
   have hconst : EvE Gen.prog s (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))) (u32 1) := by
@@ -156,7 +157,7 @@ theorem makeMove_side_store {s : State} {posBlock side : Nat} {B : Block}
   let s' : State := { s with mem := (s.mem.write posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1))) }
   have hbs : (encodeLE (IntTy.u32).bytes (side ^^^ 1)).length = 4 := by
     simp [encodeLE, IntTy.bytes, IntTy.u32]
-  refine ⟨s', ?_, ?_⟩
+  refine ⟨s', ?_, ?_, rfl, rfl⟩
   · exact ExS.store hp hev hro (by
       change writeBytes s.mem posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1)) = .ok s'.mem
       unfold writeBytes
@@ -768,3 +769,48 @@ theorem fullRel_init_of_fields (K : Keys) {M : Mem} {b : Nat} {p : Position}
     have hj0 : j = 0 := by simp [Game.init] at hj1; omega
     subst j
     simpa [Game.init] using hck
+
+theorem makeMove_hash_xor_store {s : State} {posBlock hash key : Nat} {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
+    (hpos : s.mem posBlock = some B) (hfit : 104 + 8 ≤ B.length)
+    (hhash : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 104))
+      (.int IntTy.u64 hash)) (hnew : hash ^^^ key < 2 ^ 64)
+    (hkey : load s.mem (.int ⟨64, false⟩) (.ptr 8199 0) = .ok (.int IntTy.u64 key)) :
+    ∃ s', ExS Gen.prog s (.store (.int ⟨64, false⟩) (.field (.var 0) 104)
+      (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
+        (.load (.int ⟨64, false⟩) (.field (.var 0) 104))
+        (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0)))))) .normal s' ∧
+      s'.mem posBlock = some (B.take 104 ++ encodeLE 8 (hash ^^^ key) ++ B.drop 112) := by
+  have hp : EvE Gen.prog s (.field (.var 0) 104) (.ptr posBlock 104) := by
+    exact EvE.field (EvE.var hl0) (by
+      have : 104 ≤ B.length := by omega
+      simpa [ptrAddN, posPtr', hpos] using this)
+  have hpG : EvE Gen.prog s (.const (.ptr 8199 0)) (.ptr 8199 0) := EvE.const _
+  have hloadKey : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0)))
+      (.int IntTy.u64 key) := EvE.load hpG hkey
+  have hxor : EvE Gen.prog s (.bin .bxor (some ⟨64, false⟩)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 104))
+      (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0)))) (.int IntTy.u64 (hash ^^^ key)) := by
+    apply EvE.bin hhash hloadKey
+    simp [evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.u64, IntTy.modulus, boolVal,
+      Nat.mod_eq_of_lt hnew]
+  have hev : EvE Gen.prog s (.cast ⟨64, false⟩ (.bin .bxor (some ⟨64, false⟩)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 104))
+      (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))))) (.int IntTy.u64 (hash ^^^ key)) := by
+    exact EvE.cast hxor (by simp [evalCast, IntTy.u64, IntTy.modulus,
+      Nat.mod_eq_of_lt hnew])
+  let s' : State := { s with mem := (s.mem.write posBlock 104 (encodeLE (IntTy.u64).bytes (hash ^^^ key))) }
+  have hbs : (encodeLE (IntTy.u64).bytes (hash ^^^ key)).length = 8 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u64]
+  refine ⟨s', ?_, ?_⟩
+  · exact ExS.store hp hev hro (by
+      change writeBytes s.mem posBlock 104 (encodeLE (IntTy.u64).bytes (hash ^^^ key)) = .ok s'.mem
+      unfold writeBytes
+      rw [hpos]
+      simp only
+      rw [if_pos (by omega)]
+      simp [s', Mem.write, hpos, IntTy.u64, IntTy.bytes])
+  · change s'.mem posBlock = _
+    rw [show s'.mem posBlock = B.take 104 ++ encodeLE 8 (hash ^^^ key) ++ B.drop (104 + 8) by
+      simpa [s', hbs, IntTy.u64, IntTy.bytes, encodeLE] using
+        write_some2 posBlock 104 (encodeLE (IntTy.u64).bytes (hash ^^^ key)) hpos]
