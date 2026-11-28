@@ -43,3 +43,7 @@ theorem points_eq_five_iff (t : PieceType) :
 theorem points_pos (t : PieceType) : 0 < Position.points t := by
   generalize h : t.unpromote = u
   cases u <;> simp [Position.points, h]
+
+theorem declarationWin_false_of_no_king (p : Position) (c : Color)
+    (h : p.kingSquare c = none) : p.declarationWin c = false := by
+  simp [Position.declarationWin, h]
