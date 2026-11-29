@@ -136,3 +136,30 @@ theorem repetition_whiteWin_of (g : Game)
   rw [if_neg (by omega : ¬ g.occurrences.length < 4)]
   dsimp
   rw [if_pos hb]
+
+theorem repetition_blackWin_of (g : Game)
+    (hocc : 4 ≤ g.occurrences.length)
+    (hb : (!(List.filter (fun x => x.mover == some .black)
+        (g.history.drop (g.occurrences[g.occurrences.length - 4]! + 1))).isEmpty &&
+      (List.filter (fun x => x.mover == some .black)
+        (g.history.drop (g.occurrences[g.occurrences.length - 4]! + 1))).all
+        (fun x => x.check)) = false)
+    (hw : (!(List.filter (fun x => x.mover == some .white)
+        (g.history.drop (g.occurrences[g.occurrences.length - 4]! + 1))).isEmpty &&
+      (List.filter (fun x => x.mover == some .white)
+        (g.history.drop (g.occurrences[g.occurrences.length - 4]! + 1))).all
+        (fun x => x.check)) = true) :
+    g.repetition = some .blackWin := by
+  unfold Game.repetition
+  rw [if_neg (by omega : ¬ g.occurrences.length < 4)]
+  dsimp
+  have hb' : ¬ ((!(List.filter (fun x => x.mover == some .black)
+        (g.history.drop (g.occurrences[g.occurrences.length - 4]! + 1))).isEmpty &&
+      (List.filter (fun x => x.mover == some .black)
+        (g.history.drop (g.occurrences[g.occurrences.length - 4]! + 1))).all
+        (fun x => x.check)) = true) := by
+    intro hc
+    rw [hb] at hc
+    cases hc
+  rw [if_neg hb']
+  rw [if_pos hw]
