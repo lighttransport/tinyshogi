@@ -110,3 +110,16 @@ theorem result_of_no_legal (g : Game)
 theorem result_of_repetition (g : Game) (r : Result)
     (hrep : g.repetition = some r) : g.result = r := by
   simp [Game.result, hrep]
+
+theorem repetition_draw_of (g : Game)
+    (hocc : 4 ≤ g.occurrences.length)
+    (hb : ¬ ((∃ x, x ∈ g.history.drop (g.occurrences[g.occurrences.length - 4]?.getD 0 + 1) ∧
+        x.mover = some .black) ∧
+      ∀ x, x ∈ g.history.drop (g.occurrences[g.occurrences.length - 4]?.getD 0 + 1) → (¬ x.mover = some .black ∨ x.check = true)))
+    (hw : ¬ ((∃ x, x ∈ g.history.drop (g.occurrences[g.occurrences.length - 4]?.getD 0 + 1) ∧
+        x.mover = some .white) ∧
+      ∀ x, x ∈ g.history.drop (g.occurrences[g.occurrences.length - 4]?.getD 0 + 1) → (¬ x.mover = some .white ∨ x.check = true))) :
+    g.repetition = some .draw := by
+  unfold Game.repetition
+  rw [if_neg (by omega : ¬ g.occurrences.length < 4)]
+  simp [hb, hw]
