@@ -56,3 +56,14 @@ theorem declarationWin_false_of_few_camp (p : Position) (c : Color)
   · by_cases hz : inZone c (Square.row k) = true
     · simp [hz, Nat.not_le.mpr h]
     · simp [hz]
+
+theorem declarationWin_false_of_low_points (p : Position) (c : Color)
+    (h : p.declarationPoints c < if c == .black then 28 else 27) :
+    p.declarationWin c = false := by
+  unfold Position.declarationWin
+  rcases hk : p.kingSquare c with none | k
+  · simp [hk]
+  · by_cases hz : inZone c (Square.row k) = true
+    · simp [hz]
+      exact fun _ _ => by simpa [beq_iff_eq] using h
+    · simp [hz]
