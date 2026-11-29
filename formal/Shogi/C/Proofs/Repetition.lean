@@ -123,3 +123,16 @@ theorem repetition_draw_of (g : Game)
   unfold Game.repetition
   rw [if_neg (by omega : ¬ g.occurrences.length < 4)]
   simp [hb, hw]
+
+theorem repetition_whiteWin_of (g : Game)
+    (hocc : 4 ≤ g.occurrences.length)
+    (hb : (!(List.filter (fun x => x.mover == some .black)
+        (g.history.drop (g.occurrences[g.occurrences.length - 4]! + 1))).isEmpty &&
+      (List.filter (fun x => x.mover == some .black)
+        (g.history.drop (g.occurrences[g.occurrences.length - 4]! + 1))).all
+        (fun x => x.check)) = true) :
+    g.repetition = some .whiteWin := by
+  unfold Game.repetition
+  rw [if_neg (by omega : ¬ g.occurrences.length < 4)]
+  dsimp
+  rw [if_pos hb]
