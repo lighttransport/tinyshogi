@@ -67,3 +67,13 @@ theorem declarationWin_false_of_low_points (p : Position) (c : Color)
     · simp [hz]
       exact fun _ _ => by simpa [beq_iff_eq] using h
     · simp [hz]
+
+theorem declarationWin_true_of (p : Position) (c : Color) (k : Square)
+    (hk : p.kingSquare c = some k) (hz : inZone c (Square.row k) = true)
+    (hnc : p.inCheck c = false) (hcnt : 10 ≤ (p.campPieces c).length)
+    (hpts : (if c == .black then 28 else 27) ≤ p.declarationPoints c) :
+    p.declarationWin c = true := by
+  unfold Position.declarationWin
+  rw [hk]
+  simp [hz, hnc, hcnt]
+  simpa [beq_iff_eq] using hpts
