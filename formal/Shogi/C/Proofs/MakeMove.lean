@@ -206,3 +206,10 @@ theorem makeMoveEarly_false_of_fields {s : State}
           (.const (.int ⟨32, false⟩ 1))))) (boolVal false) :=
     EvE.lor_false h012 (by simp [truthy, boolVal]) h3 (by simp [truthy, boolVal])
   exact EvE.lor_false h0123 (by simp [truthy, boolVal]) h4 (by simp [truthy, boolVal])
+
+theorem makeMoveEarlyIte_skip {s : State}
+    (hcond : EvE Gen.prog s makeMoveEarlyCond (boolVal false)) :
+    ExS Gen.prog s makeMoveEarlyIte .normal s := by
+  unfold makeMoveEarlyIte
+  apply ExS.ite (bc := false) hcond (by simp [truthy, boolVal])
+  exact ExS.skip
