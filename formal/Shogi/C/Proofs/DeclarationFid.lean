@@ -77,3 +77,30 @@ theorem declarationWin_true_of (p : Position) (c : Color) (k : Square)
   rw [hk]
   simp [hz, hnc, hcnt]
   simpa [beq_iff_eq] using hpts
+
+theorem declarationEarly_false_of_valid {s : State} {c : Nat} {b o : Nat}
+    (hl0 : s.locals 0 = some (.ptr b o)) (hl1 : s.locals 1 = some (u32 c))
+    (hc0 : c = 0) (hc32 : c < 2 ^ 32) : EvE Gen.prog s declarationEarlyCond (boolVal false) := by
+  unfold declarationEarlyCond
+  have hA : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  have ec0 : EvE Gen.prog s (.cast ⟨32, false⟩ (.var 1)) (u32 c) :=
+    EvE.cast (EvE.var hl1) (by simp [evalCast, u32, IntTy.u32, IntTy.modulus, Nat.mod_eq_of_lt hc32])
+  have ecZ : EvE Gen.prog s (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0))) (u32 0) := by
+    apply EvE_of_eval (n := 2)
+    simp [evalExpr, evalCast, u32, IntTy.u32, IntTy.wrap, IntTy.modulus, IntTy.toInt]
+  have hne0 : EvE Gen.prog s (.bin .ne (some ⟨32, false⟩)
+      (.cast ⟨32, false⟩ (.var 1)) (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0))))
+      (boolVal false) := by
+    apply EvE.bin ec0 ecZ
+    simp [evalBin, isPtr, evalBinInt, binInt, intOf, u32, IntTy.u32, boolVal, hc0]
+  have hB : EvE Gen.prog s (.land
+      (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 1))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0))))
+      (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 1))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))))) (boolVal false) := by
+    apply EvE.land_false hne0
+    simp [truthy, boolVal]
+  apply EvE.lor_false hA (by simp [truthy, boolVal]) hB
+  simp [truthy, boolVal]
