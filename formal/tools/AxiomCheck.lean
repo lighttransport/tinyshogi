@@ -3,6 +3,32 @@
    Quot.sound (in particular `sorryAx` or `Lean.ofReduceBool`). -/
 import Shogi
 import Shogi.C.Proofs.StepPieceAttacksSpec
+import Lean
+open Lean
+
+/- Automatically audit every declaration in the `Shogi`/`MiniC` namespaces
+   (F9): unlike the hand-maintained `#print axioms` list below, this catches
+   newly added theorems without an edit here. Root-level helpers from the
+   project are still covered by the explicit list. -/
+run_cmd do
+  let env ← getEnv
+  let allowed : NameSet := {`propext, `Classical.choice, `Quot.sound}
+  let mut bad : Array (Name × Name) := Array.empty
+  let mut cnt : Nat := 0
+  for (n, _ci) in env.constants.toList do
+    if n.getRoot = `Shogi || n.getRoot = `MiniC then
+      cnt := cnt + 1
+      let axs ← collectAxioms n
+      for a in axs do
+        if !allowed.contains a then
+          bad := bad.push (n, a)
+  logInfo ("axiomcheck: scanned " ++ toString cnt ++ " Shogi/MiniC declarations, " ++
+    toString bad.size ++ " use a non-standard axiom")
+  for (n, a) in bad do
+    logInfo ("  " ++ toString n ++ " depends on " ++ toString a)
+  if !bad.isEmpty then
+    throwError "axiomcheck: non-standard axiom in a Shogi/MiniC declaration"
+
 #print axioms Shogi.Usi.parse_print
 #print axioms Shogi.Usi.square_fileRank
 #print axioms Shogi.PieceType.handIndex_ofHandIndex
