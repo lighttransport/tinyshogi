@@ -789,7 +789,8 @@ theorem makeMove_hash_xor_store {s : State} {posBlock hash key : Nat} {B : Block
         (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))))))) .normal s' ∧
       s'.mem posBlock = some (B.take 104 ++ encodeLE 8 (hash ^^^ key) ++ B.drop 112) ∧
       readBytes s'.mem posBlock 96 4 = readBytes s.mem posBlock 96 4 ∧
-      readBytes s'.mem posBlock 104 8 = .ok (encodeLE 8 (hash ^^^ key)) := by
+      readBytes s'.mem posBlock 104 8 = .ok (encodeLE 8 (hash ^^^ key)) ∧
+      readBytes s'.mem posBlock 96 4 = readBytes s.mem posBlock 96 4 := by
   have hp : EvE Gen.prog s (.field (.var 0) 104) (.ptr posBlock 104) := by
     exact EvE.field (EvE.var hl0) (by
       have : 104 ≤ B.length := by omega
@@ -833,7 +834,7 @@ theorem makeMove_hash_xor_store {s : State} {posBlock hash key : Nat} {B : Block
       simp [IntTy.u64, IntTy.bytes]
     rw [htake] at hw
     simpa [IntTy.u64, IntTy.bytes] using hw
-  refine ⟨s', ?_, ?_, hread96, hread104⟩
+  refine ⟨s', ?_, ?_, hread96, hread104, hread96⟩
   · exact ExS.store hp hev hro (by
       change writeBytes s.mem posBlock 104 (encodeLE (IntTy.u64).bytes (hash ^^^ key)) = .ok s'.mem
       unfold writeBytes
@@ -948,7 +949,7 @@ theorem search_null_move_success {s : State} {posBlock side hash key : Nat} {B :
   have hread96H : readBytes s2.mem posBlock 96 4 = readBytes s1.mem posBlock 96 4 := by
     exact hs2.2.2.1
   have hread104H : readBytes s2.mem posBlock 104 8 = .ok (encodeLE 8 (hash ^^^ key)) := by
-    exact hs2.2.2.2
+    exact hs2.2.2.2.1
   refine ⟨s2, ?_, ?_, ?_⟩
   · simpa [Gen.shogi_search_null_move, evalCast, u32, IntTy.u32, IntTy.u64] using
       (ExS.seq hskip (ExS.seq hstS hstH))
