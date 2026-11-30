@@ -163,3 +163,20 @@ theorem repetition_blackWin_of (g : Game)
     cases hc
   rw [if_neg hb']
   rw [if_pos hw]
+
+theorem repetition_result_reject {s : State}
+    (hcond : EvE Gen.prog s repetitionEarlyCond (boolVal true)) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_repetition_result.body (.ret (some (u8 0))) sF := by
+  have hite : ExS Gen.prog s (.ite repetitionEarlyCond
+      (.ret (some (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+        (.const (.int ⟨32, true⟩ 0)) (.const (.int ⟨32, true⟩ 0)))))) .skip)
+      (.ret (some (u8 0))) s := by
+    apply ExS.ite (bc := true) hcond (by simp [truthy, boolVal])
+    apply ExS.ret
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
+      IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
+  refine ⟨s, ?_⟩
+  change ExS Gen.prog s Gen.shogi_repetition_result.body (.ret (some (u8 0))) s
+  dsimp [Gen.shogi_repetition_result]
+  exact ExS.seq_ret hite
