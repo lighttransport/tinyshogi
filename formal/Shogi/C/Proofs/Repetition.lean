@@ -225,3 +225,24 @@ theorem repetitionEarly_false_of_valid {s : State} {posBlock resBlock : Nat} {B 
       (.bin .eq none (.var 1) (.const .null))) (boolVal false) := by
     exact EvE.lor_false hA (by simp [truthy, boolVal]) hA' (by simp [truthy, boolVal])
   exact EvE.lor_false hAB (by simp [truthy, boolVal]) hC (by simp [truthy, boolVal])
+
+theorem occurrences_of_key (g : Game) {i : Nat} (hi : i < g.history.length)
+    (hkey : (g.history.get ⟨i, hi⟩).key = g.pos.key) : i ∈ g.occurrences := by
+  unfold Game.occurrences
+  rw [List.mem_map]
+  refine ⟨(g.history.get ⟨i, hi⟩, i), ?_, rfl⟩
+  rw [List.mem_filter]
+  constructor
+  · rw [List.mk_mem_zipIdx_iff_getElem?]
+    simp [hi]
+  · simpa [hkey]
+
+theorem occurrences_nodup (g : Game) : g.occurrences.Nodup := by
+  unfold Game.occurrences
+  unfold List.Nodup
+  rw [List.pairwise_map]
+  have hidx : g.history.zipIdx.Pairwise (fun a b : Entry × Nat => a.2 ≠ b.2) := by
+    rw [← List.pairwise_map]
+    rw [List.zipIdx_map_snd]
+    exact List.nodup_range' 1
+  exact List.Pairwise.filter _ hidx
