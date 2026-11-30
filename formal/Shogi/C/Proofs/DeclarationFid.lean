@@ -104,3 +104,56 @@ theorem declarationEarly_false_of_valid {s : State} {c : Nat} {b o : Nat}
     simp [truthy, boolVal]
   apply EvE.lor_false hA (by simp [truthy, boolVal]) hB
   simp [truthy, boolVal]
+
+theorem declarationEarly_true_of_bad_color {s : State} {c b o : Nat}
+    (hl0 : s.locals 0 = some (.ptr b o)) (hl1 : s.locals 1 = some (u32 c))
+    (hc : 2 ≤ c) (hc32 : c < 2 ^ 32) :
+    EvE Gen.prog s declarationEarlyCond (boolVal true) := by
+  unfold declarationEarlyCond
+  have hA : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  have ec0 : EvE Gen.prog s (.cast ⟨32, false⟩ (.var 1)) (u32 c) :=
+    EvE.cast (EvE.var hl1) (by simp [evalCast, u32, IntTy.u32, IntTy.modulus, Nat.mod_eq_of_lt hc32])
+  have ecZ : EvE Gen.prog s (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0))) (u32 0) := by
+    apply EvE_of_eval (n := 2)
+    simp [evalExpr, evalCast, u32, IntTy.u32, IntTy.wrap, IntTy.modulus, IntTy.toInt]
+  have ecOne : EvE Gen.prog s (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))) (u32 1) := by
+    apply EvE_of_eval (n := 2)
+    simp [evalExpr, evalCast, u32, IntTy.u32, IntTy.wrap, IntTy.modulus, IntTy.toInt]
+  have hc_ne0 : ¬ c = 0 := by omega
+  have hc_ne1 : ¬ c = 1 := by omega
+  have hne0 : EvE Gen.prog s (.bin .ne (some ⟨32, false⟩)
+      (.cast ⟨32, false⟩ (.var 1)) (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0))))
+      (boolVal true) := by
+    apply EvE.bin ec0 ecZ
+    simp [evalBin, isPtr, evalBinInt, binInt, intOf, u32, IntTy.u32, boolVal, hc_ne0, Nat.mod_eq_of_lt hc32]
+  have hne1 : EvE Gen.prog s (.bin .ne (some ⟨32, false⟩)
+      (.cast ⟨32, false⟩ (.var 1)) (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))))
+      (boolVal true) := by
+    refine EvE.bin ec0 ecOne ?_
+    simp [evalBin, isPtr, evalBinInt, binInt, intOf, u32, IntTy.u32, boolVal, hc_ne1, Nat.mod_eq_of_lt hc32]
+  have hB : EvE Gen.prog s (.land
+      (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 1))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0))))
+      (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 1))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))))) (boolVal true) := by
+    exact EvE.land_true hne0 (by simp [truthy, boolVal]) hne1 (by simp [truthy, boolVal])
+  exact EvE.lor_false hA (by simp [truthy, boolVal]) hB (by simp [truthy, boolVal])
+
+theorem declaration_result_reject {s : State}
+    (hcond : EvE Gen.prog s declarationEarlyCond (boolVal true)) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_is_declaration_win.body (.ret (some (u8 0))) sF := by
+  have hite : ExS Gen.prog s (.ite declarationEarlyCond
+      (.ret (some (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+        (.const (.int ⟨32, true⟩ 0)) (.const (.int ⟨32, true⟩ 0)))))) .skip)
+      (.ret (some (u8 0))) s := by
+    apply ExS.ite (bc := true) hcond (by simp [truthy, boolVal])
+    apply ExS.ret
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
+      IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
+  refine ⟨s, ?_⟩
+  change ExS Gen.prog s Gen.shogi_is_declaration_win.body (.ret (some (u8 0))) s
+  dsimp [Gen.shogi_is_declaration_win]
+  exact ExS.seq_ret hite
