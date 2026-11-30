@@ -154,3 +154,55 @@ theorem make_move_internal_null_reject {s : State} {posBlock n : Nat} {B : Block
     makeMoveEarlyIte_null hl0s3
   refine ⟨s3, ?_⟩
   exact ExS.seq hset4 (ExS.seq halloc (ExS.seq hmemcpy (ExS.seq_ret hite3)))
+
+/-- The early-reject condition of fid 41 is false when its five component
+    tests are false. This is the success-path counterpart of
+    `makeMoveEarly_null`. -/
+theorem makeMoveEarly_false_of_fields {s : State}
+    (h0 : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal false))
+    (h1 : EvE Gen.prog s (.bin .ge (some ⟨32, true⟩)
+      (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 1) 1)))
+      (.const (.int ⟨32, true⟩ 81))) (boolVal false))
+    (h2 : EvE Gen.prog s (.land
+      (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0))))
+      (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))))) (boolVal false))
+    (h3 : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 100))
+      (.bin .add (some ⟨32, false⟩) (.bin .mul (some ⟨32, false⟩)
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 2147483647))) (.const (.int ⟨32, false⟩ 2)))
+        (.const (.int ⟨32, false⟩ 1)))) (boolVal false))
+    (h4 : EvE Gen.prog s (.bin .gt (some ⟨64, false⟩)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 4096)))) (boolVal false)) :
+    EvE Gen.prog s makeMoveEarlyCond (boolVal false) := by
+  unfold makeMoveEarlyCond
+  have h01 : EvE Gen.prog s (.lor
+      (.bin .eq none (.var 0) (.const .null))
+      (.bin .ge (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 1) 1)))
+        (.const (.int ⟨32, true⟩ 81)))) (boolVal false) :=
+    EvE.lor_false h0 (by simp [truthy, boolVal]) h1 (by simp [truthy, boolVal])
+  have h012 : EvE Gen.prog s (.lor
+      (.lor (.bin .eq none (.var 0) (.const .null))
+        (.bin .ge (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 1) 1)))
+          (.const (.int ⟨32, true⟩ 81))))
+      (.land (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0))))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+          (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1)))))) (boolVal false) :=
+    EvE.lor_false h01 (by simp [truthy, boolVal]) h2 (by simp [truthy, boolVal])
+  have h0123 : EvE Gen.prog s (.lor
+      (.lor (.lor (.bin .eq none (.var 0) (.const .null))
+        (.bin .ge (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 1) 1)))
+          (.const (.int ⟨32, true⟩ 81))))
+        (.land (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+          (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0))))
+          (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+            (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))))))
+      (.bin .eq (some ⟨32, false⟩) (.load (.int ⟨32, false⟩) (.field (.var 0) 100))
+        (.bin .add (some ⟨32, false⟩) (.bin .mul (some ⟨32, false⟩)
+          (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 2147483647))) (.const (.int ⟨32, false⟩ 2)))
+          (.const (.int ⟨32, false⟩ 1))))) (boolVal false) :=
+    EvE.lor_false h012 (by simp [truthy, boolVal]) h3 (by simp [truthy, boolVal])
+  exact EvE.lor_false h0123 (by simp [truthy, boolVal]) h4 (by simp [truthy, boolVal])
