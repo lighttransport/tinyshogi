@@ -246,3 +246,24 @@ theorem occurrences_nodup (g : Game) : g.occurrences.Nodup := by
     rw [List.zipIdx_map_snd]
     exact List.nodup_range' 1
   exact List.Pairwise.filter _ hidx
+
+/-- Unfold `Game.result` into its four cases. -/
+theorem result_cases (g : Game) :
+    (g.repetition = none → g.pos.declarationWin g.pos.side = true →
+      g.result = Result.winFor g.pos.side) ∧
+    (g.repetition = none → g.pos.declarationWin g.pos.side = false →
+      g.pos.legalMoves.isEmpty = true → g.result = Result.winFor g.pos.side.opp) ∧
+    (g.repetition = none → g.pos.declarationWin g.pos.side = false →
+      g.pos.legalMoves.isEmpty = false → g.result = .ongoing) ∧
+    (∀ r, g.repetition = some r → g.result = r) := by
+  constructor
+  · intro hrep hdecl
+    exact result_of_declaration g hrep hdecl
+  constructor
+  · intro hrep hdecl hlegal
+    exact result_of_no_legal g hrep hdecl hlegal
+  constructor
+  · intro hrep hdecl hlegal
+    exact result_ongoing_of g hrep hdecl hlegal
+  · intro r hrep
+    exact result_of_repetition g r hrep
