@@ -1047,3 +1047,39 @@ theorem shogi_make_move_null_wrapper {s : State} {m : Mem} {posBlock moveBlock n
     { s3 with mem := sF.mem, locals := s3.locals.upd 3 (u8 0) }
   dsimp [Gen.shogi_make_move]
   exact ExS.seq hset2 (ExS.seq halloc (ExS.seq hmemcpy (ExS.seq hcall' hret)))
+
+theorem side_store_length (B : List UInt8) (side : Nat) (hfit : 100 ≤ B.length) :
+  (B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100).length = B.length := by
+  have hbs : (encodeLE 4 (side ^^^ 1)).length = 4 := by simp [encodeLE]
+  simp [List.length_append, List.length_take, Nat.min_eq_left (by omega : 96 ≤ B.length), hbs]
+  omega
+
+theorem side_store_readBytes_facts {s : State} {posBlock side : Nat} {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
+    (hpos : s.mem posBlock = some B) (hfit : 100 ≤ B.length) (hfit112 : 112 ≤ B.length)
+    (hside : side < 2 ^ 32) (hside' : side ^^^ 1 < 2 ^ 32)
+    (hload : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side)) :
+    ∃ s', ExS Gen.prog s (.store (.int ⟨32, false⟩) (.field (.var 0) 96)
+      (.cast ⟨32, false⟩ (.bin .bxor (some ⟨32, false⟩)
+        (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1)))))) .normal s' ∧
+      readBytes s'.mem posBlock 96 4 = .ok (encodeLE 4 (side ^^^ 1)) ∧
+      readBytes s'.mem posBlock 104 8 = readBytes s.mem posBlock 104 8 := by
+  obtain ⟨s', hh⟩ := makeMove_side_store hl0 hro hpos hfit hside hside' hload
+  have hst := hh.1
+  have hblock : s'.mem posBlock = some (B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100) := hh.2.1
+  have hframe : ∀ x, x ≠ posBlock → s'.mem x = s.mem x := hh.2.2.2.2
+  refine ⟨s', hst, ?_, ?_⟩
+  · unfold readBytes
+    rw [hblock]
+    simp only
+    rw [if_pos (by
+      rw [side_store_length B side hfit]
+      omega)]
+    exact congrArg Res.ok (read96_after_side B side hfit)
+  · unfold readBytes
+    rw [hblock, hpos]
+    simp only
+    rw [if_pos (by have hlen := side_store_length B side hfit; omega)]
+    rw [if_pos hfit112]
+    rw [drop104_of_side_store B side hfit]
