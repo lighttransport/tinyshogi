@@ -1084,3 +1084,20 @@ theorem side_store_readBytes_facts {s : State} {posBlock side : Nat} {B : Block}
     rw [if_pos (by have hlen := side_store_length B side hfit; omega)]
     rw [if_pos hfit112]
     rw [drop104_of_side_store B side hfit]
+
+theorem unmake_result_reject {s : State}
+    (hcond : EvE Gen.prog s unmakeEarlyCond (boolVal true)) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_unmake_move.body (.ret (some (u8 0))) sF := by
+  have hite : ExS Gen.prog s (.ite unmakeEarlyCond
+      (.ret (some (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+        (.const (.int ⟨32, true⟩ 0)) (.const (.int ⟨32, true⟩ 0)))))) .skip)
+      (.ret (some (u8 0))) s := by
+    apply ExS.ite (bc := true) hcond (by simp [truthy, boolVal])
+    apply ExS.ret
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
+      IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
+  refine ⟨s, ?_⟩
+  change ExS Gen.prog s Gen.shogi_unmake_move.body (.ret (some (u8 0))) s
+  dsimp [Gen.shogi_unmake_move]
+  exact ExS.seq_ret hite
