@@ -1631,4 +1631,16 @@ theorem reset_history_tail_refines (K : Keys) {M : Mem} (hZ : ZobristIn M K)
   · simpa [s7] using (history_writes_facts hm hWlen hash).2.2.2.1
   · simpa [s7] using (history_writes_facts hm hWlen hash).2.2.2.2
   · simpa [s7, resetTailBlock, B1, B2, B3, B4, B5, hash] using hM5
+
+/-- A legal game step flips the side to move. -/
+theorem Game.play_side' {g : Game} {m : Move} {g' : Game} (h : Game.play g m = some g') :
+    g'.pos.side = g.pos.side.opp := by
+  rw [Game.play_pos h]
+  simp [Position.play]
+
+/-- A legal game step increments the move number by one. -/
+theorem Game.play_moveNumber' {g : Game} {m : Move} {g' : Game}
+    (h : Game.play g m = some g') : g'.pos.moveNumber = g.pos.moveNumber + 1 := by
+  rw [Game.play_pos h]
+  simp [Position.play]
 end Shogi.C.Proofs
