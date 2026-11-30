@@ -180,3 +180,48 @@ theorem repetition_result_reject {s : State}
   change ExS Gen.prog s Gen.shogi_repetition_result.body (.ret (some (u8 0))) s
   dsimp [Gen.shogi_repetition_result]
   exact ExS.seq_ret hite
+
+theorem ev_histlen_le4096 {s : State} {posBlock : Nat} {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hpos : s.mem posBlock = some B) (hB : B.length = 41088)
+    (hle : decodeLE ((B.drop 41080).take 8) ≤ 4096) :
+    EvE Gen.prog s (.bin .gt (some ⟨64, false⟩)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 4096)))) (boolVal false) := by
+  have hp : EvE Gen.prog s (.field (.var 0) 41080) (.ptr posBlock 41080) := by
+    exact EvE.field (EvE.var hl0) (by simp [ptrAddN, posPtr', hpos, hB])
+  have hload : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.int ⟨64, false⟩ (decodeLE ((B.drop 41080).take 8))) := by
+    apply EvE.load hp
+    simp [load, readBytes, hpos, hB, Ty.size, IntTy.bytes]
+  have hconst : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 4096)))
+      (.int ⟨64, false⟩ 4096) := by
+    apply EvE_of_eval (n := 2)
+    simp [evalExpr, evalCast, IntTy.u64, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt,
+      show ¬ (2147483648 ≤ 4096) by omega,
+      Nat.mod_eq_of_lt (by omega : 4096 < 2 ^ 64)]
+  apply EvE.bin hload hconst
+  simp [evalBin, isPtr, evalBinInt, binInt, intOf, boolVal, hle, IntTy.u64]
+
+theorem repetitionEarly_false_of_valid {s : State} {posBlock resBlock : Nat} {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' resBlock))
+    (hpos : s.mem posBlock = some B) (hB : B.length = 41088)
+    (hle : decodeLE ((B.drop 41080).take 8) ≤ 4096) :
+    EvE Gen.prog s repetitionEarlyCond (boolVal false) := by
+  unfold repetitionEarlyCond
+  have hA : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal, posPtr']
+  have hA' : EvE Gen.prog s (.bin .eq none (.var 1) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl1, boolVal, posPtr']
+  have hC : EvE Gen.prog s (.bin .gt (some ⟨64, false⟩)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 4096)))) (boolVal false) :=
+    ev_histlen_le4096 hl0 hpos hB hle
+  have hAB : EvE Gen.prog s (.lor
+      (.bin .eq none (.var 0) (.const .null))
+      (.bin .eq none (.var 1) (.const .null))) (boolVal false) := by
+    exact EvE.lor_false hA (by simp [truthy, boolVal]) hA' (by simp [truthy, boolVal])
+  exact EvE.lor_false hAB (by simp [truthy, boolVal]) hC (by simp [truthy, boolVal])
