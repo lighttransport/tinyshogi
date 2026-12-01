@@ -102,5 +102,14 @@ theorem play_isSome_of_legal (g : Game) (m : Move)
   · simp [h]
     simpa using hm
 
+theorem play_contains_of_some (g : Game) (m : Move) {g' : Game}
+    (h : g.play m = some g') : g.pos.legalMoves.contains m = true := by
+  simp only [Game.play] at h
+  split at h
+  · simp at h
+  · rename_i hc
+    simp at hc
+    simp_all
+
 end Game
 end Shogi
