@@ -439,6 +439,36 @@ theorem result_winFor_cases {g : Game} {c : Color} (h : g.result = Result.winFor
       · simp only [hm] at h
         cases c <;> simp [Result.winFor] at h
 
+theorem result_blackWin_cases {g : Game} (h : g.result = .blackWin) :
+    g.repetition = some .blackWin ∨
+    (g.repetition = none ∧ g.pos.declarationWin g.pos.side = true ∧ g.pos.side = .black) ∨
+    (g.repetition = none ∧ g.pos.declarationWin g.pos.side = false ∧ g.pos.legalMoves.isEmpty = true ∧ g.pos.side = .white) := by
+  have := result_winFor_cases (c := .black) (by simpa [Result.winFor] using h)
+  rcases this with h1 | h2 | h3
+  · left; simpa [Result.winFor] using h1
+  · right; left
+    rcases h2 with ⟨hr, hd, hc⟩
+    exact ⟨hr, hd, hc.symm⟩
+  · right; right
+    rcases h3 with ⟨hr, hd, hm, hc⟩
+    refine ⟨hr, hd, hm, ?_⟩
+    revert hc; cases g.pos.side <;> simp [Color.opp] <;> intro hc <;> cases hc <;> rfl
+
+theorem result_whiteWin_cases {g : Game} (h : g.result = .whiteWin) :
+    g.repetition = some .whiteWin ∨
+    (g.repetition = none ∧ g.pos.declarationWin g.pos.side = true ∧ g.pos.side = .white) ∨
+    (g.repetition = none ∧ g.pos.declarationWin g.pos.side = false ∧ g.pos.legalMoves.isEmpty = true ∧ g.pos.side = .black) := by
+  have := result_winFor_cases (c := .white) (by simpa [Result.winFor] using h)
+  rcases this with h1 | h2 | h3
+  · left; simpa [Result.winFor] using h1
+  · right; left
+    rcases h2 with ⟨hr, hd, hc⟩
+    exact ⟨hr, hd, hc.symm⟩
+  · right; right
+    rcases h3 with ⟨hr, hd, hm, hc⟩
+    refine ⟨hr, hd, hm, ?_⟩
+    revert hc; cases g.pos.side <;> simp [Color.opp] <;> intro hc <;> cases hc <;> rfl
+
 theorem result_blackWin_ne_ongoing {g : Game} (h : g.result = .blackWin) : g.result ≠ .ongoing := by simp [h]
 
 theorem result_whiteWin_ne_ongoing {g : Game} (h : g.result = .whiteWin) : g.result ≠ .ongoing := by simp [h]
