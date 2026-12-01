@@ -111,6 +111,15 @@ theorem play_contains_of_some (g : Game) (m : Move) {g' : Game}
     simp at hc
     simp_all
 
+theorem play_some_pos (g : Game) (m : Move) {g' : Game}
+    (h : g.play m = some g') : g'.pos = g.pos.play m := by
+  simp only [Game.play] at h
+  split at h
+  · simp at h
+  · simp only [Option.some.injEq] at h
+    subst h
+    rfl
+
 theorem init_occurrences (p : Position) : (Game.init p).occurrences = [0] := by
   simp [Game.init, Game.occurrences, Position.key]
 
