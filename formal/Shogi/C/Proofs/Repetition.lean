@@ -327,3 +327,19 @@ theorem legalMoves_length_le_7200 (p : Position) :
   have hsub := legalAux_sublist_pseudoMoves p.legalFuel p
   calc (Shogi.Position.legalAux p.legalFuel p).length ≤ p.pseudoMoves.length := hsub.length_le
     _ ≤ 7200 := pseudoMoves_le_7200 p
+
+
+theorem repetitionEarly_resultNull {s : State} {b : Nat}
+    (hl0 : s.locals 0 = some (.ptr b 0)) (hl1 : s.locals 1 = some .null) :
+    EvE Gen.prog s repetitionEarlyCond (boolVal true) := by
+  unfold repetitionEarlyCond
+  have hA : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4); simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  have hB : EvE Gen.prog s (.bin .eq none (.var 1) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4); simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl1, boolVal]
+  exact EvE.lor_true (EvE.lor_false hA (by rfl) hB (by rfl)) (by rfl)
+
+theorem repetition_result_reject_resultNull {s : State} {b : Nat}
+    (hl0 : s.locals 0 = some (.ptr b 0)) (hl1 : s.locals 1 = some .null) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_repetition_result.body (.ret (some (u8 0))) sF :=
+  repetition_result_reject (repetitionEarly_resultNull hl0 hl1)
