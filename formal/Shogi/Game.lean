@@ -89,5 +89,9 @@ def result (g : Game) : Result :=
     else if g.pos.legalMoves.isEmpty then Result.winFor g.pos.side.opp
     else .ongoing
 
+theorem init_pos (p : Position) : (init p).pos = p := rfl
+theorem init_history_length (p : Position) : (init p).history.length = 1 := rfl
+theorem init_history (p : Position) : (init p).history = [⟨p.key, none, false⟩] := rfl
+
 end Game
 end Shogi
