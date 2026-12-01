@@ -294,6 +294,15 @@ theorem Game.repetition_ne_none_of_four (g : Game) (h : 4 ≤ g.occurrences.leng
   · simp at heq
   · split at heq <;> simp at heq
 
+theorem Game.repetition_eq_none_iff (g : Game) :
+    g.repetition = none ↔ g.occurrences.length < 4 := by
+  constructor
+  · intro h
+    by_cases hc : g.occurrences.length < 4
+    · exact hc
+    · exact (Game.repetition_ne_none_of_four g (by omega) h).elim
+  · exact Game.repetition_none_of_lt_four g
+
 theorem legalAux_sublist_pseudoMoves (fuel : Nat) (p : Position) :
     List.Sublist (Shogi.Position.legalAux fuel p) (p.pseudoMoves) := by
   induction fuel with
