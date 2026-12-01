@@ -292,5 +292,26 @@ theorem result_ongoing {g : Game} (hr : g.repetition = none)
     g.result = .ongoing := by
   simp [result_no_repetition, hr, hd, hm]
 
+theorem result_eq_draw_iff (g : Game) : g.result = .draw ↔ g.repetition = some .draw := by
+  constructor
+  · intro h
+    cases hr : g.repetition with
+    | some r =>
+      have hr' := result_of_repetition hr
+      rw [hr'] at h; subst h; rfl
+    | none =>
+      have hr' := result_no_repetition hr
+      rw [hr'] at h
+      by_cases hd : g.pos.declarationWin g.pos.side = true
+      · simp only [hd, ite_true] at h
+        revert h; cases g.pos.side <;> simp [Result.winFor]
+      · simp only [hd] at h
+        by_cases hm : g.pos.legalMoves.isEmpty = true
+        · simp only [hm, ite_true] at h
+          revert h; cases g.pos.side <;> simp [Result.winFor, Color.opp]
+        · simp only [hm] at h
+          cases h
+  · intro h; exact result_draw_of_repetition h
+
 end Game
 end Shogi
