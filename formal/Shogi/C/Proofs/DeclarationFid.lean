@@ -170,3 +170,33 @@ theorem campPieces_length_le_81 (p : Position) (c : Color) :
   have h := List.length_filterMap_le (campFilter p c) (List.finRange 81)
   simp [List.length_finRange] at h
   exact h
+
+theorem gameResult52_null_mcnull {s : State} (hl0 : s.locals 0 = some .null) (hmc : s.locals 3 = some .null) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_game_result_with_moves.body (.ret (some (.int IntTy.u32 0))) sF := by
+  have hmcne : EvE Gen.prog s (.bin .ne none (.var 3) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hmc, boolVal]
+  have hfirst : ExS Gen.prog s (.ite (.bin .ne none (.var 3) (.const .null))
+      (.store (.int ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 0)))) .skip) .normal s := by
+    apply ExS.ite (bc := false) hmcne (by rfl)
+    exact ExS.skip
+  have hcond0 : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  have hcond1 : EvE Gen.prog s
+      (.lor (.lor (.bin .eq none (.var 0) (.const .null))
+                  (.bin .eq none (.var 1) (.const .null)))
+            (.bin .eq (some ⟨64, false⟩) (.var 2) (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 0))))) (boolVal true) := by
+    exact EvE.lor_true (EvE.lor_true hcond0 (by rfl)) (by rfl)
+  have hsecond : ExS Gen.prog s (.ite (.lor (.lor (.bin .eq none (.var 0) (.const .null))
+      (.bin .eq none (.var 1) (.const .null)))
+      (.bin .eq (some ⟨64, false⟩) (.var 2) (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 0)))))
+      (.ret (some (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0))))) .skip) (.ret (some (.int IntTy.u32 0))) s := by
+    apply ExS.ite (bc := true) hcond1 (by rfl)
+    apply ExS.ret
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalCast, IntTy.u32, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt]
+  refine ⟨s, ?_⟩
+  change ExS Gen.prog s Gen.shogi_game_result_with_moves.body (.ret (some (.int IntTy.u32 0))) s
+  dsimp [Gen.shogi_game_result_with_moves]
+  exact ExS.seq hfirst (ExS.seq_ret hsecond)
