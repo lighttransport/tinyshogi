@@ -389,6 +389,11 @@ theorem result_eq_draw_iff (g : Game) : g.result = .draw ↔ g.repetition = some
           cases h
   · intro h; exact result_draw_of_repetition h
 
+theorem init_result_ne_draw (p : Position) : (Game.init p).result ≠ .draw := by
+  intro h
+  have := (result_eq_draw_iff (Game.init p)).mp h
+  simp [init_repetition_none] at this
+
 theorem result_eq_ongoing_iff (g : Game) :
     g.result = .ongoing ↔ g.repetition = none ∧ g.pos.declarationWin g.pos.side = false ∧ g.pos.legalMoves.isEmpty = false := by
   constructor
