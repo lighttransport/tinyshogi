@@ -235,6 +235,16 @@ theorem play_exists_of_isSome {g : Game} {m : Move} (h : (g.play m).isSome = tru
   | none => simp [hp] at h
   | some g' => exact ⟨g', rfl⟩
 
+theorem play_some_moveNumber_lt {g g' : Game} {m : Move} (h : g.play m = some g') :
+    g.pos.moveNumber < Sfen.uintMax := by
+  have hs : (g.play m).isSome = true := by simp [h]
+  exact ((play_isSome_iff g m).mp hs).1
+
+theorem play_some_legal {g g' : Game} {m : Move} (h : g.play m = some g') :
+    g.pos.legalMoves.contains m = true := by
+  have hs : (g.play m).isSome = true := by simp [h]
+  exact ((play_isSome_iff g m).mp hs).2
+
 theorem result_of_repetition {g : Game} {r : Result} (h : g.repetition = some r) :
     g.result = r := by
   simp [Game.result, h]
