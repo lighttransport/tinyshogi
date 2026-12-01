@@ -293,3 +293,30 @@ theorem gameResult53_cap0_mcnull {s : State} {b0 b1 : Nat}
     unfold gameResultEarlyCond
     exact EvE.lor_false hcond01 (by rfl) hcond2 (by rfl) |> fun h => by simpa [boolVal] using h
   exact gameResult53_reject_mcnull hmc hcond
+
+
+theorem declarationEarly_side2 {s : State} {b : Nat}
+    (hl0 : s.locals 0 = some (.ptr b 0)) (hl1 : s.locals 1 = some (.int ⟨32, false⟩ 2)) :
+    EvE Gen.prog s declarationEarlyCond (boolVal true) := by
+  unfold declarationEarlyCond
+  have hA : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4); simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  have hne0 : EvE Gen.prog s (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 1))
+      (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0)))) (boolVal true) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, evalBinInt, binInt, isPtr, intOf, evalCast, hl1, boolVal, IntTy.wrap, IntTy.modulus, IntTy.toInt, IntTy.i32, IntTy.u32]
+  have hne1 : EvE Gen.prog s (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 1))
+      (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1)))) (boolVal true) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, evalBinInt, binInt, isPtr, intOf, evalCast, hl1, boolVal, IntTy.wrap, IntTy.modulus, IntTy.toInt, IntTy.i32, IntTy.u32]
+  have hB : EvE Gen.prog s (.land (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 1))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0))))
+      (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 1))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))))) (boolVal true) :=
+    EvE.land_true hne0 (by rfl) hne1 (by rfl)
+  exact EvE.lor_false hA (by rfl) hB (by rfl)
+
+theorem declaration_result_reject_side2 {s : State} {b : Nat}
+    (hl0 : s.locals 0 = some (.ptr b 0)) (hl1 : s.locals 1 = some (.int ⟨32, false⟩ 2)) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_is_declaration_win.body (.ret (some (u8 0))) sF :=
+  declaration_result_reject (declarationEarly_side2 hl0 hl1)
