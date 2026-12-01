@@ -423,5 +423,16 @@ theorem result_eq_ongoing_iff (g : Game) :
   · intro ⟨hr, hd, hm⟩
     exact result_ongoing hr hd hm
 
+theorem result_ongoing_repetition_none {g : Game} (h : g.result = .ongoing) : g.repetition = none :=
+  ((result_eq_ongoing_iff g).mp h).1
+
+theorem result_ongoing_declaration_false {g : Game} (h : g.result = .ongoing) :
+    g.pos.declarationWin g.pos.side = false :=
+  ((result_eq_ongoing_iff g).mp h).2.1
+
+theorem result_ongoing_legalMoves_not_empty {g : Game} (h : g.result = .ongoing) :
+    g.pos.legalMoves.isEmpty = false :=
+  ((result_eq_ongoing_iff g).mp h).2.2
+
 end Game
 end Shogi
