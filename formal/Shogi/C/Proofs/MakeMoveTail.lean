@@ -501,6 +501,30 @@ theorem undoEarly_null_reject {s : State} (hl0 : s.locals 0 = some .null) :
   simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
     IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
 
+theorem undoEarly_undoNull {s : State} {b : Nat}
+    (hl0 : s.locals 0 = some (.ptr b 0)) (hl2 : s.locals 2 = some .null) :
+    EvE Gen.prog s undoEarlyCond (boolVal true) := by
+  unfold undoEarlyCond
+  have hA : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4); simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  have hB : EvE Gen.prog s (.bin .eq none (.var 2) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4); simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl2, boolVal]
+  exact EvE.lor_false hA (by rfl) hB (by rfl)
+
+theorem undoEarly_undoNull_reject {s : State} {b : Nat}
+    (hl0 : s.locals 0 = some (.ptr b 0)) (hl2 : s.locals 2 = some .null) :
+    ExS Gen.prog s
+      (.ite undoEarlyCond
+        (.ret (some (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+          (.const (.int ⟨32, true⟩ 0)) (.const (.int ⟨32, true⟩ 0)))))) .skip)
+      (.ret (some (u8 0))) s := by
+  unfold undoEarlyCond
+  apply ExS.ite (bc := true) (undoEarly_undoNull hl0 hl2) (by simp [truthy, boolVal])
+  apply ExS.ret
+  apply EvE_of_eval (n := 4)
+  simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
+    IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
+
 /-- Early-reject condition of `shogi_unmake_move` (fid 46). -/
 def unmakeEarlyCond : Expr :=
   (.lor (.lor (.bin .eq none (.var 0) (.const .null))
@@ -643,6 +667,30 @@ theorem fastUndoEarly_null_reject {s : State} (hl0 : s.locals 0 = some .null) :
       (.ret (some (u8 0))) s := by
   unfold fastUndoEarlyCond
   apply ExS.ite (bc := true) (fastUndoEarly_null hl0) (by simp [truthy, boolVal])
+  apply ExS.ret
+  apply EvE_of_eval (n := 4)
+  simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
+    IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
+
+theorem fastUndoEarly_undoNull {s : State} {b : Nat}
+    (hl0 : s.locals 0 = some (.ptr b 0)) (hl2 : s.locals 2 = some .null) :
+    EvE Gen.prog s fastUndoEarlyCond (boolVal true) := by
+  unfold fastUndoEarlyCond
+  have hA : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4); simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  have hB : EvE Gen.prog s (.bin .eq none (.var 2) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4); simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl2, boolVal]
+  exact EvE.lor_false hA (by rfl) hB (by rfl)
+
+theorem fastUndoEarly_undoNull_reject {s : State} {b : Nat}
+    (hl0 : s.locals 0 = some (.ptr b 0)) (hl2 : s.locals 2 = some .null) :
+    ExS Gen.prog s
+      (.ite fastUndoEarlyCond
+        (.ret (some (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+          (.const (.int ⟨32, true⟩ 0)) (.const (.int ⟨32, true⟩ 0)))))) .skip)
+      (.ret (some (u8 0))) s := by
+  unfold fastUndoEarlyCond
+  apply ExS.ite (bc := true) (fastUndoEarly_undoNull hl0 hl2) (by simp [truthy, boolVal])
   apply ExS.ret
   apply EvE_of_eval (n := 4)
   simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
