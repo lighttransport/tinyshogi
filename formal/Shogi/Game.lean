@@ -144,6 +144,32 @@ theorem play_eq_none_iff (g : Game) (m : Move) :
     by_cases hm : g.pos.legalMoves.contains m = false <;>
       simp [hn, hm]
 
+theorem play_isSome_iff (g : Game) (m : Move) :
+    (g.play m).isSome = true ↔ g.pos.moveNumber < Sfen.uintMax ∧ g.pos.legalMoves.contains m = true := by
+  constructor
+  · intro hs
+    cases h : g.play m with
+    | none => simp [h] at hs
+    | some _ =>
+      have hne : g.play m ≠ none := by simp [h]
+      have hcond : ¬ (g.pos.moveNumber ≥ Sfen.uintMax ∨ g.pos.legalMoves.contains m = false) :=
+        fun hc => hne ((play_eq_none_iff g m).mpr hc)
+      refine ⟨?_, ?_⟩
+      · cases Nat.lt_or_ge g.pos.moveNumber Sfen.uintMax with
+        | inl hlt => exact hlt
+        | inr hge => exact False.elim (hcond (Or.inl hge))
+      · cases hc : g.pos.legalMoves.contains m with
+        | true => rfl
+        | false => exact False.elim (hcond (Or.inr hc))
+  · intro ⟨hn, hm⟩
+    cases h : g.play m with
+    | none =>
+      have := (play_eq_none_iff g m).mp h
+      rcases this with hge | hmc
+      · omega
+      · simp_all
+    | some _ => simp
+
 theorem result_of_repetition {g : Game} {r : Result} (h : g.repetition = some r) :
     g.result = r := by
   simp [Game.result, h]
