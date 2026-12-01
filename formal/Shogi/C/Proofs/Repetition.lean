@@ -380,3 +380,23 @@ theorem repetition_result_reject_resultNull {s : State} {b : Nat}
 theorem repetition_result_reject_null {s : State} (hl0 : s.locals 0 = some .null) :
     ∃ sF, ExS Gen.prog s Gen.shogi_repetition_result.body (.ret (some (u8 0))) sF :=
   repetition_result_reject (repetitionEarly_null hl0)
+
+theorem repetitionEarly_historyGt {s : State} {posBlock resBlock : Nat} {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hl1 : s.locals 1 = some (.ptr resBlock 0))
+    (hpos : s.mem posBlock = some B) (hB : B.length = 41088)
+    (hgt : 4096 < decodeLE ((B.drop 41080).take 8)) :
+    EvE Gen.prog s repetitionEarlyCond (boolVal true) := by
+  unfold repetitionEarlyCond
+  have hA : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4); simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, posPtr', boolVal]
+  have hB0 : EvE Gen.prog s (.bin .eq none (.var 1) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4); simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl1, boolVal]
+  have hC := ev_histlen_gt4096 hl0 hpos hB hgt
+  exact EvE.lor_false (EvE.lor_false hA (by rfl) hB0 (by rfl)) (by rfl) hC (by rfl)
+
+theorem repetition_result_reject_historyGt {s : State} {posBlock resBlock : Nat} {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hl1 : s.locals 1 = some (.ptr resBlock 0))
+    (hpos : s.mem posBlock = some B) (hB : B.length = 41088)
+    (hgt : 4096 < decodeLE ((B.drop 41080).take 8)) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_repetition_result.body (.ret (some (u8 0))) sF :=
+  repetition_result_reject (repetitionEarly_historyGt hl0 hl1 hpos hB hgt)
