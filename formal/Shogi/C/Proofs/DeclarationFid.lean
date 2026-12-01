@@ -157,3 +157,16 @@ theorem declaration_result_reject {s : State}
   change ExS Gen.prog s Gen.shogi_is_declaration_win.body (.ret (some (u8 0))) s
   dsimp [Gen.shogi_is_declaration_win]
   exact ExS.seq_ret hite
+
+def campFilter (p : Position) (c : Color) (s : Square) : Option PieceType :=
+  match p.pieceAt s with
+  | some pc => if pc.color == c && pc.type != .king && inZone c (Square.row s)
+               then some pc.type else none
+  | none => none
+
+theorem campPieces_length_le_81 (p : Position) (c : Color) :
+    (p.campPieces c).length ≤ 81 := by
+  unfold Position.campPieces
+  have h := List.length_filterMap_le (campFilter p c) (List.finRange 81)
+  simp [List.length_finRange] at h
+  exact h
