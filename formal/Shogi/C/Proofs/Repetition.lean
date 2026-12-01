@@ -303,6 +303,18 @@ theorem Game.repetition_eq_none_iff (g : Game) :
     · exact (Game.repetition_ne_none_of_four g (by omega) h).elim
   · exact Game.repetition_none_of_lt_four g
 
+theorem Game.repetition_some_cases (g : Game) {r : Result} (h : g.repetition = some r) :
+    r = .whiteWin ∨ r = .blackWin ∨ r = .draw := by
+  unfold Game.repetition at h
+  dsimp at h
+  split at h
+  · simp at h
+  · split at h
+    · simp at h; left; exact h.symm
+    · split at h
+      · simp at h; right; left; exact h.symm
+      · simp at h; right; right; exact h.symm
+
 theorem legalAux_sublist_pseudoMoves (fuel : Nat) (p : Position) :
     List.Sublist (Shogi.Position.legalAux fuel p) (p.pseudoMoves) := by
   induction fuel with
