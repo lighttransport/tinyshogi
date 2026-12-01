@@ -303,6 +303,25 @@ theorem Game.repetition_eq_none_iff (g : Game) :
     · exact (Game.repetition_ne_none_of_four g (by omega) h).elim
   · exact Game.repetition_none_of_lt_four g
 
+theorem Game.repetition_isSome_iff (g : Game) :
+    g.repetition.isSome = true ↔ 4 ≤ g.occurrences.length := by
+  cases h : g.repetition with
+  | none =>
+    constructor
+    · intro hs; simp at hs
+    · intro hl
+      have := (Game.repetition_eq_none_iff g).mp h
+      omega
+  | some _ =>
+    constructor
+    · intro _
+      have hne : g.repetition ≠ none := by simp [h]
+      have : ¬ g.occurrences.length < 4 := by
+        intro hlt
+        exact hne (Game.repetition_none_of_lt_four g hlt)
+      omega
+    · intro _; simp [h]
+
 theorem Game.repetition_some_cases (g : Game) {r : Result} (h : g.repetition = some r) :
     r = .whiteWin ∨ r = .blackWin ∨ r = .draw := by
   unfold Game.repetition at h
