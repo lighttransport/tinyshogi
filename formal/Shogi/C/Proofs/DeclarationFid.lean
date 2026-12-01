@@ -325,6 +325,12 @@ theorem declaration_result_reject_null {s : State} (hl0 : s.locals 0 = some .nul
     ∃ sF, ExS Gen.prog s Gen.shogi_is_declaration_win.body (.ret (some (u8 0))) sF :=
   declaration_result_reject (declarationEarly_null hl0)
 
+theorem declaration_result_reject_badColor {s : State} {c b o : Nat}
+    (hl0 : s.locals 0 = some (.ptr b o)) (hl1 : s.locals 1 = some (u32 c))
+    (hc : 2 ≤ c) (hc32 : c < 2 ^ 32) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_is_declaration_win.body (.ret (some (u8 0))) sF :=
+  declaration_result_reject (declarationEarly_true_of_bad_color hl0 hl1 hc hc32)
+
 
 theorem gameResult54_null_reject {s : State} {n : Nat}
     (hl0 : s.locals 0 = some .null)
