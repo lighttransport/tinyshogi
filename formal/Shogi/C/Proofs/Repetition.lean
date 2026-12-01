@@ -267,3 +267,12 @@ theorem result_cases (g : Game) :
     exact result_ongoing_of g hrep hdecl hlegal
   · intro r hrep
     exact result_of_repetition g r hrep
+
+theorem occurrences_length_le_history_length (g : Game) :
+    g.occurrences.length ≤ g.history.length := by
+  unfold Game.occurrences
+  rw [List.length_map]
+  have hsub := List.filter_sublist (p := fun p : Entry × Nat => p.1.key == g.pos.key) (l := g.history.zipIdx)
+  calc (List.filter (fun p : Entry × Nat => p.1.key == g.pos.key) (g.history.zipIdx)).length
+      ≤ (g.history.zipIdx).length := hsub.length_le
+    _ = g.history.length := by simp [List.length_zipIdx]
