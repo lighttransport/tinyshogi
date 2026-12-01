@@ -137,6 +137,13 @@ theorem play_eq_none_of_moveNumber_ge (g : Game) (m : Move)
   unfold Game.play
   simp [hn]
 
+theorem play_eq_none_iff (g : Game) (m : Move) :
+    g.play m = none ↔ g.pos.moveNumber ≥ Sfen.uintMax ∨ g.pos.legalMoves.contains m = false := by
+  unfold Game.play
+  by_cases hn : g.pos.moveNumber ≥ Sfen.uintMax <;>
+    by_cases hm : g.pos.legalMoves.contains m = false <;>
+      simp [hn, hm]
+
 theorem result_of_repetition {g : Game} {r : Result} (h : g.repetition = some r) :
     g.result = r := by
   simp [Game.result, h]
