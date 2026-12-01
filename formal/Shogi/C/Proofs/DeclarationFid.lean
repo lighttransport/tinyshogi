@@ -320,3 +320,7 @@ theorem declaration_result_reject_side2 {s : State} {b : Nat}
     (hl0 : s.locals 0 = some (.ptr b 0)) (hl1 : s.locals 1 = some (.int ⟨32, false⟩ 2)) :
     ∃ sF, ExS Gen.prog s Gen.shogi_is_declaration_win.body (.ret (some (u8 0))) sF :=
   declaration_result_reject (declarationEarly_side2 hl0 hl1)
+
+theorem declaration_result_reject_null {s : State} (hl0 : s.locals 0 = some .null) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_is_declaration_win.body (.ret (some (u8 0))) sF :=
+  declaration_result_reject (declarationEarly_null hl0)

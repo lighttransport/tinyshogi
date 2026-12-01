@@ -343,3 +343,7 @@ theorem repetition_result_reject_resultNull {s : State} {b : Nat}
     (hl0 : s.locals 0 = some (.ptr b 0)) (hl1 : s.locals 1 = some .null) :
     ∃ sF, ExS Gen.prog s Gen.shogi_repetition_result.body (.ret (some (u8 0))) sF :=
   repetition_result_reject (repetitionEarly_resultNull hl0 hl1)
+
+theorem repetition_result_reject_null {s : State} (hl0 : s.locals 0 = some .null) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_repetition_result.body (.ret (some (u8 0))) sF :=
+  repetition_result_reject (repetitionEarly_null hl0)
