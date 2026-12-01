@@ -21,6 +21,10 @@ python3 tools/cdiff.py --n 2000  # compiled C (ASan/UBSan) == Lean spec
 
 Requirements: elan (installs the toolchain in `lean-toolchain`) and clang.
 
+Clean `lake build` (from a cold cache) takes about 75 minutes on a single
+machine (112 jobs, measured 2026-12-02); incremental builds are fast. CI
+budget is 60 minutes, so the expensive jobs run only on demand.
+
 ## Status
 
 | Milestone | Scope | Status |
