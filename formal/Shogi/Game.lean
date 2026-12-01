@@ -150,6 +150,17 @@ theorem play_some_history_length {g g' : Game} {m : Move} (h : g.play m = some g
     subst h
     split <;> simp
 
+theorem play_some_history {g g' : Game} {m : Move} (h : g.play m = some g') :
+    g'.history = if g.history.length < maxHistory
+      then g.history ++ [⟨(g.pos.play m).key, some g.pos.side, (g.pos.play m).inCheck (g.pos.play m).side⟩]
+      else g.history := by
+  simp only [Game.play] at h
+  split at h
+  · simp at h
+  · simp only [Option.some.injEq] at h
+    subst h
+    rfl
+
 theorem play_eq_none_of_moveNumber_ge (g : Game) (m : Move)
     (hn : g.pos.moveNumber ≥ Sfen.uintMax) : g.play m = none := by
   unfold Game.play
