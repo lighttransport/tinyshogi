@@ -94,10 +94,11 @@ def makeMoveEarlyIte : Stmt :=
     (.ret (some (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
       (.const (.int ⟨32, true⟩ 0)) (.const (.int ⟨32, true⟩ 0)))))) .skip)
 
-theorem makeMoveEarlyIte_null {s : State} (hl0 : s.locals 0 = some .null) :
+theorem makeMoveEarlyIte_reject {s : State}
+    (hcond : EvE Gen.prog s makeMoveEarlyCond (boolVal true)) :
     ExS Gen.prog s makeMoveEarlyIte (.ret (some (u8 0))) s := by
   unfold makeMoveEarlyIte
-  apply ExS.ite (bc := true) (makeMoveEarly_null hl0) (by simp [truthy, boolVal])
+  apply ExS.ite (bc := true) hcond (by simp [truthy, boolVal])
   apply ExS.ret
   apply EvE_of_eval (n := 4)
   simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32, IntTy.wrap,
@@ -105,6 +106,10 @@ theorem makeMoveEarlyIte_null {s : State} (hl0 : s.locals 0 = some .null) :
     Nat.mod_eq_of_lt (by omega : 1 < 2 ^ 32),
     show ¬ (2147483648 ≤ 0) by omega,
     show ¬ (2147483648 ≤ 1) by omega]
+
+theorem makeMoveEarlyIte_null {s : State} (hl0 : s.locals 0 = some .null) :
+    ExS Gen.prog s makeMoveEarlyIte (.ret (some (u8 0))) s :=
+  makeMoveEarlyIte_reject (makeMoveEarly_null hl0)
 
 theorem make_move_internal_null_reject {s : State} {posBlock n : Nat} {B : Block}
     (hl0 : s.locals 0 = some .null) (hl1 : s.locals 1 = some (posPtr' posBlock))
