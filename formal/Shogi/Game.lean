@@ -153,6 +153,11 @@ theorem init_result (p : Position) :
                            else .ongoing := by
   simp [result_no_repetition, init_repetition_none, init_pos]
 
+theorem init_result_ongoing (p : Position)
+    (hd : p.declarationWin p.side = false) (hm : p.legalMoves.isEmpty = false) :
+    (Game.init p).result = .ongoing := by
+  simp [init_result, hd, hm]
+
 theorem result_declarationWin {g : Game} (hr : g.repetition = none)
     (hd : g.pos.declarationWin g.pos.side = true) :
     g.result = Result.winFor g.pos.side := by
