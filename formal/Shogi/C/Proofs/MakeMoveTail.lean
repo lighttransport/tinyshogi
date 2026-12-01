@@ -1410,3 +1410,106 @@ theorem undo_undoNull_reject_body {s : State} {bpos bmove n : Nat} {B : Block}
   dsimp [Gen.shogi_make_move_undo_internal]
   refine ExS.seq hset5 (ExS.seq halloc (ExS.seq hmemcpy ?_))
   exact ExS.seq_ret hite
+
+def fastUndoEarlyCond2 : Expr :=
+  (.lor (.lor (.lor (.bin .ge (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 1) 1))) (.const (.int ⟨32, true⟩ 81))) (.land (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96))) (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0)))) (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96))) (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1)))))) (.bin .eq (some ⟨32, false⟩) (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (.bin .add (some ⟨32, false⟩) (.bin .mul (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 2147483647))) (.const (.int ⟨32, false⟩ 2))) (.const (.int ⟨32, false⟩ 1))))) (.bin .gt (some ⟨64, false⟩) (.load (.int ⟨64, false⟩) (.field (.var 0) 41080)) (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 4096)))))
+
+theorem fastUndo_secondReject_body {s : State} {bpos bmove undoBlock n : Nat} {Bmove Bundo : Block}
+    (hl0 : s.locals 0 = some (.ptr bpos 0)) (hl1 : s.locals 1 = some (posPtr' bmove))
+    (hl2 : s.locals 2 = some (posPtr' undoBlock))
+    (hbmove : s.mem bmove = some Bmove) (hBmove : 5 ≤ Bmove.length)
+    (hbundo : s.mem undoBlock = some Bundo) (hBundo : 12 ≤ Bundo.length)
+    (hf : Fresh s.mem n) (h64 : n < 2 ^ 64) (hro : s.ro = false)
+    (hpos0 : bmove ≠ 0) (hundo0 : undoBlock ≠ 0) (hundoN : undoBlock ≠ n)
+    (hcond1 : ∀ s3, s3.locals 0 = some (.ptr bpos 0) → s3.locals 1 = some (posPtr' n) →
+      s3.locals 2 = some (posPtr' undoBlock) → s3.mem undoBlock = some Bundo → s3.ro = false →
+      EvE Gen.prog s3 fastUndoEarlyCond (boolVal false))
+    (hcond2 : ∀ s4, s4.locals 0 = some (.ptr bpos 0) → s4.locals 1 = some (posPtr' n) →
+      s4.locals 2 = some (posPtr' undoBlock) → s4.ro = false →
+      EvE Gen.prog s4 fastUndoEarlyCond2 (boolVal true)) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_make_move_undo_fast.body (.ret (some (u8 0))) sF := by
+  let s1 : State := { s with locals := s.locals.upd 3 (posPtr' bmove) }
+  have hset3 : ExS Gen.prog s (.set 3 (.var 1)) .normal s1 := ExS.set (EvE.var hl1)
+  have hf1 : Fresh s1.mem n := by simpa [s1] using hf
+  let s2 : State := { s1 with
+    mem := (s1.mem.upd 0 (encodeLE 8 (n + 1))).upd n (List.replicate 5 (0 : UInt8)),
+    locals := s1.locals.upd 1 (posPtr' n) }
+  have halloc : ExS Gen.prog s1 (.alloc 1 5) .normal s2 := by
+    simpa [s2, s1, posPtr'] using (exec_alloc (s := s1) (Fresh.allocAt hf1 h64) 1 5)
+  have hl1s2 : s2.locals 1 = some (posPtr' n) := by simp [s2, Locals.upd]
+  have hl3s2 : s2.locals 3 = some (posPtr' bmove) := by simp [s2, s1, Locals.upd]
+  have hnew : s2.mem n = some (List.replicate 5 (0 : UInt8)) := by simp [s2, Mem.upd_eq, hf.2.1]
+  have hposB : s2.mem bmove = some Bmove := by
+    have hlt : bmove < n := Fresh.lt hf (by rw [hbmove]; simp)
+    simp [s2, s1, Mem.upd_ne hpos0, Mem.upd_ne (by omega : bmove ≠ n), hbmove]
+  have hro2 : s2.ro = false := by simpa [s2, s1] using hro
+  let m3 : Mem := s2.mem.write n 0 (Bmove.take 5)
+  have hmemcpy : ExS Gen.prog s2 (.memcpy (.var 1) (.var 3)
+      (.const (.int ⟨64, false⟩ 5))) .normal { s2 with mem := m3 } := by
+    apply ExS.memcpy (hd := EvE.var hl1s2) (hs := EvE.var hl3s2)
+      (hn := EvE.const (.int ⟨64, false⟩ 5)) hro2
+    · have hlt : bmove < n := Fresh.lt hf (by rw [hbmove]; simp)
+      have hne : ¬ n = bmove := by omega
+      simp [posPtr', hne]
+    · have hr : readBytes s2.mem bmove 0 5 = .ok (Bmove.take 5) := by
+        simp [readBytes, hposB, hBmove]
+      exact hr
+    · have hwfit : 0 + (Bmove.take 5).length ≤ (List.replicate 5 (0 : UInt8)).length := by
+        have hm := Nat.min_le_left 5 Bmove.length
+        simpa [List.length_take] using hm
+      simp [writeBytes, hnew, hwfit, Mem.write, m3]
+      exact Nat.min_le_left 5 Bmove.length
+  let s3 : State := { s2 with mem := m3 }
+  have hl0s3 : s3.locals 0 = some (.ptr bpos 0) := by simpa [s3, s2, s1, Locals.upd] using hl0
+  have hl1s3 : s3.locals 1 = some (posPtr' n) := by simpa [s3, Locals.upd] using hl1s2
+  have hl2s3 : s3.locals 2 = some (posPtr' undoBlock) := by simpa [s3, s2, s1, Locals.upd] using hl2
+  have hundoS3 : s3.mem undoBlock = some Bundo := by
+    simp [s3, m3, s2, s1, Mem.write_ne hundoN, Mem.upd_ne hundo0, Mem.upd_ne hundoN, hbundo]
+  have hro3 : s3.ro = false := by simpa [s3, s2, s1] using hro
+  have hcond1s3 : EvE Gen.prog s3 fastUndoEarlyCond (boolVal false) :=
+    hcond1 s3 hl0s3 hl1s3 hl2s3 hundoS3 hro3
+  have hite1 : ExS Gen.prog s3 (.ite fastUndoEarlyCond
+      (.ret (some (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+        (.const (.int ⟨32, true⟩ 0)) (.const (.int ⟨32, true⟩ 0)))))) .skip)
+      .normal s3 := by
+    apply ExS.ite (bc := false) hcond1s3 (by simp [truthy, boolVal])
+    exact ExS.skip
+  have hfield : EvE Gen.prog s3 (.field (.var 2) 11) (.ptr undoBlock 11) := by
+    exact EvE.field (EvE.var hl2s3) (by
+      have : 11 ≤ Bundo.length := by omega
+      simpa [ptrAddN, posPtr', hundoS3] using this)
+  have hval : EvE Gen.prog s3 (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0))) (u8 0) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalCast, u8, IntTy.u8, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt]
+  let s4 : State := { s3 with mem := s3.mem.write undoBlock 11 (encodeLE (IntTy.u8).bytes 0) }
+  have hstore : ExS Gen.prog s3 (.store (.int ⟨8, false⟩) (.field (.var 2) 11)
+      (.cast ⟨8, false⟩ (.const (.int ⟨32, true⟩ 0)))) .normal s4 := by
+    apply ExS.store hfield hval hro3
+    simp [store, u8, IntTy.u8, IntTy.bytes, encodeLE]
+    unfold writeBytes
+    rw [hundoS3]
+    simp only [List.length_cons, List.length_nil, Nat.zero_add]
+    rw [if_pos (by omega : 11 + 1 ≤ Bundo.length)]
+    simp [s4, Mem.write, hundoS3]
+  have hl0s4 : s4.locals 0 = some (.ptr bpos 0) := by simpa [s4] using hl0s3
+  have hl1s4 : s4.locals 1 = some (posPtr' n) := by simpa [s4] using hl1s3
+  have hl2s4 : s4.locals 2 = some (posPtr' undoBlock) := by simpa [s4] using hl2s3
+  have hro4 : s4.ro = false := by simpa [s4] using hro3
+  have hcond2s4 : EvE Gen.prog s4 fastUndoEarlyCond2 (boolVal true) :=
+    hcond2 s4 hl0s4 hl1s4 hl2s4 hro4
+  have hite2 : ExS Gen.prog s4 (.ite fastUndoEarlyCond2
+      (.ret (some (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+        (.const (.int ⟨32, true⟩ 0)) (.const (.int ⟨32, true⟩ 0)))))) .skip)
+      (.ret (some (u8 0))) s4 := by
+    apply ExS.ite (bc := true) hcond2s4 (by simp [truthy, boolVal])
+    apply ExS.ret
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, u8, IntTy.u8, IntTy.i32,
+      IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
+  refine ⟨s4, ?_⟩
+  change ExS Gen.prog s Gen.shogi_make_move_undo_fast.body (.ret (some (u8 0))) s4
+  dsimp [Gen.shogi_make_move_undo_fast]
+  refine ExS.seq hset3 (ExS.seq halloc (ExS.seq hmemcpy ?_))
+  refine ExS.seq hite1 ?_
+  refine ExS.seq hstore ?_
+  exact ExS.seq_ret hite2
