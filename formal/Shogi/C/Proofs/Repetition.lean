@@ -285,6 +285,15 @@ theorem repetition_some_implies_four (g : Game) (h : g.repetition ≠ none) :
     have := Game.repetition_none_of_lt_four g hc'
     exact (h this).elim
 
+theorem Game.repetition_ne_none_of_four (g : Game) (h : 4 ≤ g.occurrences.length) :
+    g.repetition ≠ none := by
+  have hlt : ¬ (g.occurrences.length < 4) := by omega
+  simp only [Game.repetition, if_neg hlt]
+  intro heq
+  split at heq
+  · simp at heq
+  · split at heq <;> simp at heq
+
 theorem legalAux_sublist_pseudoMoves (fuel : Nat) (p : Position) :
     List.Sublist (Shogi.Position.legalAux fuel p) (p.pseudoMoves) := by
   induction fuel with
