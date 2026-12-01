@@ -258,6 +258,17 @@ theorem result_blackWin_of_repetition {g : Game} (h : g.repetition = some .black
 theorem result_whiteWin_of_repetition {g : Game} (h : g.repetition = some .whiteWin) :
     g.result = .whiteWin := result_of_repetition h
 
+theorem repetition_ne_some_ongoing (g : Game) : g.repetition ≠ some .ongoing := by
+  intro h
+  simp only [Game.repetition] at h
+  split at h
+  · cases h
+  · split at h
+    · cases h
+    · split at h
+      · cases h
+      · cases h
+
 theorem result_no_repetition {g : Game} (h : g.repetition = none) :
     g.result = if g.pos.declarationWin g.pos.side then Result.winFor g.pos.side
                else if g.pos.legalMoves.isEmpty then Result.winFor g.pos.side.opp
@@ -312,6 +323,35 @@ theorem result_eq_draw_iff (g : Game) : g.result = .draw ↔ g.repetition = some
         · simp only [hm] at h
           cases h
   · intro h; exact result_draw_of_repetition h
+
+theorem result_eq_ongoing_iff (g : Game) :
+    g.result = .ongoing ↔ g.repetition = none ∧ g.pos.declarationWin g.pos.side = false ∧ g.pos.legalMoves.isEmpty = false := by
+  constructor
+  · intro h
+    cases hr : g.repetition with
+    | some r =>
+      have hr' := result_of_repetition hr
+      rw [hr'] at h
+      subst h
+      exact absurd hr (repetition_ne_some_ongoing g)
+    | none =>
+      have hr' := result_no_repetition hr
+      rw [hr'] at h
+      refine ⟨rfl, ?_, ?_⟩
+      · by_cases hd : g.pos.declarationWin g.pos.side = true
+        · simp only [hd, ite_true] at h
+          revert h; cases g.pos.side <;> simp [Result.winFor]
+        · cases hbd : g.pos.declarationWin g.pos.side <;> simp_all
+      · by_cases hd : g.pos.declarationWin g.pos.side = true
+        · simp only [hd, ite_true] at h
+          revert h; cases g.pos.side <;> simp [Result.winFor]
+        · simp only [hd] at h
+          by_cases hm : g.pos.legalMoves.isEmpty = true
+          · simp only [hm, ite_true] at h
+            revert h; cases g.pos.side <;> simp [Result.winFor, Color.opp]
+          · cases hbm : g.pos.legalMoves.isEmpty <;> simp_all
+  · intro ⟨hr, hd, hm⟩
+    exact result_ongoing hr hd hm
 
 end Game
 end Shogi
