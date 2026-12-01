@@ -301,6 +301,15 @@ theorem init_result_ongoing (p : Position)
     (Game.init p).result = .ongoing := by
   simp [init_result, hd, hm]
 
+theorem init_result_declarationWin (p : Position) (hd : p.declarationWin p.side = true) :
+    (Game.init p).result = Result.winFor p.side := by
+  simp [init_result, hd]
+
+theorem init_result_mate (p : Position)
+    (hd : p.declarationWin p.side = false) (hm : p.legalMoves.isEmpty = true) :
+    (Game.init p).result = Result.winFor p.side.opp := by
+  simp [init_result, hd, hm]
+
 theorem result_declarationWin {g : Game} (hr : g.repetition = none)
     (hd : g.pos.declarationWin g.pos.side = true) :
     g.result = Result.winFor g.pos.side := by
