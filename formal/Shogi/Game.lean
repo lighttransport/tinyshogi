@@ -479,6 +479,23 @@ theorem result_whiteWin_cases {g : Game} (h : g.result = .whiteWin) :
     refine ⟨hr, hd, hm, ?_⟩
     revert hc; cases g.pos.side <;> simp [Color.opp] <;> intro hc <;> cases hc <;> rfl
 
+theorem result_eq_winFor_iff (g : Game) (c : Color) :
+    g.result = Result.winFor c ↔
+      g.repetition = some (Result.winFor c) ∨
+      (g.repetition = none ∧ g.pos.declarationWin g.pos.side = true ∧ c = g.pos.side) ∨
+      (g.repetition = none ∧ g.pos.declarationWin g.pos.side = false ∧ g.pos.legalMoves.isEmpty = true ∧ c = g.pos.side.opp) := by
+  constructor
+  · exact Game.result_winFor_cases
+  · intro h
+    rcases h with h | h | h
+    · exact Game.result_of_repetition h
+    · rcases h with ⟨hr, hd, hc⟩
+      subst hc
+      exact Game.result_declarationWin hr hd
+    · rcases h with ⟨hr, hd, hm, hc⟩
+      subst hc
+      exact Game.result_mate hr hd hm
+
 theorem result_blackWin_ne_ongoing {g : Game} (h : g.result = .blackWin) : g.result ≠ .ongoing := by simp [h]
 
 theorem result_whiteWin_ne_ongoing {g : Game} (h : g.result = .whiteWin) : g.result ≠ .ongoing := by simp [h]
