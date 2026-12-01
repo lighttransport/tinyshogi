@@ -245,6 +245,47 @@ theorem gameResultEarly_false_of_valid {s : State} {b0 b1 cap : Nat}
     simp [evalBin, isPtr, evalBinInt, binInt, intOf, boolVal, IntTy.u64, Nat.mod_eq_of_lt hcap64, hcap]
   exact EvE.lor_false hAB (by simp [truthy, boolVal]) hC (by simp [truthy, boolVal])
 
+theorem gameResultEarly_true_pos_null {s : State} (hl0 : s.locals 0 = some .null) :
+    EvE Gen.prog s gameResultEarlyCond (boolVal true) := by
+  unfold gameResultEarlyCond
+  have hA : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, truthy, boolVal]
+  exact EvE.lor_true (EvE.lor_true hA (by simp [truthy, boolVal])) (by simp [truthy, boolVal])
+
+theorem gameResultEarly_true_moves_null {s : State} {b0 o0 : Nat}
+    (hl0 : s.locals 0 = some (.ptr b0 o0)) (hl1 : s.locals 1 = some .null) :
+    EvE Gen.prog s gameResultEarlyCond (boolVal true) := by
+  unfold gameResultEarlyCond
+  have hA : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  have hB : EvE Gen.prog s (.bin .eq none (.var 1) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl1, truthy, boolVal]
+  exact EvE.lor_true (EvE.lor_false hA (by simp [truthy, boolVal]) hB (by rfl)) (by simp [truthy, boolVal])
+
+theorem gameResultEarly_true_cap_zero {s : State} {b0 o0 b1 o1 cap : Nat}
+    (hl0 : s.locals 0 = some (.ptr b0 o0)) (hl1 : s.locals 1 = some (.ptr b1 o1))
+    (hl2 : s.locals 2 = some (.int ⟨64, false⟩ cap)) (hcap : cap = 0) :
+    EvE Gen.prog s gameResultEarlyCond (boolVal true) := by
+  unfold gameResultEarlyCond
+  have hA : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4); simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  have hB : EvE Gen.prog s (.bin .eq none (.var 1) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4); simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl1, boolVal]
+  have hAB : EvE Gen.prog s (.lor (.bin .eq none (.var 0) (.const .null)) (.bin .eq none (.var 1) (.const .null))) (boolVal false) :=
+    EvE.lor_false hA (by simp [truthy, boolVal]) hB (by simp [truthy, boolVal])
+  have ecap : EvE Gen.prog s (.var 2) (.int ⟨64, false⟩ cap) := EvE.var hl2
+  have e0 : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 0))) (.int ⟨64, false⟩ 0) := by
+    apply EvE_of_eval (n := 2)
+    simp [evalExpr, evalCast, IntTy.u64, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt]
+  have hC : EvE Gen.prog s (.bin .eq (some ⟨64, false⟩) (.var 2)
+      (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 0)))) (boolVal true) := by
+    apply EvE.bin ecap e0
+    simp [evalBin, isPtr, evalBinInt, binInt, intOf, boolVal, IntTy.u64, hcap]
+  exact EvE.lor_false hAB (by simp [truthy, boolVal]) hC (by rfl)
+
 theorem gameResult52_reject_mcnull {s : State} (hmc : s.locals 3 = some .null)
     (hcond : EvE Gen.prog s gameResultEarlyCond (boolVal true)) :
     ∃ sF, ExS Gen.prog s Gen.shogi_game_result_with_moves.body (.ret (some (.int IntTy.u32 0))) sF := by
