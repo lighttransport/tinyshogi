@@ -132,6 +132,15 @@ theorem play_eq_none_of_not_contains (g : Game) (m : Move)
   simp [hm]
   intro _; simpa using hm
 
+theorem play_some_history_length {g g' : Game} {m : Move} (h : g.play m = some g') :
+    g'.history.length = if g.history.length < maxHistory then g.history.length + 1 else g.history.length := by
+  simp only [Game.play] at h
+  split at h
+  · simp at h
+  · simp only [Option.some.injEq] at h
+    subst h
+    split <;> simp
+
 theorem play_eq_none_of_moveNumber_ge (g : Game) (m : Move)
     (hn : g.pos.moveNumber ≥ Sfen.uintMax) : g.play m = none := by
   unfold Game.play
