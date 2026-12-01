@@ -136,5 +136,11 @@ theorem result_no_repetition {g : Game} (h : g.repetition = none) :
                else .ongoing := by
   simp [Game.result, h]
 
+theorem init_result (p : Position) :
+    (Game.init p).result = if p.declarationWin p.side then Result.winFor p.side
+                           else if p.legalMoves.isEmpty then Result.winFor p.side.opp
+                           else .ongoing := by
+  simp [result_no_repetition, init_repetition_none, init_pos]
+
 end Game
 end Shogi
