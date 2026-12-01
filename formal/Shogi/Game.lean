@@ -58,6 +58,9 @@ theorem Result.winFor_ne_draw (c : Color) : Result.winFor c ≠ .draw := by
 theorem Result.winFor_inj {c1 c2 : Color} (h : Result.winFor c1 = Result.winFor c2) : c1 = c2 := by
   cases c1 <;> cases c2 <;> simp [Result.winFor] at h <;> simp
 
+theorem Result.winFor_ne_winFor_opp (c : Color) : Result.winFor c ≠ Result.winFor c.opp := by
+  cases c <;> simp [Result.winFor, Color.opp]
+
 namespace Game
 
 def init (p : Position) : Game := ⟨p, [⟨p.key, none, false⟩]⟩
