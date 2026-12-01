@@ -93,5 +93,14 @@ theorem init_pos (p : Position) : (init p).pos = p := rfl
 theorem init_history_length (p : Position) : (init p).history.length = 1 := rfl
 theorem init_history (p : Position) : (init p).history = [⟨p.key, none, false⟩] := rfl
 
+theorem play_isSome_of_legal (g : Game) (m : Move)
+    (hm : g.pos.legalMoves.contains m = true) (hn : g.pos.moveNumber < Sfen.uintMax) :
+    (g.play m).isSome = true := by
+  unfold Game.play
+  by_cases h : g.pos.moveNumber ≥ Sfen.uintMax
+  · omega
+  · simp [h]
+    simpa using hm
+
 end Game
 end Shogi
