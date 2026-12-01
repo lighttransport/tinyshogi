@@ -418,6 +418,9 @@ theorem result_draw_ne_winFor {g : Game} (h : g.result = .draw) (c : Color) :
 theorem result_winFor_ne_draw {g : Game} {c : Color} (h : g.result = Result.winFor c) : g.result ≠ .draw := by
   rw [h]; cases c <;> simp [Result.winFor]
 
+theorem result_winFor_ne_ongoing {g : Game} {c : Color} (h : g.result = Result.winFor c) : g.result ≠ .ongoing := by
+  rw [h]; cases c <;> simp [Result.winFor]
+
 theorem result_winFor_cases {g : Game} {c : Color} (h : g.result = Result.winFor c) :
     g.repetition = some (Result.winFor c) ∨
     (g.repetition = none ∧ g.pos.declarationWin g.pos.side = true ∧ c = g.pos.side) ∨
