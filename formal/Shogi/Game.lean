@@ -415,6 +415,30 @@ theorem result_draw_ne_winFor {g : Game} (h : g.result = .draw) (c : Color) :
     g.result ≠ Result.winFor c := by
   cases c <;> simp [Result.winFor, h]
 
+theorem result_winFor_cases {g : Game} {c : Color} (h : g.result = Result.winFor c) :
+    g.repetition = some (Result.winFor c) ∨
+    (g.repetition = none ∧ g.pos.declarationWin g.pos.side = true ∧ c = g.pos.side) ∨
+    (g.repetition = none ∧ g.pos.declarationWin g.pos.side = false ∧ g.pos.legalMoves.isEmpty = true ∧ c = g.pos.side.opp) := by
+  cases hr : g.repetition with
+  | some r =>
+    rw [Game.result_of_repetition hr] at h
+    left; subst h; rfl
+  | none =>
+    rw [Game.result_no_repetition hr] at h
+    by_cases hd : g.pos.declarationWin g.pos.side = true
+    · simp only [hd, ite_true] at h
+      right; left
+      refine ⟨rfl, hd, ?_⟩
+      revert h; cases g.pos.side <;> cases c <;> simp [Result.winFor]
+    · simp only [hd] at h
+      by_cases hm : g.pos.legalMoves.isEmpty = true
+      · simp only [hm, ite_true] at h
+        right; right
+        refine ⟨rfl, by cases hbd : g.pos.declarationWin g.pos.side <;> simp_all, hm, ?_⟩
+        revert h; cases g.pos.side <;> cases c <;> simp [Result.winFor, Color.opp]
+      · simp only [hm] at h
+        cases c <;> simp [Result.winFor] at h
+
 theorem result_blackWin_ne_ongoing {g : Game} (h : g.result = .blackWin) : g.result ≠ .ongoing := by simp [h]
 
 theorem result_whiteWin_ne_ongoing {g : Game} (h : g.result = .whiteWin) : g.result ≠ .ongoing := by simp [h]
