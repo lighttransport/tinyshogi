@@ -1643,4 +1643,21 @@ theorem Game.play_moveNumber' {g : Game} {m : Move} {g' : Game}
     (h : Game.play g m = some g') : g'.pos.moveNumber = g.pos.moveNumber + 1 := by
   rw [Game.play_pos h]
   simp [Position.play]
+
+theorem moverByte_inj {a b : Option Color} (h : moverByte a = moverByte b) : a = b := by
+  cases a with
+  | none =>
+    cases b with
+    | none => rfl
+    | some d => cases d <;> simp [moverByte] at h
+  | some c =>
+    cases b with
+    | none => cases c <;> simp [moverByte] at h
+    | some d =>
+      cases c <;> cases d <;> simp [moverByte] at h ⊢
+
+theorem moverByte_two_iff {x : Option Color} : moverByte x = 2 ↔ x = none := by
+  cases x with
+  | none => simp [moverByte]
+  | some c => cases c <;> simp [moverByte]
 end Shogi.C.Proofs
