@@ -126,5 +126,15 @@ theorem play_moveNumber_lt_of_some (g : Game) (m : Move) {g' : Game}
     simp at hc
     exact hc.1
 
+theorem result_of_repetition {g : Game} {r : Result} (h : g.repetition = some r) :
+    g.result = r := by
+  simp [Game.result, h]
+
+theorem result_no_repetition {g : Game} (h : g.repetition = none) :
+    g.result = if g.pos.declarationWin g.pos.side then Result.winFor g.pos.side
+               else if g.pos.legalMoves.isEmpty then Result.winFor g.pos.side.opp
+               else .ongoing := by
+  simp [Game.result, h]
+
 end Game
 end Shogi
