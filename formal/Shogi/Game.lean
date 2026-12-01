@@ -315,6 +315,17 @@ theorem result_ne_ongoing_of_mate {g : Game} (hr : g.repetition = none)
   rw [result_mate hr hd hm]
   exact Result.winFor_ne_ongoing _
 
+theorem result_ne_draw_of_declarationWin {g : Game} (hr : g.repetition = none)
+    (hd : g.pos.declarationWin g.pos.side = true) : g.result ≠ .draw := by
+  rw [result_declarationWin hr hd]
+  exact Result.winFor_ne_draw _
+
+theorem result_ne_draw_of_mate {g : Game} (hr : g.repetition = none)
+    (hd : g.pos.declarationWin g.pos.side = false)
+    (hm : g.pos.legalMoves.isEmpty = true) : g.result ≠ .draw := by
+  rw [result_mate hr hd hm]
+  exact Result.winFor_ne_draw _
+
 theorem result_ongoing {g : Game} (hr : g.repetition = none)
     (hd : g.pos.declarationWin g.pos.side = false)
     (hm : g.pos.legalMoves.isEmpty = false) :
