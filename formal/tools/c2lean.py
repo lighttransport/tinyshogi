@@ -92,6 +92,10 @@ FUNCTIONS = [
     "declaration_points",
     "shogi_is_declaration_win",
     "shogi_repetition_result",
+    # R6: game-result entry points (appended so existing fids stay stable).
+    "shogi_game_result_with_moves",
+    "shogi_game_result_with_moves_mut",
+    "shogi_game_result",
 ]
 
 # Layout numbers exported as Lean constants (for building MiniC memories
