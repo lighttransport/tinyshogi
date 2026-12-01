@@ -324,3 +324,50 @@ theorem declaration_result_reject_side2 {s : State} {b : Nat}
 theorem declaration_result_reject_null {s : State} (hl0 : s.locals 0 = some .null) :
     ∃ sF, ExS Gen.prog s Gen.shogi_is_declaration_win.body (.ret (some (u8 0))) sF :=
   declaration_result_reject (declarationEarly_null hl0)
+
+
+theorem gameResult54_null_reject {s : State} {n : Nat}
+    (hl0 : s.locals 0 = some .null)
+    (hf : Fresh s.mem n) (h64 : n < 2 ^ 64) (hro : s.ro = false) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_game_result.body (.ret (some (.int IntTy.u32 0))) sF := by
+  let s1 : State := { s with
+    mem := (s.mem.upd 0 (encodeLE 8 (n + 1))).upd n (List.replicate 36000 (0 : UInt8)),
+    locals := s.locals.upd 1 (.ptr n 0) }
+  have halloc : ExS Gen.prog s (.alloc 1 36000) .normal s1 := by
+    simpa only [s1] using (exec_alloc (s := s) (Fresh.allocAt hf h64) 1 36000)
+  have hl0s1 : s1.locals 0 = some .null := by simpa [s1, Locals.upd] using hl0
+  have hl1s1 : s1.locals 1 = some (.ptr n 0) := by simp [s1, Locals.upd]
+  have hro1 : s1.ro = false := by simpa [s1] using hro
+  have hargs : EvArgs Gen.prog s1
+      [(.var 0), (.var 1), (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 7200))), (.const .null)]
+      [.null, .ptr n 0, .int ⟨64, false⟩ 7200, .null] := by
+    refine EvArgs.cons (EvE.var hl0s1) ?_
+    refine EvArgs.cons (EvE.var hl1s1) ?_
+    refine EvArgs.cons ?_ ?_
+    · apply EvE_of_eval (n := 4)
+      simp [evalExpr, evalCast, IntTy.wrap, IntTy.modulus, IntTy.toInt]
+    exact EvArgs.cons (EvE.const .null) EvArgs.nil
+  have hcallee : ∃ sF, ExS Gen.prog ⟨frameLocals Gen.shogi_game_result_with_moves.params
+      [.null, .ptr n 0, .int ⟨64, false⟩ 7200, .null], s1.mem, s1.ro⟩
+      Gen.shogi_game_result_with_moves.body (.ret (some (.int IntTy.u32 0))) sF := by
+    have hl0f : (frameLocals Gen.shogi_game_result_with_moves.params
+        [.null, .ptr n 0, .int ⟨64, false⟩ 7200, .null]) 0 = some .null := by
+      simp only [frameLocals, Gen.shogi_game_result_with_moves, List.idxOf?, List.findIdx?]; rfl
+    have hl3f : (frameLocals Gen.shogi_game_result_with_moves.params
+        [.null, .ptr n 0, .int ⟨64, false⟩ 7200, .null]) 3 = some .null := by
+      simp only [frameLocals, Gen.shogi_game_result_with_moves, List.idxOf?, List.findIdx?]; rfl
+    exact gameResult52_null_mcnull (s := ⟨frameLocals Gen.shogi_game_result_with_moves.params
+      [.null, .ptr n 0, .int ⟨64, false⟩ 7200, .null], s1.mem, s1.ro⟩) hl0f hl3f
+  obtain ⟨sF, hbody⟩ := hcallee
+  have hcall : ExS Gen.prog s1 (.call (some 2) 52
+      [(.var 0), (.var 1), (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 7200))), (.const .null)])
+      .normal { s1 with mem := sF.mem, locals := s1.locals.upd 2 (.int IntTy.u32 0) } := by
+    simpa [hro1] using ExS.call_dst (p := Gen.prog) (d := 2) (f := 52) hargs rfl rfl hbody
+  have hret : ExS Gen.prog { s1 with mem := sF.mem, locals := s1.locals.upd 2 (.int IntTy.u32 0) }
+      (.ret (some (.var 2))) (.ret (some (.int IntTy.u32 0)))
+      { s1 with mem := sF.mem, locals := s1.locals.upd 2 (.int IntTy.u32 0) } :=
+    ExS.ret (EvE.var (by simp [Locals.upd]))
+  refine ⟨{ s1 with mem := sF.mem, locals := s1.locals.upd 2 (.int IntTy.u32 0) }, ?_⟩
+  change ExS Gen.prog s Gen.shogi_game_result.body (.ret (some (.int IntTy.u32 0))) _
+  dsimp [Gen.shogi_game_result]
+  exact ExS.seq halloc (ExS.seq hcall hret)
