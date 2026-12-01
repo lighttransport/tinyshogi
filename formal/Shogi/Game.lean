@@ -276,6 +276,14 @@ theorem result_ne_ongoing_of_repetition {g : Game} {r : Result} (h : g.repetitio
   subst ho
   exact repetition_ne_some_ongoing g h
 
+theorem result_ne_draw_of_repetition_blackWin {g : Game} (h : g.repetition = some .blackWin) :
+    g.result ≠ .draw := by
+  rw [result_blackWin_of_repetition h]; decide
+
+theorem result_ne_draw_of_repetition_whiteWin {g : Game} (h : g.repetition = some .whiteWin) :
+    g.result ≠ .draw := by
+  rw [result_whiteWin_of_repetition h]; decide
+
 theorem result_no_repetition {g : Game} (h : g.repetition = none) :
     g.result = if g.pos.declarationWin g.pos.side then Result.winFor g.pos.side
                else if g.pos.legalMoves.isEmpty then Result.winFor g.pos.side.opp
