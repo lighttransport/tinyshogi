@@ -269,6 +269,13 @@ theorem repetition_ne_some_ongoing (g : Game) : g.repetition ≠ some .ongoing :
       · cases h
       · cases h
 
+theorem result_ne_ongoing_of_repetition {g : Game} {r : Result} (h : g.repetition = some r) :
+    g.result ≠ .ongoing := by
+  intro ho
+  rw [result_of_repetition h] at ho
+  subst ho
+  exact repetition_ne_some_ongoing g h
+
 theorem result_no_repetition {g : Game} (h : g.repetition = none) :
     g.result = if g.pos.declarationWin g.pos.side then Result.winFor g.pos.side
                else if g.pos.legalMoves.isEmpty then Result.winFor g.pos.side.opp
