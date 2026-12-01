@@ -401,6 +401,10 @@ theorem result_draw_ne_ongoing {g : Game} (h : g.result = .draw) : g.result ≠ 
 
 theorem result_ongoing_ne_draw {g : Game} (h : g.result = .ongoing) : g.result ≠ .draw := by simp [h]
 
+theorem result_ongoing_ne_winFor {g : Game} (h : g.result = .ongoing) (c : Color) :
+    g.result ≠ Result.winFor c := by
+  cases c <;> simp [Result.winFor, h]
+
 theorem result_eq_ongoing_iff (g : Game) :
     g.result = .ongoing ↔ g.repetition = none ∧ g.pos.declarationWin g.pos.side = false ∧ g.pos.legalMoves.isEmpty = false := by
   constructor
