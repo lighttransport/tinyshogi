@@ -126,6 +126,17 @@ theorem play_moveNumber_lt_of_some (g : Game) (m : Move) {g' : Game}
     simp at hc
     exact hc.1
 
+theorem play_eq_none_of_not_contains (g : Game) (m : Move)
+    (hm : g.pos.legalMoves.contains m = false) : g.play m = none := by
+  unfold Game.play
+  simp [hm]
+  intro _; simpa using hm
+
+theorem play_eq_none_of_moveNumber_ge (g : Game) (m : Move)
+    (hn : g.pos.moveNumber ≥ Sfen.uintMax) : g.play m = none := by
+  unfold Game.play
+  simp [hn]
+
 theorem result_of_repetition {g : Game} {r : Result} (h : g.repetition = some r) :
     g.result = r := by
   simp [Game.result, h]
