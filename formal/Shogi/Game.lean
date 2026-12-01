@@ -417,6 +417,10 @@ theorem result_blackWin_ne_draw {g : Game} (h : g.result = .blackWin) : g.result
 
 theorem result_whiteWin_ne_draw {g : Game} (h : g.result = .whiteWin) : g.result ≠ .draw := by simp [h]
 
+theorem result_blackWin_ne_whiteWin {g : Game} (h : g.result = .blackWin) : g.result ≠ .whiteWin := by simp [h]
+
+theorem result_whiteWin_ne_blackWin {g : Game} (h : g.result = .whiteWin) : g.result ≠ .blackWin := by simp [h]
+
 theorem result_eq_ongoing_iff (g : Game) :
     g.result = .ongoing ↔ g.repetition = none ∧ g.pos.declarationWin g.pos.side = false ∧ g.pos.legalMoves.isEmpty = false := by
   constructor
