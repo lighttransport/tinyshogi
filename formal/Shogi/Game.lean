@@ -397,6 +397,10 @@ theorem init_result_ne_draw (p : Position) : (Game.init p).result ≠ .draw := b
 theorem result_draw_repetition_some {g : Game} (h : g.result = .draw) : g.repetition = some .draw :=
   (result_eq_draw_iff g).mp h
 
+theorem result_draw_ne_ongoing {g : Game} (h : g.result = .draw) : g.result ≠ .ongoing := by simp [h]
+
+theorem result_ongoing_ne_draw {g : Game} (h : g.result = .ongoing) : g.result ≠ .draw := by simp [h]
+
 theorem result_eq_ongoing_iff (g : Game) :
     g.result = .ongoing ↔ g.repetition = none ∧ g.pos.declarationWin g.pos.side = false ∧ g.pos.legalMoves.isEmpty = false := by
   constructor
