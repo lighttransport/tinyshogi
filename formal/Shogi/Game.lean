@@ -120,6 +120,16 @@ theorem play_some_pos (g : Game) (m : Move) {g' : Game}
     subst h
     rfl
 
+theorem play_some_side (g : Game) (m : Move) {g' : Game}
+    (h : g.play m = some g') : g'.pos.side = g.pos.side.opp := by
+  have hp := play_some_pos g m h
+  simp [hp, Position.play]
+
+theorem play_some_moveNumber (g : Game) (m : Move) {g' : Game}
+    (h : g.play m = some g') : g'.pos.moveNumber = g.pos.moveNumber + 1 := by
+  have hp := play_some_pos g m h
+  simp [hp, Position.play]
+
 theorem init_occurrences (p : Position) : (Game.init p).occurrences = [0] := by
   simp [Game.init, Game.occurrences, Position.key]
 
