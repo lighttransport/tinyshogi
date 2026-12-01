@@ -117,5 +117,14 @@ theorem init_occurrences (p : Position) : (Game.init p).occurrences = [0] := by
 theorem init_repetition_none (p : Position) : (Game.init p).repetition = none := by
   simp [Game.repetition, init_occurrences]
 
+theorem play_moveNumber_lt_of_some (g : Game) (m : Move) {g' : Game}
+    (h : g.play m = some g') : g.pos.moveNumber < Sfen.uintMax := by
+  simp only [Game.play] at h
+  split at h
+  · simp at h
+  · rename_i hc
+    simp at hc
+    exact hc.1
+
 end Game
 end Shogi
