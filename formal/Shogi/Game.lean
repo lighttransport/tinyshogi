@@ -205,6 +205,12 @@ theorem play_isSome_iff (g : Game) (m : Move) :
       · simp_all
     | some _ => simp
 
+theorem play_exists_of_isSome {g : Game} {m : Move} (h : (g.play m).isSome = true) :
+    ∃ g', g.play m = some g' := by
+  cases hp : g.play m with
+  | none => simp [hp] at h
+  | some g' => exact ⟨g', rfl⟩
+
 theorem result_of_repetition {g : Game} {r : Result} (h : g.repetition = some r) :
     g.result = r := by
   simp [Game.result, h]
