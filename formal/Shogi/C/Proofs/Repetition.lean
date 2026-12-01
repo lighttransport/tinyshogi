@@ -276,3 +276,11 @@ theorem occurrences_length_le_history_length (g : Game) :
   calc (List.filter (fun p : Entry × Nat => p.1.key == g.pos.key) (g.history.zipIdx)).length
       ≤ (g.history.zipIdx).length := hsub.length_le
     _ = g.history.length := by simp [List.length_zipIdx]
+
+theorem repetition_some_implies_four (g : Game) (h : g.repetition ≠ none) :
+    4 ≤ g.occurrences.length := by
+  by_cases hc : 4 ≤ g.occurrences.length
+  · exact hc
+  · have hc' : g.occurrences.length < 4 := by omega
+    have := Game.repetition_none_of_lt_four g hc'
+    exact (h this).elim
