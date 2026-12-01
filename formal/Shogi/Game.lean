@@ -142,5 +142,16 @@ theorem init_result (p : Position) :
                            else .ongoing := by
   simp [result_no_repetition, init_repetition_none, init_pos]
 
+theorem result_declarationWin {g : Game} (hr : g.repetition = none)
+    (hd : g.pos.declarationWin g.pos.side = true) :
+    g.result = Result.winFor g.pos.side := by
+  simp [result_no_repetition, hr, hd]
+
+theorem result_mate {g : Game} (hr : g.repetition = none)
+    (hd : g.pos.declarationWin g.pos.side = false)
+    (hm : g.pos.legalMoves.isEmpty = true) :
+    g.result = Result.winFor g.pos.side.opp := by
+  simp [result_no_repetition, hr, hd, hm]
+
 end Game
 end Shogi
