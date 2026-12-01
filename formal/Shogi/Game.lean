@@ -161,6 +161,12 @@ theorem play_some_history {g g' : Game} {m : Move} (h : g.play m = some g') :
     subst h
     rfl
 
+theorem play_some_last_entry {g g' : Game} {m : Move} (h : g.play m = some g')
+    (hlt : g.history.length < maxHistory) :
+    g'.history.getLast? = some ⟨(g.pos.play m).key, some g.pos.side, (g.pos.play m).inCheck (g.pos.play m).side⟩ := by
+  rw [play_some_history h, if_pos hlt]
+  simp
+
 theorem play_eq_none_of_moveNumber_ge (g : Game) (m : Move)
     (hn : g.pos.moveNumber ≥ Sfen.uintMax) : g.play m = none := by
   unfold Game.play
