@@ -1660,4 +1660,10 @@ theorem moverByte_two_iff {x : Option Color} : moverByte x = 2 ↔ x = none := b
   cases x with
   | none => simp [moverByte]
   | some c => cases c <;> simp [moverByte]
+
+theorem Position.play_side (p : Position) (m : Move) : (p.play m).side = p.side.opp := by
+  simp [Position.play]
+
+theorem Position.play_moveNumber (p : Position) (m : Move) : (p.play m).moveNumber = p.moveNumber + 1 := by
+  simp [Position.play]
 end Shogi.C.Proofs
