@@ -48,6 +48,11 @@ theorem declarationWin_false_of_no_king (p : Position) (c : Color)
     (h : p.kingSquare c = none) : p.declarationWin c = false := by
   simp [Position.declarationWin, h]
 
+theorem declarationWin_false_of_not_in_zone (p : Position) (c : Color) (k : Square)
+    (hk : p.kingSquare c = some k) (hz : inZone c (Square.row k) = false) :
+    p.declarationWin c = false := by
+  simp [Position.declarationWin, hk, hz]
+
 theorem declarationWin_false_of_few_camp (p : Position) (c : Color)
     (h : (p.campPieces c).length < 10) : p.declarationWin c = false := by
   unfold Position.declarationWin
