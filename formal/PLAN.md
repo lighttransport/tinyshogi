@@ -1,6 +1,6 @@
 # tinyshogi `formal/` — plan for a Lean 4 formalization of the shogi rules
 
-Status (2026-11-26): R0, R1, R2 and R3 are complete, and R4a has started.
+Status (2026-12-01): R0, R1, R2 and R3 are complete. R4 (fid 40 `reset_history_refines`) complete. R5 partial: fid 41 reject-path `FullRel` preservation and final-facts packaging, fid 42/43/45/46/47 early-reject paths, fid 47 success path, byte-store helpers, game play side/move-number facts, fid 41 early-reject false/skip. R6 partial: `NoCollision`, repetition/declaration/result spec lemmas, fid 50/51 early-reject and full-body reject, occurrence characterization/nodup, `Game.result` four-way case, `moverByte` properties, game-result entry points (fid 52-54) added to c2lean. R7 partial: status addendum refreshed, axiom check now auto-audits all Shogi/MiniC declarations (F9). Remaining: fid 41 success path, full fid 42-47, R6 C-side capstone, R7 final audit.
 `MiniC/Extend.lean` proves the full mutual induction `ext_step` over all MiniC
 constructors plus `ExS_ext`/`ExS_mem_ext`, all axiom-clean. `encodeW` is
 defined in `Shogi/C/Model.lean`. The R2 migration is complete: every
