@@ -111,5 +111,11 @@ theorem play_contains_of_some (g : Game) (m : Move) {g' : Game}
     simp at hc
     simp_all
 
+theorem init_occurrences (p : Position) : (Game.init p).occurrences = [0] := by
+  simp [Game.init, Game.occurrences, Position.key]
+
+theorem init_repetition_none (p : Position) : (Game.init p).repetition = none := by
+  simp [Game.repetition, init_occurrences]
+
 end Game
 end Shogi
