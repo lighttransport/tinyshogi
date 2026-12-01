@@ -1616,3 +1616,19 @@ theorem undo_secondReject_body {s : State} {bpos bmove undoBlock n : Nat} {Bmove
   refine ExS.seq hite1 ?_
   refine ExS.seq hstore ?_
   exact ExS.seq_ret hite2
+
+
+theorem searchNullMove_null_reject {s : State}
+    (hl0 : s.locals 0 = some .null) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_search_null_move.body (.ret none) sF := by
+  have hcond : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, isPtr, evalBinInt, binInt, hl0, boolVal, Res.bind, MiniC.ptrEq]
+  have hite : ExS Gen.prog s (.ite (.bin .eq none (.var 0) (.const .null)) (.ret none) .skip)
+      (.ret none) s := by
+    apply ExS.ite (bc := true) hcond (by simp [truthy, boolVal])
+    exact ExS.ret_none
+  refine ⟨s, ?_⟩
+  change ExS Gen.prog s Gen.shogi_search_null_move.body (.ret none) s
+  dsimp [Gen.shogi_search_null_move]
+  exact ExS.seq_ret hite
