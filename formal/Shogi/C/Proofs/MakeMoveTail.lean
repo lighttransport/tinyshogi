@@ -1174,6 +1174,15 @@ theorem unmake_result_reject {s : State}
   dsimp [Gen.shogi_unmake_move]
   exact ExS.seq_ret hite
 
+theorem unmake_result_reject_null {s : State} (hl0 : s.locals 0 = some .null) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_unmake_move.body (.ret (some (u8 0))) sF :=
+  unmake_result_reject (unmakeEarly_null hl0)
+
+theorem unmake_result_reject_undoNull {s : State} {b : Nat}
+    (hl0 : s.locals 0 = some (.ptr b 0)) (hl1 : s.locals 1 = some .null) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_unmake_move.body (.ret (some (u8 0))) sF :=
+  unmake_result_reject (unmakeEarly_undoNull hl0 hl1)
+
 theorem fastUndo_null_reject_body {s : State} {posBlock n : Nat} {B : Block}
     (hl0 : s.locals 0 = some .null) (hl1 : s.locals 1 = some (posPtr' posBlock))
     (hb : s.mem posBlock = some B) (hB : 5 ≤ B.length)
