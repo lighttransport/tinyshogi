@@ -496,6 +496,46 @@ theorem result_eq_winFor_iff (g : Game) (c : Color) :
       subst hc
       exact Game.result_mate hr hd hm
 
+theorem result_eq_blackWin_iff (g : Game) :
+    g.result = .blackWin ↔
+      g.repetition = some .blackWin ∨
+      (g.repetition = none ∧ g.pos.declarationWin g.pos.side = true ∧ g.pos.side = .black) ∨
+      (g.repetition = none ∧ g.pos.declarationWin g.pos.side = false ∧ g.pos.legalMoves.isEmpty = true ∧ g.pos.side = .white) := by
+  constructor
+  · intro h
+    have := (result_eq_winFor_iff g .black).mp (by simpa [Result.winFor] using h)
+    rcases this with h1 | h2 | h3
+    · left; simpa [Result.winFor] using h1
+    · right; left; rcases h2 with ⟨hr, hd, hc⟩; exact ⟨hr, hd, hc.symm⟩
+    · right; right; rcases h3 with ⟨hr, hd, hm, hc⟩
+      refine ⟨hr, hd, hm, ?_⟩
+      revert hc; cases g.pos.side <;> simp [Color.opp] <;> intro hc <;> cases hc <;> rfl
+  · intro h
+    rcases h with h | ⟨hr, hd, hs⟩ | ⟨hr, hd, hm, hs⟩
+    · exact result_of_repetition (by simpa [Result.winFor] using h)
+    · simp [hs, Result.winFor, result_declarationWin hr hd]
+    · simp [hs, Result.winFor, Color.opp, result_mate hr hd hm]
+
+theorem result_eq_whiteWin_iff (g : Game) :
+    g.result = .whiteWin ↔
+      g.repetition = some .whiteWin ∨
+      (g.repetition = none ∧ g.pos.declarationWin g.pos.side = true ∧ g.pos.side = .white) ∨
+      (g.repetition = none ∧ g.pos.declarationWin g.pos.side = false ∧ g.pos.legalMoves.isEmpty = true ∧ g.pos.side = .black) := by
+  constructor
+  · intro h
+    have := (result_eq_winFor_iff g .white).mp (by simpa [Result.winFor] using h)
+    rcases this with h1 | h2 | h3
+    · left; simpa [Result.winFor] using h1
+    · right; left; rcases h2 with ⟨hr, hd, hc⟩; exact ⟨hr, hd, hc.symm⟩
+    · right; right; rcases h3 with ⟨hr, hd, hm, hc⟩
+      refine ⟨hr, hd, hm, ?_⟩
+      revert hc; cases g.pos.side <;> simp [Color.opp] <;> intro hc <;> cases hc <;> rfl
+  · intro h
+    rcases h with h | ⟨hr, hd, hs⟩ | ⟨hr, hd, hm, hs⟩
+    · exact result_of_repetition (by simpa [Result.winFor] using h)
+    · simp [hs, Result.winFor, result_declarationWin hr hd]
+    · simp [hs, Result.winFor, Color.opp, result_mate hr hd hm]
+
 theorem result_blackWin_ne_ongoing {g : Game} (h : g.result = .blackWin) : g.result ≠ .ongoing := by simp [h]
 
 theorem result_whiteWin_ne_ongoing {g : Game} (h : g.result = .whiteWin) : g.result ≠ .ongoing := by simp [h]
