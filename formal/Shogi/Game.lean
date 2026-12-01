@@ -46,6 +46,12 @@ def Result.winFor : Color → Result
   | .black => .blackWin
   | .white => .whiteWin
 
+theorem Result.winFor_ne_ongoing (c : Color) : Result.winFor c ≠ .ongoing := by
+  cases c <;> simp [Result.winFor]
+
+theorem Result.winFor_ne_draw (c : Color) : Result.winFor c ≠ .draw := by
+  cases c <;> simp [Result.winFor]
+
 namespace Game
 
 def init (p : Position) : Game := ⟨p, [⟨p.key, none, false⟩]⟩
