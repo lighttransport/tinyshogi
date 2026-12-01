@@ -284,3 +284,16 @@ theorem repetition_some_implies_four (g : Game) (h : g.repetition ≠ none) :
   · have hc' : g.occurrences.length < 4 := by omega
     have := Game.repetition_none_of_lt_four g hc'
     exact (h this).elim
+
+theorem legalAux_sublist_pseudoMoves (fuel : Nat) (p : Position) :
+    List.Sublist (Shogi.Position.legalAux fuel p) (p.pseudoMoves) := by
+  induction fuel with
+  | zero => simp [Shogi.Position.legalAux, List.nil_sublist]
+  | succ n ih => simp [Shogi.Position.legalAux, List.filter_sublist]
+
+theorem legalMoves_length_le_7200 (p : Position) :
+    p.legalMoves.length ≤ 7200 := by
+  unfold Shogi.Position.legalMoves
+  have hsub := legalAux_sublist_pseudoMoves p.legalFuel p
+  calc (Shogi.Position.legalAux p.legalFuel p).length ≤ p.pseudoMoves.length := hsub.length_le
+    _ ≤ 7200 := pseudoMoves_le_7200 p
