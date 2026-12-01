@@ -53,6 +53,15 @@ theorem declarationWin_false_of_not_in_zone (p : Position) (c : Color) (k : Squa
     p.declarationWin c = false := by
   simp [Position.declarationWin, hk, hz]
 
+theorem declarationWin_false_of_inCheck (p : Position) (c : Color)
+    (h : p.inCheck c = true) : p.declarationWin c = false := by
+  unfold Position.declarationWin
+  rcases hk : p.kingSquare c with none | k
+  · simp [hk]
+  · by_cases hz : inZone c (Square.row k) = true
+    · simp [hz, h]
+    · simp [hz]
+
 theorem declarationWin_false_of_few_camp (p : Position) (c : Color)
     (h : (p.campPieces c).length < 10) : p.declarationWin c = false := by
   unfold Position.declarationWin
