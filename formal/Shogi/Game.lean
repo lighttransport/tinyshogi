@@ -588,5 +588,39 @@ theorem result_ongoing_legalMoves_not_empty {g : Game} (h : g.result = .ongoing)
     g.pos.legalMoves.isEmpty = false :=
   ((result_eq_ongoing_iff g).mp h).2.2
 
+theorem result_ne_ongoing_iff (g : Game) :
+    g.result ≠ .ongoing ↔ g.repetition ≠ none ∨ g.pos.declarationWin g.pos.side = true ∨ g.pos.legalMoves.isEmpty = true := by
+  constructor
+  · intro h
+    cases hr : g.repetition with
+    | some r => exact Or.inl (by simp [hr])
+    | none =>
+      right
+      by_cases hd : g.pos.declarationWin g.pos.side = true
+      · exact Or.inl hd
+      · right
+        by_cases hm : g.pos.legalMoves.isEmpty = true
+        · exact hm
+        · have hd' : g.pos.declarationWin g.pos.side = false := by
+            cases hhd : g.pos.declarationWin g.pos.side <;> simp_all
+          have hm' : g.pos.legalMoves.isEmpty = false := by
+            cases hhm : g.pos.legalMoves.isEmpty <;> simp_all
+          exact absurd ((result_eq_ongoing_iff g).mpr ⟨hr, hd', hm'⟩) h
+  · intro h ho
+    rcases h with hr | hd | hm
+    · rcases Option.ne_none_iff_exists'.mp hr with ⟨r, hr⟩
+      exact result_ne_ongoing_of_repetition hr ho
+    · cases hr : g.repetition with
+      | some r => exact result_ne_ongoing_of_repetition hr ho
+      | none => exact result_ne_ongoing_of_declarationWin hr hd ho
+    · cases hr : g.repetition with
+      | some r => exact result_ne_ongoing_of_repetition hr ho
+      | none =>
+        by_cases hd : g.pos.declarationWin g.pos.side = true
+        · exact result_ne_ongoing_of_declarationWin hr hd ho
+        · have hd' : g.pos.declarationWin g.pos.side = false := by
+            cases hhd : g.pos.declarationWin g.pos.side <;> simp_all
+          exact result_ne_ongoing_of_mate hr hd' hm ho
+
 end Game
 end Shogi
