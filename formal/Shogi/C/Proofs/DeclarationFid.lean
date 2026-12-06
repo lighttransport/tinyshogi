@@ -286,6 +286,13 @@ theorem gameResultEarly_true_cap_zero {s : State} {b0 o0 b1 o1 cap : Nat}
     simp [evalBin, isPtr, evalBinInt, binInt, intOf, boolVal, IntTy.u64, hcap]
   exact EvE.lor_false hAB (by simp [truthy, boolVal]) hC (by rfl)
 
+theorem gameResultEarlyCond_mem_irrel {p : Prog} {s : State} {m : Mem} {v : Val}
+    (h : EvE p s gameResultEarlyCond v) :
+    EvE p {s with mem := m} gameResultEarlyCond v := by
+  exact EvE.mem_irrel (e := gameResultEarlyCond) (by
+    unfold gameResultEarlyCond
+    repeat constructor) h
+
 theorem gameResult52_reject_mcnull {s : State} (hmc : s.locals 3 = some .null)
     (hcond : EvE Gen.prog s gameResultEarlyCond (boolVal true)) :
     ∃ sF, ExS Gen.prog s Gen.shogi_game_result_with_moves.body (.ret (some (.int IntTy.u32 0))) sF := by
@@ -304,6 +311,39 @@ theorem gameResult52_reject_mcnull {s : State} (hmc : s.locals 3 = some .null)
     simp [evalExpr, evalCast, IntTy.u32, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt]
   refine ⟨s, ?_⟩
   change ExS Gen.prog s Gen.shogi_game_result_with_moves.body (.ret (some (.int IntTy.u32 0))) s
+  dsimp [Gen.shogi_game_result_with_moves]
+  exact ExS.seq hfirst (ExS.seq_ret hsecond)
+
+theorem gameResult52_reject_mcptr {s : State} {cb co : Nat} {Bmc : Block}
+    (hmc : s.locals 3 = some (.ptr cb co))
+    (hmem : s.mem cb = some Bmc)
+    (hfit : co + 8 ≤ Bmc.length)
+    (hro : s.ro = false)
+    (hcond : EvE Gen.prog s gameResultEarlyCond (boolVal true)) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_game_result_with_moves.body (.ret (some (.int IntTy.u32 0))) sF := by
+  have hmcne : EvE Gen.prog s (.bin .ne none (.var 3) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hmc, boolVal]
+  have hval : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 0))) (.int ⟨64, false⟩ 0) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalCast, IntTy.wrap, IntTy.modulus, IntTy.toInt]
+  have hwb : writeBytes s.mem cb co (encodeLE 8 0) = .ok (s.mem.write cb co (encodeLE 8 0)) :=
+    writeBytes_ok hmem (by simpa [encodeLE] using hfit)
+  let s1 : State := { s with mem := s.mem.write cb co (encodeLE 8 0) }
+  have hfirst : ExS Gen.prog s (.ite (.bin .ne none (.var 3) (.const .null))
+      (.store (.int ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 0)))) .skip) .normal s1 := by
+    apply ExS.ite (bc := true) hmcne (by rfl)
+    exact ExS.store (EvE.var hmc) hval hro hwb
+  have hcond1 : EvE Gen.prog s1 gameResultEarlyCond (boolVal true) :=
+    gameResultEarlyCond_mem_irrel (m := s.mem.write cb co (encodeLE 8 0)) hcond
+  have hsecond : ExS Gen.prog s1 (.ite gameResultEarlyCond
+      (.ret (some (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0))))) .skip) (.ret (some (.int IntTy.u32 0))) s1 := by
+    apply ExS.ite (bc := true) hcond1 (by rfl)
+    apply ExS.ret
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalCast, IntTy.u32, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt]
+  refine ⟨s1, ?_⟩
+  change ExS Gen.prog s Gen.shogi_game_result_with_moves.body (.ret (some (.int IntTy.u32 0))) s1
   dsimp [Gen.shogi_game_result_with_moves]
   exact ExS.seq hfirst (ExS.seq_ret hsecond)
 
@@ -334,6 +374,39 @@ theorem gameResult53_reject_mcnull {s : State} (hmc : s.locals 3 = some .null)
     simp [evalExpr, evalCast, IntTy.u32, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt]
   refine ⟨s, ?_⟩
   change ExS Gen.prog s Gen.shogi_game_result_with_moves_mut.body (.ret (some (.int IntTy.u32 0))) s
+  dsimp [Gen.shogi_game_result_with_moves_mut]
+  exact ExS.seq hfirst (ExS.seq_ret hsecond)
+
+theorem gameResult53_reject_mcptr {s : State} {cb co : Nat} {Bmc : Block}
+    (hmc : s.locals 3 = some (.ptr cb co))
+    (hmem : s.mem cb = some Bmc)
+    (hfit : co + 8 ≤ Bmc.length)
+    (hro : s.ro = false)
+    (hcond : EvE Gen.prog s gameResultEarlyCond (boolVal true)) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_game_result_with_moves_mut.body (.ret (some (.int IntTy.u32 0))) sF := by
+  have hmcne : EvE Gen.prog s (.bin .ne none (.var 3) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hmc, boolVal]
+  have hval : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 0))) (.int ⟨64, false⟩ 0) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalCast, IntTy.wrap, IntTy.modulus, IntTy.toInt]
+  have hwb : writeBytes s.mem cb co (encodeLE 8 0) = .ok (s.mem.write cb co (encodeLE 8 0)) :=
+    writeBytes_ok hmem (by simpa [encodeLE] using hfit)
+  let s1 : State := { s with mem := s.mem.write cb co (encodeLE 8 0) }
+  have hfirst : ExS Gen.prog s (.ite (.bin .ne none (.var 3) (.const .null))
+      (.store (.int ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 0)))) .skip) .normal s1 := by
+    apply ExS.ite (bc := true) hmcne (by rfl)
+    exact ExS.store (EvE.var hmc) hval hro hwb
+  have hcond1 : EvE Gen.prog s1 gameResultEarlyCond (boolVal true) :=
+    gameResultEarlyCond_mem_irrel (m := s.mem.write cb co (encodeLE 8 0)) hcond
+  have hsecond : ExS Gen.prog s1 (.ite gameResultEarlyCond
+      (.ret (some (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0))))) .skip) (.ret (some (.int IntTy.u32 0))) s1 := by
+    apply ExS.ite (bc := true) hcond1 (by rfl)
+    apply ExS.ret
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalCast, IntTy.u32, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt]
+  refine ⟨s1, ?_⟩
+  change ExS Gen.prog s Gen.shogi_game_result_with_moves_mut.body (.ret (some (.int IntTy.u32 0))) s1
   dsimp [Gen.shogi_game_result_with_moves_mut]
   exact ExS.seq hfirst (ExS.seq_ret hsecond)
 
