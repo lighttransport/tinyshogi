@@ -54,4 +54,98 @@ def cformula (code : Nat) (dr dc fwd : Int) : Bool :=
   sp1 code dr dc fwd || sp2 code dr dc fwd || sp3 code dr dc fwd || sp4 code dr dc fwd ||
   sp5 code dr dc fwd || sp6 code dr dc fwd || sp7 code dr dc fwd
 
+/-- Ground `IntTy.toInt` facts used by the per-piece evaluation proofs. -/
+@[simp] theorem toInt_i8_0 : IntTy.toInt ⟨8, true⟩ 0 = 0 := by
+  simp [IntTy.toInt, IntTy.i8, IntTy.modulus]
+
+@[simp] theorem toInt_i8_1 : IntTy.toInt ⟨8, true⟩ 1 = 1 := by
+  simp [IntTy.toInt, IntTy.i8, IntTy.modulus]
+
+@[simp] theorem toInt_i8_2 : IntTy.toInt ⟨8, true⟩ 2 = 2 := by
+  simp [IntTy.toInt, IntTy.i8, IntTy.modulus]
+
+@[simp] theorem toInt_i8_3 : IntTy.toInt ⟨8, true⟩ 3 = 3 := by
+  simp [IntTy.toInt, IntTy.i8, IntTy.modulus]
+
+@[simp] theorem toInt_i8_4 : IntTy.toInt ⟨8, true⟩ 4 = 4 := by
+  simp [IntTy.toInt, IntTy.i8, IntTy.modulus]
+
+@[simp] theorem toInt_i8_5 : IntTy.toInt ⟨8, true⟩ 5 = 5 := by
+  simp [IntTy.toInt, IntTy.i8, IntTy.modulus]
+
+@[simp] theorem toInt_i8_6 : IntTy.toInt ⟨8, true⟩ 6 = 6 := by
+  simp [IntTy.toInt, IntTy.i8, IntTy.modulus]
+
+@[simp] theorem toInt_i8_7 : IntTy.toInt ⟨8, true⟩ 7 = 7 := by
+  simp [IntTy.toInt, IntTy.i8, IntTy.modulus]
+
+@[simp] theorem toInt_i8_8 : IntTy.toInt ⟨8, true⟩ 8 = 8 := by
+  simp [IntTy.toInt, IntTy.i8, IntTy.modulus]
+
+@[simp] theorem toInt_i8_9 : IntTy.toInt ⟨8, true⟩ 9 = 9 := by
+  simp [IntTy.toInt, IntTy.i8, IntTy.modulus]
+
+@[simp] theorem toInt_i8_10 : IntTy.toInt ⟨8, true⟩ 10 = 10 := by
+  simp [IntTy.toInt, IntTy.i8, IntTy.modulus]
+
+@[simp] theorem toInt_i8_11 : IntTy.toInt ⟨8, true⟩ 11 = 11 := by
+  simp [IntTy.toInt, IntTy.i8, IntTy.modulus]
+
+@[simp] theorem toInt_i8_12 : IntTy.toInt ⟨8, true⟩ 12 = 12 := by
+  simp [IntTy.toInt, IntTy.i8, IntTy.modulus]
+
+@[simp] theorem toInt_i8_13 : IntTy.toInt ⟨8, true⟩ 13 = 13 := by
+  simp [IntTy.toInt, IntTy.i8, IntTy.modulus]
+
+@[simp] theorem toInt_i8_14 : IntTy.toInt ⟨8, true⟩ 14 = 14 := by
+  simp [IntTy.toInt, IntTy.i8, IntTy.modulus]
+
+@[simp] theorem toInt_i32_0 : IntTy.toInt ⟨32, true⟩ 0 = 0 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
+@[simp] theorem toInt_i32_1 : IntTy.toInt ⟨32, true⟩ 1 = 1 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
+@[simp] theorem toInt_i32_2 : IntTy.toInt ⟨32, true⟩ 2 = 2 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
+@[simp] theorem toInt_i32_3 : IntTy.toInt ⟨32, true⟩ 3 = 3 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
+@[simp] theorem toInt_i32_4 : IntTy.toInt ⟨32, true⟩ 4 = 4 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
+@[simp] theorem toInt_i32_5 : IntTy.toInt ⟨32, true⟩ 5 = 5 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
+@[simp] theorem toInt_i32_6 : IntTy.toInt ⟨32, true⟩ 6 = 6 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
+@[simp] theorem toInt_i32_7 : IntTy.toInt ⟨32, true⟩ 7 = 7 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
+@[simp] theorem toInt_i32_8 : IntTy.toInt ⟨32, true⟩ 8 = 8 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
+@[simp] theorem toInt_i32_9 : IntTy.toInt ⟨32, true⟩ 9 = 9 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
+@[simp] theorem toInt_i32_10 : IntTy.toInt ⟨32, true⟩ 10 = 10 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
+@[simp] theorem toInt_i32_11 : IntTy.toInt ⟨32, true⟩ 11 = 11 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
+@[simp] theorem toInt_i32_12 : IntTy.toInt ⟨32, true⟩ 12 = 12 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
+@[simp] theorem toInt_i32_13 : IntTy.toInt ⟨32, true⟩ 13 = 13 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
+@[simp] theorem toInt_i32_14 : IntTy.toInt ⟨32, true⟩ 14 = 14 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
+@[simp] theorem toInt_i32_neg1 : IntTy.toInt ⟨32, true⟩ 4294967295 = -1 := by
+  simp [IntTy.toInt, IntTy.modulus]
+
 end Shogi.C.Proofs
