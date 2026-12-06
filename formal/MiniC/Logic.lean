@@ -22,6 +22,45 @@ def EvArgs (p : Prog) (s : State) (es : List Expr) (vs : List Val) : Prop :=
 def ExS (p : Prog) (s : State) (st : Stmt) (o : Outcome) (s' : State) : Prop :=
   ∃ K, ∀ n, K ≤ n → execStmt p n s st = .ok (o, s')
 
+/-- Expressions whose evaluation never reads memory: they only inspect
+    locals/constants and combine subexpressions structurally. -/
+inductive MemFree : Expr → Prop where
+  | const (v : Val) : MemFree (.const v)
+  | var (i : Nat) : MemFree (.var i)
+  | cast {t : IntTy} {a : Expr} : MemFree a → MemFree (.cast t a)
+  | un {op : UnOp} {t : IntTy} {a : Expr} : MemFree a → MemFree (.un op t a)
+  | bin {op : BinOp} {t : Option IntTy} {a b : Expr} :
+      MemFree a → MemFree b → MemFree (.bin op t a b)
+  | land {a b : Expr} : MemFree a → MemFree b → MemFree (.land a b)
+  | lor {a b : Expr} : MemFree a → MemFree b → MemFree (.lor a b)
+  | cond {c a b : Expr} : MemFree c → MemFree a → MemFree b → MemFree (.cond c a b)
+
+/-- Memory-free expressions evaluate independently of the memory. -/
+theorem evalExpr_mem_irrel {p : Prog} {e : Expr} (hmf : MemFree e)
+    (n : Nat) (s : State) (m : Mem) :
+    evalExpr p n { s with mem := m } e = evalExpr p n s e := by
+  induction n generalizing e with
+  | zero => cases e <;> rfl
+  | succ n ih =>
+    cases hmf with
+    | const v => rfl
+    | var i => simp [evalExpr]
+    | cast ha => simp [evalExpr, ih ha]
+    | un ha => simp [evalExpr, ih ha]
+    | bin ha hb => simp [evalExpr, ih ha, ih hb]
+    | land ha hb => simp [evalExpr, ih ha, ih hb]
+    | lor ha hb => simp [evalExpr, ih ha, ih hb]
+    | cond hc ha hb => simp [evalExpr, ih hc, ih ha, ih hb]
+
+/-- `EvE` is invariant under replacing the memory when the expression is
+    memory-free. -/
+theorem EvE.mem_irrel {p : Prog} {s : State} {e : Expr} {v : Val} {m : Mem}
+    (hmf : MemFree e) (h : EvE p s e v) : EvE p { s with mem := m } e v := by
+  obtain ⟨K, hK⟩ := h
+  refine ⟨K, fun n hn => ?_⟩
+  rw [evalExpr_mem_irrel (p := p) hmf n s m]
+  exact hK n hn
+
 section
 variable {p : Prog} {s : State}
 
