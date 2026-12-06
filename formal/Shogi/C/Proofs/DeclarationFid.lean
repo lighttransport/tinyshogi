@@ -356,6 +356,18 @@ theorem gameResult52_null_mcnull {s : State} (hl0 : s.locals 0 = some .null) (hm
     exact EvE.lor_true (EvE.lor_true hcond0 (by rfl)) (by rfl)
   exact gameResult52_reject_mcnull hmc hcond
 
+theorem gameResult52_null_mcptr {s : State} {cb co : Nat} {Bmc : Block}
+    (hl0 : s.locals 0 = some .null)
+    (hmc : s.locals 3 = some (.ptr cb co))
+    (hmem : s.mem cb = some Bmc) (hfit : co + 8 ≤ Bmc.length) (hro : s.ro = false) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_game_result_with_moves.body (.ret (some (.int IntTy.u32 0))) sF := by
+  have hcond0 : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  have hcond : EvE Gen.prog s gameResultEarlyCond (boolVal true) := by
+    exact EvE.lor_true (EvE.lor_true hcond0 (by rfl)) (by rfl)
+  exact gameResult52_reject_mcptr hmc hmem hfit hro hcond
+
 theorem gameResult53_reject_mcnull {s : State} (hmc : s.locals 3 = some .null)
     (hcond : EvE Gen.prog s gameResultEarlyCond (boolVal true)) :
     ∃ sF, ExS Gen.prog s Gen.shogi_game_result_with_moves_mut.body (.ret (some (.int IntTy.u32 0))) sF := by
@@ -418,6 +430,18 @@ theorem gameResult53_null_mcnull {s : State} (hl0 : s.locals 0 = some .null) (hm
   have hcond : EvE Gen.prog s gameResultEarlyCond (boolVal true) :=
     EvE.lor_true (EvE.lor_true hcond0 (by rfl)) (by rfl)
   exact gameResult53_reject_mcnull hmc hcond
+
+theorem gameResult53_null_mcptr {s : State} {cb co : Nat} {Bmc : Block}
+    (hl0 : s.locals 0 = some .null)
+    (hmc : s.locals 3 = some (.ptr cb co))
+    (hmem : s.mem cb = some Bmc) (hfit : co + 8 ≤ Bmc.length) (hro : s.ro = false) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_game_result_with_moves_mut.body (.ret (some (.int IntTy.u32 0))) sF := by
+  have hcond0 : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal true) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, boolVal]
+  have hcond : EvE Gen.prog s gameResultEarlyCond (boolVal true) :=
+    EvE.lor_true (EvE.lor_true hcond0 (by rfl)) (by rfl)
+  exact gameResult53_reject_mcptr hmc hmem hfit hro hcond
 
 theorem gameResult52_movesnull_mcnull {s : State} {b : Nat}
     (hl0 : s.locals 0 = some (.ptr b 0)) (hl1 : s.locals 1 = some .null) (hmc : s.locals 3 = some .null) :
