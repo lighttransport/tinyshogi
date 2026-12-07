@@ -230,4 +230,153 @@ theorem exec_bNormal12_skip {s : State}
     (bNormalCaptureCond_false rfl h26) (truthy_boolVal false)
   exact ExS.skip
 
+/-- `bNormal5` skips when the move carries no origin piece (`move.piece = 0`). -/
+theorem exec_bNormal5_skip {s : State}
+    (hpiece : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 2))
+      (.int IntTy.u8 0)) :
+    ExS Gen.prog s bNormal5 .normal s := by
+  rw [bNormal5_decomp]
+  have hcast : EvE Gen.prog s
+      (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 1) 2)))
+      (.int IntTy.i32 0) :=
+    EvE.cast hpiece (by simp [evalCast, IntTy.i32, IntTy.u8, IntTy.modulus])
+  have hA : EvE Gen.prog s
+      (.bin .ne (some ⟨32, true⟩)
+        (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 1) 2)))
+        (.const (.int ⟨32, true⟩ 0))) (boolVal false) := by
+    apply EvE.bin hcast (EvE.const _)
+    simp [evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.i32, IntTy.toInt, boolVal]
+  apply ExS.ite (bc := false) (EvE.land_false hA (truthy_boolVal false))
+    (truthy_boolVal false)
+  exact ExS.skip
+
+/-- `board[from]` byte read from the live position block. -/
+theorem ev_board_byte_from {s : State} {p : Position} {w T : List UInt8} {posBlock i : Nat}
+    (hw : w.length = 12) (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (he : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 0)) (u8 i))
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088) (hi : i < 81) :
+    EvE Gen.prog s (.load (.int ⟨8, false⟩)
+      (.index (.field (.var 0) 0) (.load (.int ⟨8, false⟩) (.field (.var 1) 0)) 1))
+      (u8 (pieceByte (p.pieceAt ⟨i, hi⟩)).toNat) := by
+  have hlen : (encodeW p w).length = 114 := encodeW_length p hw
+  have hp0 : EvE Gen.prog s (.field (.var 0) 0) (.ptr posBlock 0) :=
+    EvE.field (EvE.var hl0) (by simp [ptrAddN, posPtr', hpos, hTlen])
+  have hpi : EvE Gen.prog s
+      (.index (.field (.var 0) 0) (.load (.int ⟨8, false⟩) (.field (.var 1) 0)) 1)
+      (.ptr posBlock i) := by
+    apply EvE.index (pb := .ptr posBlock 0) hp0 he
+    simp [ptrAddN, IntTy.u8, hpos, hTlen, Nat.zero_add]
+    omega
+  apply EvE.load hpi
+  have hoff : i < (encodeW p w).length := by rw [hlen]; omega
+  have hr : readBytes s.mem posBlock i 1 = .ok [pieceByte (p.pieceAt ⟨i, hi⟩)] := by
+    unfold readBytes
+    rw [hpos]; simp only
+    rw [if_pos (by rw [hTlen]; omega)]
+    rw [show (encodeW p w ++ T).drop i = (encodeW p w).drop i ++ T by
+      rw [List.drop_append_of_le_length (i := i) (by rw [hlen]; omega)]]
+    rw [List.take_append_of_le_length (i := 1) (by rw [List.length_drop]; rw [hlen]; omega)]
+    rw [List.drop_eq_getElem_cons hoff]
+    simp only [List.take_succ_cons, List.take_zero]
+    congr 1
+    rw [show (encodeW p w)[i] = pieceByte (p.pieceAt ⟨i, hi⟩) by
+      have h := encodeW_getD_board (w := w) p ⟨i, hi⟩
+      simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hoff, Option.getD_some] at h
+      exact h]
+  simp [load, Ty.size, IntTy.bytes, hr, decodeLE, Nat.add_zero, Nat.mul_zero]
+  rfl
+
+/-- The two-level Zobrist board-key pointer `&K.board[src][pc]`. -/
+theorem ev_boardkey_ptr2 {s : State} {src pc : Nat} {B : Block}
+    (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
+    (hf : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 0)) (u8 src))
+    (hl7 : s.locals 7 = some (u8 pc))
+    (hfrom : src < 81) (hpc : pc < 32) :
+    EvE Gen.prog s
+      (.index (.index (.const (.ptr 8197 0)) (.load (.int ⟨8, false⟩) (.field (.var 1) 0)) 256)
+        (.var 7) 8)
+      (.ptr 8197 (src * 256 + pc * 8)) := by
+  have hp0 : EvE Gen.prog s (.const (.ptr 8197 0)) (.ptr 8197 0) := EvE.const _
+  have hp1 : EvE Gen.prog s
+      (.index (.const (.ptr 8197 0)) (.load (.int ⟨8, false⟩) (.field (.var 1) 0)) 256)
+      (.ptr 8197 (src * 256)) := by
+    apply EvE.index (pb := .ptr 8197 0) hp0 hf
+    simp [ptrAddN, IntTy.u8, hB, Nat.zero_add]
+    omega
+  apply EvE.index (pb := .ptr 8197 (src * 256)) hp1 (EvE.var hl7)
+  simp only [IntTy.u8, Bool.false_eq_true, ↓reduceIte, ptrAddN]
+  rw [hB]
+  simp only
+  have hfit : src * 256 + pc * 8 ≤ B.length := by
+    calc src * 256 + pc * 8 ≤ 80 * 256 + 31 * 8 :=
+          Nat.add_le_add (Nat.mul_le_mul_right 256 (by omega))
+            (Nat.mul_le_mul_right 8 (by omega))
+      _ ≤ 81 * 256 := by decide
+      _ ≤ B.length := hBl
+  exact if_pos hfit
+
+/-- The `bNormal10` hash update `next_hash ^^^= K.board[src][moving_piece]`. -/
+theorem bNormal10Val_concrete {s : State} {src pc nh0 : Nat} {K : Keys} {B : Block}
+    (hZ : ZobristIn s.mem K) (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
+    (hfrom : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 0)) (u8 src))
+    (hl7 : s.locals 7 = some (u8 pc))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hfi : src < 81) (hpc : pc < 32) (h8 : nh0 < 2 ^ 64) :
+    EvE Gen.prog s bNormal10Val
+      (.int IntTy.u64 (nh0 ^^^ K.board ⟨src, hfi⟩ ⟨pc, hpc⟩)) := by
+  unfold bNormal10Val
+  have hbl : K.board ⟨src, hfi⟩ ⟨pc, hpc⟩ < 2 ^ 64 := hZ.1 _ _
+  have hload : EvE Gen.prog s
+      (.load (.int ⟨64, false⟩)
+        (.index (.index (.const (.ptr 8197 0))
+          (.load (.int ⟨8, false⟩) (.field (.var 1) 0)) 256) (.var 7) 8))
+      (.int IntTy.u64 (K.board ⟨src, hfi⟩ ⟨pc, hpc⟩)) :=
+    EvE.load (ev_boardkey_ptr2 hB hBl hfrom hl7 hfi hpc)
+      (hZ.loadBoard ⟨src, hfi⟩ ⟨pc, hpc⟩)
+  have hcastKey : EvE Gen.prog s
+      (.cast ⟨64, false⟩
+        (.load (.int ⟨64, false⟩)
+          (.index (.index (.const (.ptr 8197 0))
+            (.load (.int ⟨8, false⟩) (.field (.var 1) 0)) 256) (.var 7) 8)))
+      (.int IntTy.u64 (K.board ⟨src, hfi⟩ ⟨pc, hpc⟩)) :=
+    EvE.cast hload (by simp [evalCast, IntTy.u64, IntTy.modulus, Nat.mod_eq_of_lt hbl])
+  have hcast8 : EvE Gen.prog s (.cast ⟨64, false⟩ (.var 8)) (.int IntTy.u64 nh0) :=
+    EvE.cast (EvE.var hl8) (by simp [evalCast, IntTy.u64, IntTy.modulus, Nat.mod_eq_of_lt h8])
+  have hinner : EvE Gen.prog s
+      (.bin .bxor (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 8))
+        (.cast ⟨64, false⟩
+          (.load (.int ⟨64, false⟩)
+            (.index (.index (.const (.ptr 8197 0))
+              (.load (.int ⟨8, false⟩) (.field (.var 1) 0)) 256) (.var 7) 8))))
+      (.int IntTy.u64 (nh0 ^^^ K.board ⟨src, hfi⟩ ⟨pc, hpc⟩)) := by
+    apply EvE.bin hcast8 hcastKey
+    simp [evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.u64]
+  exact EvE.cast hinner (by
+    simp [evalCast, IntTy.u64, IntTy.modulus,
+      Nat.mod_eq_of_lt (Nat.xor_lt_two_pow h8 hbl)])
+
+/-- The `bNormal13` board-store pointer `&board[src]`. -/
+theorem bNormal13Idx_concrete {s : State} {p : Position} {w T : List UInt8}
+    {posBlock src : Nat}
+    (hw : w.length = 12) (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hf : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 0)) (u8 src))
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088) (hfrom : src < 81) :
+    EvE Gen.prog s bNormal13Idx (.ptr posBlock src) := by
+  unfold bNormal13Idx
+  have hlen : (encodeW p w).length = 114 := encodeW_length p hw
+  have hp0 : EvE Gen.prog s (.field (.var 0) 0) (.ptr posBlock 0) :=
+    EvE.field (EvE.var hl0) (by simp [ptrAddN, posPtr', hpos, hTlen])
+  apply EvE.index (pb := .ptr posBlock 0) hp0 hf
+  simp [ptrAddN, IntTy.u8, hpos, hTlen, Nat.zero_add]
+  omega
+
+/-- `bNormal13` stores `board[src] = 0` (the piece has moved away). -/
+theorem bNormal13Val_concrete {s : State} :
+    EvE Gen.prog s bNormal13Val (u8 0) := by
+  unfold bNormal13Val
+  exact EvE.cast (EvE.const _)
+    (by simp [evalCast, u8, IntTy.u8, IntTy.toInt, IntTy.wrap, IntTy.modulus])
+
 end Shogi.C.Proofs
