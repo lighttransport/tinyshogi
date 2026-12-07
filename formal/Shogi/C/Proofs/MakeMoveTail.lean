@@ -45,6 +45,200 @@ theorem ev_moveNumber {K : Keys} {s : State} {posBlock : Nat} {p : Position} {w 
   simp [encodeLE, decodeLE]
   omega
 
+/-- The side field (offset 96) of the encoded position block, read as `u32`.
+    Feeds the `A0c` hypothesis of the fid 41 success path. -/
+theorem ev_side {s : State} {posBlock : Nat} {p : Position} {w T : List UInt8}
+    (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T)) :
+    EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 p.side.idx) := by
+  have hp : EvE Gen.prog s (.field (.var 0) 96) (.ptr posBlock 96) :=
+    EvE.field (EvE.var hl0) (by simp [ptrAddN, posPtr', hpos, hTlen])
+  apply EvE.load hp
+  have hlen : (encodeW p w).length = 114 := encodeW_length p hw
+  have hr : readBytes s.mem posBlock 96 4 = .ok (le32 p.side.idx) := by
+    unfold readBytes
+    rw [hpos]
+    simp only
+    rw [if_pos (by rw [hTlen]; omega)]
+    rw [show (encodeW p w ++ T).drop 96 = (encodeW p w).drop 96 ++ T by
+      rw [List.drop_append_of_le_length (i := 96) (by rw [hlen]; omega)]]
+    rw [List.take_append_of_le_length (i := 4) (by rw [List.length_drop]; rw [hlen]; omega)]
+    exact congrArg Res.ok (encodeW_side_bytes p)
+  simp [load, Ty.size, IntTy.bytes, IntTy.u32, hr, u32]
+  cases p.side <;> simp [le32, decodeLE, Color.idx]
+
+/-- The `history_length` field (offset 41080) of the position block, read as
+    `u64`. Feeds the `A0e` hypothesis of the fid 41 success path; the byte
+    read is supplied by `FullRel`. -/
+theorem ev_histLen {s : State} {posBlock hl : Nat} {p : Position} {w T : List UInt8}
+    (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hr : readBytes s.mem posBlock 41080 8 = .ok (encodeLE 8 hl))
+    (hhl : hl < 2 ^ 64) :
+    EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.int IntTy.u64 hl) := by
+  have hp : EvE Gen.prog s (.field (.var 0) 41080) (.ptr posBlock 41080) :=
+    EvE.field (EvE.var hl0) (by simp [ptrAddN, posPtr', hpos, hTlen])
+  apply EvE.load hp
+  simp [load, Ty.size, IntTy.bytes, IntTy.u64, hr, decode_encode8 hl hhl]
+
+/-- Read the `to` field (offset 1) of the encoded move block, as `u8`. -/
+theorem ev_move_to {s : State} {moveBlock : Nat} {Bmove : Block}
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 2 ≤ Bmove.length) :
+    EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 1))
+      (.int IntTy.u8 (Bmove.getD 1 0).toNat) := by
+  have hp : EvE Gen.prog s (.field (.var 1) 1) (.ptr moveBlock 1) :=
+    EvE.field (EvE.var hl1) (by
+      have h : 1 ≤ Bmove.length := by omega
+      simp [ptrAddN, posPtr', hmove, Nat.zero_add, h])
+  apply EvE.load hp
+  have hlen : 1 + 1 ≤ Bmove.length := by omega
+  have hr : readBytes s.mem moveBlock 1 1 = .ok ((Bmove.drop 1).take 1) := by
+    simp [readBytes, hmove, hlen]
+  simp only [load, Ty.size, IntTy.bytes, IntTy.u8, hr]
+  have hoff : 1 < Bmove.length := by omega
+  rw [List.drop_eq_getElem_cons hoff]
+  simp only [List.take_succ_cons, List.take_zero]
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hoff]
+  simp [decodeLE]
+
+/-- The fid 41 early-reject condition is false, assembled from the five
+    component facts of `makeMoveEarly_false_of_fields`. -/
+theorem makeMoveEarly_false_of_wellformed {s : State} {posBlock to hl : Nat} {p : Position}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hto_load : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 1)) (.int IntTy.u8 to))
+    (hto : to < 81)
+    (hside : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 p.side.idx))
+    (hsv : p.side.idx = 0 ∨ p.side.idx = 1)
+    (hmnload : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 p.moveNumber))
+    (hmn : p.moveNumber + 1 < 2 ^ 32)
+    (hhlload : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 41080)) (.int IntTy.u64 hl))
+    (hhl : hl ≤ 4096) :
+    EvE Gen.prog s makeMoveEarlyCond (boolVal false) := by
+  have h0 : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal false) := by
+    apply EvE_of_eval (n := 4)
+    simp [evalExpr, evalBin, MiniC.ptrEq, MiniC.isPtr, hl0, posPtr']
+  have h1 : EvE Gen.prog s (.bin .ge (some ⟨32, true⟩)
+      (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 1) 1)))
+      (.const (.int ⟨32, true⟩ 81))) (boolVal false) := by
+    have hc : EvE Gen.prog s (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 1) 1)))
+        (.int IntTy.i32 to) :=
+      EvE.cast hto_load (by simp [evalCast, IntTy.u8, IntTy.i32, IntTy.modulus,
+        Nat.mod_eq_of_lt (by omega : to < 2 ^ 32)])
+    apply EvE.bin hc (EvE.const _)
+    simp [evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.i32, IntTy.toInt, IntTy.modulus,
+      boolVal, show ¬ (2147483648 ≤ to) by omega]
+    all_goals omega
+  have h2 : EvE Gen.prog s (.land
+      (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0))))
+      (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1))))) (boolVal false) := by
+    have hsc : EvE Gen.prog s (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 96)))
+        (.int IntTy.u32 p.side.idx) :=
+      EvE.cast hside (by
+        simp [evalCast, u32, IntTy.u32, IntTy.modulus]
+        rcases hsv with h | h <;> omega)
+    have hc0 : EvE Gen.prog s (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 0)))
+        (.int IntTy.u32 0) := by
+      apply EvE_of_eval (n := 2)
+      simp [evalExpr, evalCast, IntTy.u32, IntTy.toInt, IntTy.wrap, IntTy.modulus]
+    have hc1 : EvE Gen.prog s (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 1)))
+        (.int IntTy.u32 1) := by
+      apply EvE_of_eval (n := 2)
+      simp [evalExpr, evalCast, IntTy.u32, IntTy.toInt, IntTy.wrap, IntTy.modulus]
+    have hn0 := ev_ne_u32 hsc hc0
+    have hn1 := ev_ne_u32 hsc hc1
+    rcases hsv with h | h
+    · simpa [h] using ev_land s hn0 hn1
+    · simpa [h] using ev_land s hn0 hn1
+  have h3 : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 100))
+      (.bin .add (some ⟨32, false⟩) (.bin .mul (some ⟨32, false⟩)
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 2147483647))) (.const (.int ⟨32, false⟩ 2)))
+        (.const (.int ⟨32, false⟩ 1)))) (boolVal false) := by
+    have hcA : EvE Gen.prog s (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 2147483647)))
+        (.int IntTy.u32 2147483647) := by
+      apply EvE_of_eval (n := 2)
+      simp [evalExpr, evalCast, IntTy.u32, IntTy.toInt, IntTy.wrap, IntTy.modulus,
+        show ¬ (2147483648 ≤ 2147483647) by omega]
+    have hmul : EvE Gen.prog s (.bin .mul (some ⟨32, false⟩)
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 2147483647))) (.const (.int ⟨32, false⟩ 2)))
+        (.int IntTy.u32 4294967294) :=
+      EvE.bin hcA (EvE.const _) (by simp [evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.u32,
+        IntTy.modulus, Res.bind, Nat.mod_eq_of_lt (by omega : 2147483647 * 2 < 2 ^ 32)])
+    have hadd : EvE Gen.prog s (.bin .add (some ⟨32, false⟩) (.bin .mul (some ⟨32, false⟩)
+        (.cast ⟨32, false⟩ (.const (.int ⟨32, true⟩ 2147483647))) (.const (.int ⟨32, false⟩ 2)))
+        (.const (.int ⟨32, false⟩ 1))) (.int IntTy.u32 4294967295) :=
+      EvE.bin hmul (EvE.const _) (by simp [evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.u32,
+        IntTy.modulus, Res.bind, Nat.mod_eq_of_lt (by omega : 4294967294 + 1 < 2 ^ 32)])
+    apply EvE.bin hmnload hadd
+    simp [evalBin, isPtr, evalBinInt, binInt, intOf, u32, IntTy.u32, boolVal,
+      show ¬ (p.moveNumber = 4294967295) by omega]
+  have h4 : EvE Gen.prog s (.bin .gt (some ⟨64, false⟩)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 4096)))) (boolVal false) := by
+    have hc4 : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 4096)))
+        (.int IntTy.u64 4096) := by
+      apply EvE_of_eval (n := 2)
+      simp [evalExpr, evalCast, IntTy.u64, IntTy.wrap, IntTy.modulus, IntTy.toInt,
+        show ¬ (2147483648 ≤ 4096) by omega]
+    apply EvE.bin hhlload hc4
+    simp [evalBin, isPtr, evalBinInt, binInt, intOf, boolVal, IntTy.u64,
+      show ¬ (4096 < hl) by omega]
+  exact makeMoveEarly_false_of_fields h0 h1 h2 h3 h4
+
+/-- The fid 41 early-reject condition is false, assembled directly from the
+    encoded position block and the move block (`A0` fully wired). -/
+theorem makeMoveEarly_false_of_blocks {K : Keys} {s : State} {posBlock moveBlock hl to : Nat}
+    {p : Position} {w T : List UInt8} {Bmove : Block}
+    (hw : w.length = 12)
+    (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 2 ≤ Bmove.length)
+    (hbyte : (Bmove.getD 1 0).toNat = to) (hto : to < 81)
+    (hrlen : readBytes s.mem posBlock 41080 8 = .ok (encodeLE 8 hl)) (hhl : hl ≤ 4096)
+    (hmn : p.moveNumber + 1 < 2 ^ 32) :
+    EvE Gen.prog s makeMoveEarlyCond (boolVal false) := by
+  have hsv : p.side.idx = 0 ∨ p.side.idx = 1 := by cases p.side <;> simp [Color.idx]
+  have hto_load : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 1))
+      (.int IntTy.u8 to) := by
+    have h := ev_move_to hl1 hmove hBlen
+    rw [hbyte] at h
+    exact h
+  exact makeMoveEarly_false_of_wellformed hl0
+    hto_load hto
+    (ev_side hw hl0 hTlen hpos) hsv
+    (ev_moveNumber hw hwdef (by omega) hl0 hTlen hpos) hmn
+    (ev_histLen hw hl0 hTlen hpos hrlen (by omega)) hhl
+
+/-- The fid 41 early-reject `ite` skips on the success path, entering the
+    store sequence (`A1` fully wired from block-level facts). -/
+theorem makeMoveEarlyIte_skip_of_blocks {K : Keys} {s : State} {posBlock moveBlock hl to : Nat}
+    {p : Position} {w T : List UInt8} {Bmove : Block}
+    (hw : w.length = 12)
+    (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 2 ≤ Bmove.length)
+    (hbyte : (Bmove.getD 1 0).toNat = to) (hto : to < 81)
+    (hrlen : readBytes s.mem posBlock 41080 8 = .ok (encodeLE 8 hl)) (hhl : hl ≤ 4096)
+    (hmn : p.moveNumber + 1 < 2 ^ 32) :
+    ExS Gen.prog s makeMoveEarlyIte .normal s :=
+  makeMoveEarlyIte_skip
+    (makeMoveEarly_false_of_blocks hw hwdef hl0 hl1 hTlen hpos hmove hBlen hbyte hto
+      hrlen hhl hmn)
+
 theorem makeMove_moveNumber_store {K : Keys} {s : State} {posBlock : Nat} {p : Position}
     {w T : List UInt8} (hw : w.length = 12)
     (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
