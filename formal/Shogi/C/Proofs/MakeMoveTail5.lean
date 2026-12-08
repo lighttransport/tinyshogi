@@ -2530,4 +2530,23 @@ theorem exec_mmTail5_success_skip {s : State} {c : Color} {q : Piece}
   simpa [mmTail5_decomp, mmT5Rest, mmT5Final] using hAll
 
 
+/-! ## `mmTail4`: the branch selection with an arbitrary outcome -/
+
+/-- Branch on `is_drop` for any outcome (generalizes `exec_mmBranch`). -/
+theorem exec_mmBranch' {s : State} {isdrop : Nat} {o : Outcome} {s1 : State}
+    (h6 : s.locals 6 = some (u8 isdrop))
+    (hbranch : ExS Gen.prog s (if (isdrop != 0) then bDrop else bNormal) o s1) :
+    ExS Gen.prog s (.ite (.var 6) bDrop bNormal) o s1 := by
+  apply ExS.ite (vc := u8 isdrop) (bc := (isdrop != 0)) (EvE.var h6)
+  · simp [truthy, u8]
+  · simpa using hbranch
+
+/-- A rejecting branch makes `mmTail4` return immediately. -/
+theorem exec_mmTail4_ret {s : State} {isdrop : Nat} {s1 : State} {v : Val}
+    (h6 : s.locals 6 = some (u8 isdrop))
+    (hbranch : ExS Gen.prog s (if (isdrop != 0) then bDrop else bNormal) (.ret (some v)) s1) :
+    ExS Gen.prog s mmTail4 (.ret (some v)) s1 := by
+  rw [mmTail4_decomp]
+  exact ExS.seq_ret (exec_mmBranch' h6 hbranch)
+
 end Shogi.C.Proofs
