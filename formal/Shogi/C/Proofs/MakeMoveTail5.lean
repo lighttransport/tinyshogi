@@ -3456,4 +3456,16 @@ theorem exec_mmTail4_nocap_nopromote_full {s : State} {posBlock moveBlock : Nat}
     hpiece0 hpromote hdrop hsrc81 hdst81 hq hcap hZ hB hBl h8 (exec_mmTail5_zero hprom0 hrest)
 
 
+/-- Locals and memory of `bNormalS4`. -/
+theorem bNormalS4_facts {s : State} {pc : Nat} {q : Piece} :
+    (bNormalS4 s pc q).locals 0 = s.locals 0 ∧
+    (bNormalS4 s pc q).locals 2 = s.locals 2 ∧
+    (bNormalS4 s pc q).locals 3 = s.locals 3 ∧
+    (bNormalS4 s pc q).locals 5 = s.locals 5 ∧
+    (bNormalS4 s pc q).locals 7 = some (u8 pc) ∧
+    (bNormalS4 s pc q).locals 8 = s.locals 8 ∧
+    (bNormalS4 s pc q).mem = s.mem := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [bNormalS4, bNormalS3, bNormalS2, bNormalS1, Locals.upd]
+
 end Shogi.C.Proofs
