@@ -1401,4 +1401,39 @@ theorem exec_mmT5BoardTypeKing_skip {s : State} {posBlock moveBlock dst cidx : N
   have h := ExS.seq hst1 (ExS.seq hst2 e3)
   simpa [mmT5Board, mmT5Type, mmT5KingStore, s1, s2] using h
 
+/-- History block and `return true`, with the check call as a hypothesis. -/
+theorem exec_mmT5HistRet_true {s : State} {posBlock hl cidx b r : Nat} {B hashBytes : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
+    (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
+    (h3 : s.locals 3 = some (u32 a)) (ha : a ≠ 0) (ha32 : a < 2 ^ 32)
+    (hl5 : s.locals 5 = some (u8 cidx)) (hcidx : cidx < 256)
+    (hload : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.int IntTy.u64 hl))
+    (hhl : hl + 1 < 2 ^ 64) (hlt : hl < 4096)
+    (hhash : readBytes s.mem posBlock 104 8 = .ok hashBytes)
+    (hhlen : hashBytes.length = 8)
+    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    {sc : State}
+    (hcall : ExS Gen.prog (mmT5HistPre s posBlock hl cidx hashBytes)
+      (.call (some 43) 21 [(.var 0),
+        (.load (.int ⟨32, false⟩) (.field (.var 0) 96))]) .normal sc)
+    (hmem : sc.mem posBlock = (mmT5HistPre s posBlock hl cidx hashBytes).mem posBlock)
+    (hl0c : sc.locals 0 = (mmT5HistPre s posBlock hl cidx hashBytes).locals 0)
+    (h41c : sc.locals 41 = (mmT5HistPre s posBlock hl cidx hashBytes).locals 41)
+    (hroc : sc.ro = false)
+    (h43 : sc.locals 43 = some (u8 b)) (hb : b < 256) :
+    ExS Gen.prog s (.seq mmT5HistIte mmT5Ret) (.ret (some true8))
+      { sc with
+        locals := sc.locals.upd 44 (boolVal (b != 0)),
+        mem := sc.mem.write posBlock (36984 + hl)
+          (encodeLE (IntTy.u8).bytes (if b != 0 then 1 else 0)) } := by
+  have hite := exec_mmT5HistIte_true hl0 hro hpos hBlen h3 ha ha32 hl5 hcidx hload hhl hlt
+    hhash hhlen h2 hr hr32 hcall hmem hl0c h41c hroc h43 hb
+  exact ExS.seq hite exec_mmT5Ret
+
+/-- History block skipped and `return true`. -/
+theorem exec_mmT5HistRet_skip {s : State} (h3 : s.locals 3 = some (u32 0)) :
+    ExS Gen.prog s (.seq mmT5HistIte mmT5Ret) (.ret (some true8)) s :=
+  ExS.seq (exec_mmT5HistSkip h3) exec_mmT5Ret
+
 end Shogi.C.Proofs
