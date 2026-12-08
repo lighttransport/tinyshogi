@@ -96,7 +96,7 @@ theorem exec_bNormal_of_parts {s : State} {posBlock moveBlock : Nat} {Bmove : Bl
     and the destination holds `r`. -/
 theorem exec_bNormal_skip_capture {s : State} {posBlock moveBlock : Nat}
     {Bmove B Bh : Block} {p : Position} {w T : List UInt8} {K : Keys}
-    {q r : Piece} {i : Fin 7} {src dst nh0 nh : Nat} {lv : Nat}
+    {q r : Piece} {i : Fin 7} {src dst nh0 : Nat} {lv : Nat}
     {nh1 nh2 nh3 : Nat} {m2 m3 : Mem} {blk2 : Block}
     (hw : w.length = 12)
     (hl0 : s.locals 0 = some (posPtr' posBlock))
@@ -705,5 +705,337 @@ theorem exec_bNormal_promote_to_nocap {s : State} {posBlock moveBlock : Nat}
     hsrc81 hdst81 hcap hZT hBT hBl h8 hnh hstoreT
   exact exec_bNormal_of_parts hw hl0 hl1 hl5 hpos hTlen hmove hBlen hsrc hpiece0 hdrop
     hsrc81 hq h6 ht
+
+
+/-! ## Concrete (derived-value-free) instantiations -/
+
+/-- Promoting capture, source in the zone, with the hand-count and board
+    stores discharged against the live position block. -/
+theorem exec_bNormal_promote_from_capture_concrete {s : State}
+    {posBlock moveBlock : Nat} {Bmove B Bh : Block} {p : Position}
+    {w T : List UInt8} {K : Keys} {q r : Piece} {i : Fin 7}
+    {src dst nh0 pr : Nat}
+    (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hl5 : s.locals 5 = some (u32 q.color.idx))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hne : posBlock ≠ moveBlock)
+    (hsrc : (Bmove.getD 0 0).toNat = src)
+    (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpromote : (Bmove.getD 3 0).toNat = pr)
+    (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hq : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code)
+    (hcap : (pieceByte (p.pieceAt ⟨dst, hdst81⟩)).toNat = r.code)
+    (hcp : q.type.canPromote = true)
+    (hpr0 : pr ≠ 0) (hpr32 : pr < 2 ^ 32)
+    (hiz : inZone q.color (src / 9) = true)
+    (hcol : r.color = q.color.opp)
+    (hhand : r.type.unpromote.handIndex = some i)
+    (hking : r.type ≠ .king)
+    (hlv18 : (p.hand q.color i).toUInt8.toNat < 18)
+    (hZ : ZobristIn s.mem K)
+    (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
+    (hBh : s.mem 8198 = some Bh) (hBhl : 2 * 1064 ≤ Bh.length)
+    (h8 : nh0 < 2 ^ 64) :
+    let lv := (p.hand q.color i).toUInt8.toNat
+    let nh1 := nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩
+    let nh2 := nh1 ^^^ K.board ⟨dst, hdst81⟩ ⟨r.code, pieceCode_lt32 r⟩
+    let nh3 := nh2 ^^^
+      (K.hand ⟨q.color.idx, color_idx_lt q.color⟩ ⟨i.val, i.isLt⟩ ⟨lv, by omega⟩ ^^^
+        K.hand ⟨q.color.idx, color_idx_lt q.color⟩ ⟨i.val, i.isLt⟩ ⟨lv + 1, by omega⟩)
+    let m2 := s.mem.write posBlock (81 + 7 * q.color.idx + i.val) (encodeLE 1 (lv + 1))
+    let m3 := m2.write posBlock src (encodeLE 1 0)
+    ExS Gen.prog s bNormal .normal
+      (bNtCap (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+        (inZone q.color (src / 9))) r.code r i nh1 nh2 lv nh3 m3) := by
+  intro lv nh1 nh2 nh3 m2 m3
+  have hblen : (encodeW p w ++ T).length = 41088 := hTlen
+  have hoff : 81 + 7 * q.color.idx + i.val + 1 ≤ (encodeW p w ++ T).length := by
+    have hi := i.isLt
+    have hc : q.color.idx < 2 := color_idx_lt q.color
+    omega
+  have hoffsrc : src + 1 ≤ (encodeW p w ++ T).length := by omega
+  have hstore2 : store s.mem (.int ⟨8, false⟩)
+      (.ptr posBlock (81 + 7 * q.color.idx + i.val)) (u8 (lv + 1)) = .ok m2 := by
+    simp only [lv, m2]
+    exact bDrop8_store hpos hoff
+  let blk : Block := (encodeW p w ++ T).take (81 + 7 * q.color.idx + i.val) ++
+    encodeLE 1 (lv + 1) ++ (encodeW p w ++ T).drop (81 + 7 * q.color.idx + i.val +
+      (encodeLE 1 (lv + 1)).length)
+  have hpos2 : m2 posBlock = some blk := by
+    simp only [m2, blk]
+    rw [Mem.write_eq hpos]
+  have hsrc2 : src < blk.length := by
+    have hle : 81 + 7 * q.color.idx + i.val + (encodeLE 1 (lv + 1)).length
+        ≤ (encodeW p w ++ T).length := by
+      rw [encodeLE_length]; omega
+    have := mem_write_block_length (blk := encodeW p w ++ T)
+      (o := 81 + 7 * q.color.idx + i.val) (bs := encodeLE 1 (lv + 1)) hle
+    simp only [blk]
+    rw [this]
+    omega
+  have hmove2 : m2 moveBlock = some Bmove := by
+    simp only [m2]
+    rw [Mem.write_ne (Ne.symm hne)]
+    exact hmove
+  have hstore3 : store m2 (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m3 := by
+    simp only [m3]
+    exact bDrop8_store (s := { s with mem := m2 }) (B := blk) hpos2 (by omega)
+  exact exec_bNormal_promote_from_capture hw hl0 hl1 hl5 hl8 hro hpos hTlen hmove
+    hBlen hsrc hdst hpiece0 hpromote hdrop hsrc81 hdst81 hq hcap hcp hpr0 hpr32 hiz
+    hcol hhand hking rfl hlv18 hZ hB hBl hBh hBhl h8 rfl rfl rfl hstore2 hpos2 hsrc2
+    hmove2 hstore3
+
+
+/-- Promoting non-capturing move, source in the zone, stores discharged. -/
+theorem exec_bNormal_promote_from_nocap_concrete {s : State}
+    {posBlock moveBlock : Nat} {Bmove B : Block} {p : Position}
+    {w T : List UInt8} {K : Keys} {q : Piece} {src dst nh0 pr : Nat}
+    (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hl5 : s.locals 5 = some (u32 q.color.idx))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hsrc : (Bmove.getD 0 0).toNat = src)
+    (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpromote : (Bmove.getD 3 0).toNat = pr)
+    (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hq : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code)
+    (hcap : (pieceByte (p.pieceAt ⟨dst, hdst81⟩)).toNat = 0)
+    (hcp : q.type.canPromote = true)
+    (hpr0 : pr ≠ 0) (hpr32 : pr < 2 ^ 32)
+    (hiz : inZone q.color (src / 9) = true)
+    (hZ : ZobristIn s.mem K)
+    (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
+    (h8 : nh0 < 2 ^ 64) :
+    let nh := nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩
+    let m' := s.mem.write posBlock src (encodeLE 1 0)
+    ExS Gen.prog s bNormal .normal
+      (bNtNoCap (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+        (inZone q.color (src / 9))) nh m') := by
+  intro nh m'
+  have hoffsrc : src + 1 ≤ (encodeW p w ++ T).length := by omega
+  have hstore : store s.mem (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m' := by
+    simp only [m']
+    exact bDrop8_store hpos hoffsrc
+  exact exec_bNormal_promote_from_nocap hw hl0 hl1 hl5 hl8 hro hpos hTlen hmove
+    hBlen hsrc hdst hpiece0 hpromote hdrop hsrc81 hdst81 hq hcap hcp hpr0 hpr32 hiz
+    hZ hB hBl h8 rfl hstore
+
+/-- Promoting capture, only the destination in the zone, stores discharged. -/
+theorem exec_bNormal_promote_to_capture_concrete {s : State}
+    {posBlock moveBlock : Nat} {Bmove B Bh : Block} {p : Position}
+    {w T : List UInt8} {K : Keys} {q r : Piece} {i : Fin 7}
+    {src dst nh0 pr : Nat}
+    (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hl5 : s.locals 5 = some (u32 q.color.idx))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hne : posBlock ≠ moveBlock)
+    (hsrc : (Bmove.getD 0 0).toNat = src)
+    (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpromote : (Bmove.getD 3 0).toNat = pr)
+    (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hq : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code)
+    (hcap : (pieceByte (p.pieceAt ⟨dst, hdst81⟩)).toNat = r.code)
+    (hcp : q.type.canPromote = true)
+    (hpr0 : pr ≠ 0) (hpr32 : pr < 2 ^ 32)
+    (hizf : inZone q.color (src / 9) = false)
+    (hizt : inZone q.color (dst / 9) = true)
+    (hcol : r.color = q.color.opp)
+    (hhand : r.type.unpromote.handIndex = some i)
+    (hking : r.type ≠ .king)
+    (hlv18 : (p.hand q.color i).toUInt8.toNat < 18)
+    (hZ : ZobristIn s.mem K)
+    (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
+    (hBh : s.mem 8198 = some Bh) (hBhl : 2 * 1064 ≤ Bh.length)
+    (h8 : nh0 < 2 ^ 64) :
+    let lv := (p.hand q.color i).toUInt8.toNat
+    let nh1 := nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩
+    let nh2 := nh1 ^^^ K.board ⟨dst, hdst81⟩ ⟨r.code, pieceCode_lt32 r⟩
+    let nh3 := nh2 ^^^
+      (K.hand ⟨q.color.idx, color_idx_lt q.color⟩ ⟨i.val, i.isLt⟩ ⟨lv, by omega⟩ ^^^
+        K.hand ⟨q.color.idx, color_idx_lt q.color⟩ ⟨i.val, i.isLt⟩ ⟨lv + 1, by omega⟩)
+    let m2 := s.mem.write posBlock (81 + 7 * q.color.idx + i.val) (encodeLE 1 (lv + 1))
+    let m3 := m2.write posBlock src (encodeLE 1 0)
+    ExS Gen.prog s bNormal .normal
+      (bNtCap (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+        (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9)))
+        r.code r i nh1 nh2 lv nh3 m3) := by
+  intro lv nh1 nh2 nh3 m2 m3
+  have hoff : 81 + 7 * q.color.idx + i.val + 1 ≤ (encodeW p w ++ T).length := by
+    have hi := i.isLt
+    have hc : q.color.idx < 2 := color_idx_lt q.color
+    omega
+  have hstore2 : store s.mem (.int ⟨8, false⟩)
+      (.ptr posBlock (81 + 7 * q.color.idx + i.val)) (u8 (lv + 1)) = .ok m2 := by
+    simp only [lv, m2]
+    exact bDrop8_store hpos hoff
+  let blk : Block := (encodeW p w ++ T).take (81 + 7 * q.color.idx + i.val) ++
+    encodeLE 1 (lv + 1) ++ (encodeW p w ++ T).drop (81 + 7 * q.color.idx + i.val +
+      (encodeLE 1 (lv + 1)).length)
+  have hpos2 : m2 posBlock = some blk := by
+    simp only [m2, blk]
+    rw [Mem.write_eq hpos]
+  have hsrc2 : src < blk.length := by
+    have hle : 81 + 7 * q.color.idx + i.val + (encodeLE 1 (lv + 1)).length
+        ≤ (encodeW p w ++ T).length := by
+      rw [encodeLE_length]; omega
+    have := mem_write_block_length (blk := encodeW p w ++ T)
+      (o := 81 + 7 * q.color.idx + i.val) (bs := encodeLE 1 (lv + 1)) hle
+    simp only [blk]
+    rw [this]
+    omega
+  have hmove2 : m2 moveBlock = some Bmove := by
+    simp only [m2]
+    rw [Mem.write_ne (Ne.symm hne)]
+    exact hmove
+  have hstore3 : store m2 (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m3 := by
+    simp only [m3]
+    exact bDrop8_store (s := { s with mem := m2 }) (B := blk) hpos2 (by omega)
+  exact exec_bNormal_promote_to_capture hw hl0 hl1 hl5 hl8 hro hpos hTlen hmove
+    hBlen hsrc hdst hpiece0 hpromote hdrop hsrc81 hdst81 hq hcap hcp hpr0 hpr32 hizf hizt
+    hcol hhand hking rfl hlv18 hZ hB hBl hBh hBhl h8 rfl rfl rfl hstore2 hpos2 hsrc2
+    hmove2 hstore3
+
+/-- Promoting non-capturing move, only the destination in the zone, stores
+    discharged. -/
+theorem exec_bNormal_promote_to_nocap_concrete {s : State}
+    {posBlock moveBlock : Nat} {Bmove B : Block} {p : Position}
+    {w T : List UInt8} {K : Keys} {q : Piece} {src dst nh0 pr : Nat}
+    (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hl5 : s.locals 5 = some (u32 q.color.idx))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hsrc : (Bmove.getD 0 0).toNat = src)
+    (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpromote : (Bmove.getD 3 0).toNat = pr)
+    (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hq : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code)
+    (hcap : (pieceByte (p.pieceAt ⟨dst, hdst81⟩)).toNat = 0)
+    (hcp : q.type.canPromote = true)
+    (hpr0 : pr ≠ 0) (hpr32 : pr < 2 ^ 32)
+    (hizf : inZone q.color (src / 9) = false)
+    (hizt : inZone q.color (dst / 9) = true)
+    (hZ : ZobristIn s.mem K)
+    (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
+    (h8 : nh0 < 2 ^ 64) :
+    let nh := nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩
+    let m' := s.mem.write posBlock src (encodeLE 1 0)
+    ExS Gen.prog s bNormal .normal
+      (bNtNoCap (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+        (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))) nh m') := by
+  intro nh m'
+  have hoffsrc : src + 1 ≤ (encodeW p w ++ T).length := by omega
+  have hstore : store s.mem (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m' := by
+    simp only [m']
+    exact bDrop8_store hpos hoffsrc
+  exact exec_bNormal_promote_to_nocap hw hl0 hl1 hl5 hl8 hro hpos hTlen hmove
+    hBlen hsrc hdst hpiece0 hpromote hdrop hsrc81 hdst81 hq hcap hcp hpr0 hpr32 hizf hizt
+    hZ hB hBl h8 rfl hstore
+
+
+/-- Non-promoting capture, stores discharged against the live position block. -/
+theorem exec_bNormal_skip_capture_concrete {s : State}
+    {posBlock moveBlock : Nat} {Bmove B Bh : Block} {p : Position}
+    {w T : List UInt8} {K : Keys} {q r : Piece} {i : Fin 7}
+    {src dst nh0 : Nat}
+    (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hl5 : s.locals 5 = some (u32 q.color.idx))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hne : posBlock ≠ moveBlock)
+    (hsrc : (Bmove.getD 0 0).toNat = src)
+    (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpromote : (Bmove.getD 3 0).toNat = 0)
+    (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hq : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code)
+    (hcap : (pieceByte (p.pieceAt ⟨dst, hdst81⟩)).toNat = r.code)
+    (hcol : r.color = q.color.opp)
+    (hhand : r.type.unpromote.handIndex = some i)
+    (hking : r.type ≠ .king)
+    (hlv18 : (p.hand q.color i).toUInt8.toNat < 18)
+    (hZ : ZobristIn s.mem K)
+    (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
+    (hBh : s.mem 8198 = some Bh) (hBhl : 2 * 1064 ≤ Bh.length)
+    (h8 : nh0 < 2 ^ 64) :
+    let lv := (p.hand q.color i).toUInt8.toNat
+    let nh1 := nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩
+    let nh2 := nh1 ^^^ K.board ⟨dst, hdst81⟩ ⟨r.code, pieceCode_lt32 r⟩
+    let nh3 := nh2 ^^^
+      (K.hand ⟨q.color.idx, color_idx_lt q.color⟩ ⟨i.val, i.isLt⟩ ⟨lv, by omega⟩ ^^^
+        K.hand ⟨q.color.idx, color_idx_lt q.color⟩ ⟨i.val, i.isLt⟩ ⟨lv + 1, by omega⟩)
+    let m2 := s.mem.write posBlock (81 + 7 * q.color.idx + i.val) (encodeLE 1 (lv + 1))
+    let m3 := m2.write posBlock src (encodeLE 1 0)
+    ExS Gen.prog s bNormal .normal
+      (bNtCap (bNormalS4 s q.code q) r.code r i nh1 nh2 lv nh3 m3) := by
+  intro lv nh1 nh2 nh3 m2 m3
+  have hoff : 81 + 7 * q.color.idx + i.val + 1 ≤ (encodeW p w ++ T).length := by
+    have hi := i.isLt
+    have hc : q.color.idx < 2 := color_idx_lt q.color
+    omega
+  have hstore2 : store s.mem (.int ⟨8, false⟩)
+      (.ptr posBlock (81 + 7 * q.color.idx + i.val)) (u8 (lv + 1)) = .ok m2 := by
+    simp only [lv, m2]
+    exact bDrop8_store hpos hoff
+  let blk : Block := (encodeW p w ++ T).take (81 + 7 * q.color.idx + i.val) ++
+    encodeLE 1 (lv + 1) ++ (encodeW p w ++ T).drop (81 + 7 * q.color.idx + i.val +
+      (encodeLE 1 (lv + 1)).length)
+  have hpos2 : m2 posBlock = some blk := by
+    simp only [m2, blk]
+    rw [Mem.write_eq hpos]
+  have hsrc2 : src < blk.length := by
+    have hle : 81 + 7 * q.color.idx + i.val + (encodeLE 1 (lv + 1)).length
+        ≤ (encodeW p w ++ T).length := by
+      rw [encodeLE_length]; omega
+    have := mem_write_block_length (blk := encodeW p w ++ T)
+      (o := 81 + 7 * q.color.idx + i.val) (bs := encodeLE 1 (lv + 1)) hle
+    simp only [blk]
+    rw [this]
+    omega
+  have hmove2 : m2 moveBlock = some Bmove := by
+    simp only [m2]
+    rw [Mem.write_ne (Ne.symm hne)]
+    exact hmove
+  have hstore3 : store m2 (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m3 := by
+    simp only [m3]
+    exact bDrop8_store (s := { s with mem := m2 }) (B := blk) hpos2 (by omega)
+  exact exec_bNormal_skip_capture hw hl0 hl1 hl5 hl8 hro hpos hTlen hmove hBlen
+    hsrc hdst hpiece0 hpromote hdrop hsrc81 hdst81 hq hcap hcol hhand hking rfl hlv18
+    hZ hB hBl hBh hBhl h8 rfl rfl rfl hstore2 hpos2 hsrc2 hmove2 hstore3
 
 end Shogi.C.Proofs
