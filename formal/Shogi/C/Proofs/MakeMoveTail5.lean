@@ -1306,4 +1306,99 @@ theorem exec_mmT5SideMoveNumHash {s : State} {posBlock side mn nh : Nat} {B : Bl
     simpa [mmT5Side, mmT5MoveNum, mmT5HashStore, s1, s2] using h
   · simpa [s1, s2] using hblk3
 
+/-- The board store, the moving-type call and the king-position store when the
+    moving piece becomes a king. -/
+theorem exec_mmT5BoardTypeKing_store {s : State} {posBlock moveBlock dst cidx : Nat}
+    {B Bmove : Block} {q : Piece}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (h7 : s.locals 7 = some (u8 q.code))
+    (h5 : s.locals 5 = some (u8 cidx)) (hcidx : cidx < 256)
+    (hmove : s.mem moveBlock = some Bmove) (hBmove : 2 ≤ Bmove.length)
+    (hdstVal : (Bmove.getD 1 0).toNat = dst) (hdst81 : dst < 81)
+    (hne : posBlock ≠ moveBlock)
+    (hro : s.ro = false) (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
+    (hking : q.type = .king) :
+    ExS Gen.prog s (.seq mmT5Board (.seq mmT5Type mmT5KingStore)) .normal
+        { s with
+          locals := s.locals.upd 40 (u32 q.type.code),
+          mem := ((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes q.code)).write
+            posBlock (112 + cidx) (encodeLE (IntTy.u8).bytes dst)) } := by
+  have hdst : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 1)) (u8 dst) := by
+    have h := ev_move_to hl1 hmove (by omega)
+    rw [hdstVal] at h; exact h
+  have e1 := exec_mmT5Board (s := s) (posBlock := posBlock) (dst := dst) (v := q.code)
+    (B := B) hl0 h7 hdst hro hpos (by omega)
+  obtain ⟨hst1, hblk1⟩ := e1
+  let s1 : State := { s with mem := s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes q.code) }
+  have h7s1 : s1.locals 7 = some (u8 q.code) := by simp [s1]; exact h7
+  have hst2 := exec_mmT5Type (s := s1) (q := q) h7s1
+  let s2 : State := { s1 with locals := s1.locals.upd 40 (u32 q.type.code) }
+  have hl0s2 : s2.locals 0 = some (posPtr' posBlock) := by simp [s2, s1]; exact hl0
+  have h5s2 : s2.locals 5 = some (u8 cidx) := by simp [s2, s1]; exact h5
+  have hcode8 : q.type.code = 8 := by rw [hking]; rfl
+  have h40s2 : s2.locals 40 = some (u32 8) := by
+    simp [s2, s1, Locals.upd, hcode8]
+  have hmove2 : s2.mem moveBlock = s.mem moveBlock := by
+    show (s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes q.code)) moveBlock = _
+    rw [Mem.write_ne (Ne.symm hne)]
+  have hl1s2 : s2.locals 1 = some (posPtr' moveBlock) := by simp [s2, s1]; exact hl1
+  have hdst2 : EvE Gen.prog s2 (.load (.int ⟨8, false⟩) (.field (.var 1) 1)) (u8 dst) := by
+    have h := ev_move_to hl1s2 (by rw [hmove2]; exact hmove) (by omega)
+    rw [hdstVal] at h; exact h
+  have hpos1 : s1.mem posBlock = some (B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1)) := hblk1
+  have hB1len : (B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1)).length = B.length := by
+    have := take_append_drop_length (B := B) (o := dst) (k := 1)
+      (X := [UInt8.ofNat q.code]) (by simp) (by omega)
+    simpa using this
+  have hros2 : s2.ro = false := by simp [s2, s1]; exact hro
+  have hposs2 : s2.mem posBlock = some (B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1)) := by
+    simpa [s2, s1] using hpos1
+  have hfit2 : 112 + cidx < (B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1)).length := by
+    rw [hB1len]; omega
+  have e3 := exec_mmT5KingStore_store (s := s2) (posBlock := posBlock) (cidx := cidx)
+    (dst := dst) (B := B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1))
+    h40s2 h5s2 hl0s2 hdst2 hros2 hposs2 hfit2
+  have h := ExS.seq hst1 (ExS.seq hst2 e3.1)
+  simpa [mmT5Board, mmT5Type, mmT5KingStore, s1, s2] using h
+
+/-- The board store, the moving-type call and the skipped king store when the
+    moving piece is not a king. -/
+theorem exec_mmT5BoardTypeKing_skip {s : State} {posBlock moveBlock dst cidx : Nat}
+    {B Bmove : Block} {q : Piece}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (h7 : s.locals 7 = some (u8 q.code))
+    (hmove : s.mem moveBlock = some Bmove) (hBmove : 2 ≤ Bmove.length)
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hdstVal : (Bmove.getD 1 0).toNat = dst) (hdst81 : dst < 81)
+    (hro : s.ro = false) (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
+    (hnking : q.type ≠ .king) :
+    ExS Gen.prog s (.seq mmT5Board (.seq mmT5Type mmT5KingStore)) .normal
+        { s with
+          locals := s.locals.upd 40 (u32 q.type.code),
+          mem := s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes q.code) } := by
+  have hdst : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 1)) (u8 dst) := by
+    have h := ev_move_to hl1 hmove (by omega)
+    rw [hdstVal] at h; exact h
+  have e1 := exec_mmT5Board (s := s) (posBlock := posBlock) (dst := dst) (v := q.code)
+    (B := B) hl0 h7 hdst hro hpos (by omega)
+  obtain ⟨hst1, hblk1⟩ := e1
+  let s1 : State := { s with mem := s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes q.code) }
+  have h7s1 : s1.locals 7 = some (u8 q.code) := by simp [s1]; exact h7
+  have hst2 := exec_mmT5Type (s := s1) (q := q) h7s1
+  let s2 : State := { s1 with locals := s1.locals.upd 40 (u32 q.type.code) }
+  have h40s2 : s2.locals 40 = some (u32 q.type.code) := by simp [s2, Locals.upd]
+  have htc : q.type.code ≠ 8 := by
+    intro h
+    exact hnking (eq_king_of_code h)
+  have htc32 : q.type.code < 2 ^ 32 := by
+    have := piece_code_lt q
+    simp [Piece.code] at this
+    have hle : q.type.code ≤ q.code := by cases q with
+      | mk c t => simp [Piece.code]
+    omega
+  have e3 := exec_mmT5KingStore_skip (s := s2) (tc := q.type.code) h40s2 htc32 htc
+  have h := ExS.seq hst1 (ExS.seq hst2 e3)
+  simpa [mmT5Board, mmT5Type, mmT5KingStore, s1, s2] using h
+
 end Shogi.C.Proofs
