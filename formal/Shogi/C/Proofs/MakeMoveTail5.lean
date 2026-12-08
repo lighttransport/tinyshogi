@@ -3246,4 +3246,44 @@ theorem exec_mmTail4_nocap_nopromote {s : State} {posBlock moveBlock : Nat}
       hpromote hdrop hsrc81 hdst81 hq hcap hZ hB hBl h8)
     hTail
 
+/-- A field load at local 0 survives a write to a disjoint window of the same
+    position block. -/
+theorem EvE_load_field_mem_write {s : State} {posBlock off src : Nat} {B Bw : Block}
+    {ty : Ty} {v : Val} {w : Nat}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hpos : s.mem posBlock = some B)
+    (hsrc : src < B.length) (hoff : off < B.length) (hdisj : src + 1 ≤ off)
+    (hbw : (s.mem.write posBlock src (encodeLE (IntTy.u8).bytes w)) posBlock = some Bw)
+    (hBwlen : Bw.length = B.length)
+    (h : EvE Gen.prog s (.load ty (.field (.var 0) off)) v) :
+    EvE Gen.prog { s with mem := s.mem.write posBlock src (encodeLE (IntTy.u8).bytes w) }
+      (.load ty (.field (.var 0) off)) v := by
+  have h0 : load s.mem ty (.ptr posBlock off) = .ok v :=
+    EvE.load_field0_eq hl0 hpos (by omega) h
+  have h1 : load (s.mem.write posBlock src (encodeLE (IntTy.u8).bytes w)) ty (.ptr posBlock off)
+      = .ok v :=
+    load_ptr_write_disjoint hpos (by simp [encodeLE, IntTy.bytes, IntTy.u8]; omega)
+      (Or.inr (by simp [encodeLE, IntTy.bytes, IntTy.u8]; omega)) h0
+  exact ev_load0_of_load (by simp [Locals.upd]; exact hl0) hbw (by rw [hBwlen]; omega) h1
+
+/-- The promote byte is 0 after a non-promoting normal branch. -/
+theorem bNormalS8_ev_promote {s : State} {posBlock moveBlock : Nat} {Bmove : Block}
+    {pc : Nat} {q : Piece} {nh : Nat} {m' : Mem}
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hmove : s.mem moveBlock = some Bmove) (hBmove : 5 ≤ Bmove.length)
+    (hne : posBlock ≠ moveBlock)
+    (hwrite : m' = s.mem.write posBlock src (encodeLE (IntTy.u8).bytes 0))
+    (hpromote : (Bmove.getD 3 0).toNat = 0) :
+    EvE Gen.prog (bNormalS8 s pc q nh m')
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (u8 0) := by
+  have hl1' : (bNormalS8 s pc q nh m').locals 1 = s.locals 1 := by
+    simp [bNormalS8, bNormalS7, bNormalS6, bNormalS5, bNormalS4, bNormalS3, bNormalS2,
+      bNormalS1, Locals.upd]
+  have hmove' : (bNormalS8 s pc q nh m').mem moveBlock = s.mem moveBlock := by
+    show m' moveBlock = _
+    rw [hwrite, Mem.write_ne (Ne.symm hne)]
+  have h := ev_move_byte (s := bNormalS8 s pc q nh m') (off := 3)
+    (by rw [hl1']; exact hl1) (by rw [hmove']; exact hmove) (by omega)
+  rw [List.getD_eq_getElem?_getD] at hpromote
+  simpa [hpromote, u8] using h
+
 end Shogi.C.Proofs
