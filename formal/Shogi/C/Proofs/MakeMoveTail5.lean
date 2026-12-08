@@ -898,7 +898,12 @@ def mmT5HistPre (s : State) (posBlock hl cidx : Nat) (hashBytes : Block) : State
              posBlock (32888 + hl) (encodeLE (IntTy.u8).bytes cidx),
     ro := s.ro }
 
-theorem exec_mmT5HistLenHashMover {s : State} {posBlock hl cidx : Nat} {B hashBytes : Block}
+/-- `mmT5HistLen` followed by the hash and mover stores and a continuation. -/
+def mmT5HistPrefix (c : Stmt) : Stmt :=
+  .seq mmT5HistLen (.seq mmT5HistHash (.seq mmT5HistMover c))
+
+theorem exec_mmT5HistPrefix {s : State} {posBlock hl cidx : Nat} {B hashBytes : Block}
+    {c : Stmt} {r : Outcome} {sF : State}
     (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
     (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
     (hl5 : s.locals 5 = some (u8 cidx)) (hcidx : cidx < 256)
@@ -906,9 +911,9 @@ theorem exec_mmT5HistLenHashMover {s : State} {posBlock hl cidx : Nat} {B hashBy
       (.int IntTy.u64 hl))
     (hhl : hl + 1 < 2 ^ 64) (hidx : hl < 4096)
     (hhash : readBytes s.mem posBlock 104 8 = .ok hashBytes)
-    (hhlen : hashBytes.length = 8) :
-    ExS Gen.prog s (.seq mmT5HistLen (.seq mmT5HistHash mmT5HistMover)) .normal
-        (mmT5HistPre s posBlock hl cidx hashBytes) ∧
+    (hhlen : hashBytes.length = 8)
+    (hcont : ExS Gen.prog (mmT5HistPre s posBlock hl cidx hashBytes) c r sF) :
+    ExS Gen.prog s (mmT5HistPrefix c) r sF ∧
       (mmT5HistPre s posBlock hl cidx hashBytes).mem posBlock = some
         (((B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).take (120 + hl * 8) ++
             hashBytes ++ (B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).drop (120 + hl * 8 + 8)).take (32888 + hl) ++
@@ -980,9 +985,12 @@ theorem exec_mmT5HistLenHashMover {s : State} {posBlock hl cidx : Nat} {B hashBy
         hashBytes ++ (B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).drop (120 + hl * 8 + 8))
     hl0s2 h41s2 hros2 hposs2 hfit3 hvs2
   obtain ⟨hstep3, hblk3⟩ := e3
+  have hcont' : ExS Gen.prog { s2 with
+      mem := s2.mem.write posBlock (32888 + hl) (encodeLE (IntTy.u8).bytes cidx) } c r sF :=
+    hcont
   refine ⟨?_, ?_⟩
-  · have h := ExS.seq hstep1 (ExS.seq hstep2 hstep3)
-    simpa [mmT5HistPre, mmT5HistLenState, mmT5HistHash, mmT5HistMover, s1, s2] using h
+  · have h := ExS.seq hstep1 (ExS.seq hstep2 (ExS.seq hstep3 hcont'))
+    simpa [mmT5HistPrefix, mmT5HistLen, mmT5HistHash, mmT5HistMover] using h
   · simpa [mmT5HistPre, s1, s2] using hblk3
 
 /-- The `history_check` byte when the check call is enabled and returns `b`. -/
@@ -1015,5 +1023,156 @@ theorem exec_mmT5HistCheckIte_true {s : State} {r b : Nat}
       (.cast ⟨32, true⟩ (.var 43))) (boolVal (b != 0)) :=
     EvE.land_true hc1 (by simp [truthy, IntTy.i32]) h43i hright
   exact ExS.seq hcall (ExS.set hland)
+
+/-- The `history_check` entry when the check call is enabled: the call, the
+    `u8` truncation, and the byte store. -/
+theorem exec_mmT5HistCheck_full {s : State} {posBlock idx b r : Nat} {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (h41 : s.locals 41 = some (.int IntTy.u64 idx))
+    (hro : s.ro = false) (hpos : s.mem posBlock = some B)
+    (hfit : 36984 + idx < B.length)
+    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    {sc : State}
+    (hcall : ExS Gen.prog s (.call (some 43) 21 [(.var 0),
+        (.load (.int ⟨32, false⟩) (.field (.var 0) 96))]) .normal sc)
+    (hmem : sc.mem posBlock = s.mem posBlock)
+    (hl0c : sc.locals 0 = s.locals 0) (h41c : sc.locals 41 = s.locals 41)
+    (hroc : sc.ro = false)
+    (h43 : sc.locals 43 = some (u8 b)) (hb : b < 256) :
+    ExS Gen.prog s mmT5HistCheck .normal
+        { sc with
+          locals := sc.locals.upd 44 (boolVal (b != 0)),
+          mem := sc.mem.write posBlock (36984 + idx)
+            (encodeLE (IntTy.u8).bytes (if b != 0 then 1 else 0)) } ∧
+      ({ sc with
+          locals := sc.locals.upd 44 (boolVal (b != 0)),
+          mem := sc.mem.write posBlock (36984 + idx)
+            (encodeLE (IntTy.u8).bytes (if b != 0 then 1 else 0)) }).mem posBlock =
+        some (B.take (36984 + idx) ++ [UInt8.ofNat (if b != 0 then 1 else 0)] ++
+          B.drop (36984 + idx + 1)) := by
+  have hite := exec_mmT5HistCheckIte_true (s := s) (r := r) (b := b) h2 hr hr32 hcall h43 hb
+  let sc' : State := { sc with locals := sc.locals.upd 44 (boolVal (b != 0)) }
+  have h44 : sc'.locals 44 = some (.int IntTy.i32 (if b != 0 then 1 else 0)) := by
+    simp [sc', Locals.upd, boolVal]
+  have hd : (if b != 0 then 1 else 0) = 0 ∨ (if b != 0 then 1 else 0) = 1 := by
+    cases h : b != 0 <;> simp [h]
+  have hv : EvE Gen.prog sc' (.cast ⟨8, false⟩ (.cond (.var 44)
+      (.const (.int ⟨32, true⟩ 1)) (.const (.int ⟨32, true⟩ 0))))
+      (u8 (if b != 0 then 1 else 0)) := by
+    have h := ev_cond44 h44 hd
+    rcases hd with h0 | h1
+    · rw [h0] at h ⊢; simpa [h0] using h
+    · rw [h1] at h ⊢; simpa [h1] using h
+  have hl0' : sc'.locals 0 = some (posPtr' posBlock) := by
+    simp [sc', Locals.upd]; rw [hl0c]; exact hl0
+  have h41' : sc'.locals 41 = some (.int IntTy.u64 idx) := by
+    simp [sc', Locals.upd]; rw [h41c]; exact h41
+  have hposc : sc'.mem posBlock = some B := by
+    simp [sc']; rw [hmem]; exact hpos
+  have hstore := exec_mmT5HistCheck (s := sc') (posBlock := posBlock) (idx := idx)
+    (v := if b != 0 then 1 else 0) (B := B) hl0' h41' hroc hposc hfit hv
+  refine ⟨?_, ?_⟩
+  · exact ExS.seq hite hstore.1
+  · simpa [sc'] using hstore.2
+
+/-- Length of the block after the history-length, hash and mover stores. -/
+theorem mmT5HistPre_block_length (B hashBytes : Block) (hl cidx : Nat)
+    (hB : 41088 ≤ B.length) (hh : hashBytes.length = 8)
+    (hidx : hl < 4096) (hcidx : cidx < 256) :
+    (((B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).take (120 + hl * 8) ++
+        hashBytes ++ (B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).drop (120 + hl * 8 + 8)).take (32888 + hl) ++
+      [UInt8.ofNat cidx] ++
+      ((B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).take (120 + hl * 8) ++
+        hashBytes ++ (B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).drop (120 + hl * 8 + 8)).drop (32888 + hl + 1)).length
+    = B.length := by
+  have h8 : (encodeLE 8 (hl + 1)).length = 8 := by simp [encodeLE]
+  have hB1 : (B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).length = B.length :=
+    take_append_drop_length h8 (by omega)
+  have hk1 : 120 + hl * 8 + 8 ≤ (B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).length := by
+    rw [hB1]; omega
+  have hB2 : ((B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).take (120 + hl * 8) ++
+        hashBytes ++ (B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).drop (120 + hl * 8 + 8)).length
+      = B.length := by
+    have := take_append_drop_length (B := B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088)
+      (o := 120 + hl * 8) (k := 8) (X := hashBytes) hh hk1
+    rw [this, hB1]
+  have hk2 : 32888 + hl + 1 ≤ ((B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).take (120 + hl * 8) ++
+        hashBytes ++ (B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).drop (120 + hl * 8 + 8)).length := by
+    rw [hB2]; omega
+  have := take_append_drop_length (B := ((B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).take (120 + hl * 8) ++
+        hashBytes ++ (B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).drop (120 + hl * 8 + 8)))
+      (o := 32888 + hl) (k := 1) (X := [UInt8.ofNat cidx]) (by simp) hk2
+  rw [this, hB2]
+
+/-- The block after the history-length, hash and mover stores. -/
+theorem mmT5HistPre_block {s : State} {posBlock hl cidx : Nat} {B hashBytes : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
+    (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
+    (hl5 : s.locals 5 = some (u8 cidx)) (hcidx : cidx < 256)
+    (hload : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.int IntTy.u64 hl))
+    (hhl : hl + 1 < 2 ^ 64) (hidx : hl < 4096)
+    (hhash : readBytes s.mem posBlock 104 8 = .ok hashBytes)
+    (hhlen : hashBytes.length = 8) :
+    (mmT5HistPre s posBlock hl cidx hashBytes).mem posBlock = some
+      (((B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).take (120 + hl * 8) ++
+          hashBytes ++ (B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).drop (120 + hl * 8 + 8)).take (32888 + hl) ++
+        [UInt8.ofNat cidx] ++
+        ((B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).take (120 + hl * 8) ++
+          hashBytes ++ (B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).drop (120 + hl * 8 + 8)).drop (32888 + hl + 1)) :=
+  (exec_mmT5HistPrefix (s := s) (posBlock := posBlock) (hl := hl) (cidx := cidx)
+    (B := B) (hashBytes := hashBytes) (c := .skip)
+    hl0 hro hpos hBlen hl5 hcidx hload hhl hidx hhash hhlen ExS.skip).2
+
+/-- The whole history block, with the check call as a hypothesis. -/
+theorem exec_mmT5HistBlock {s : State} {posBlock hl cidx b r : Nat} {B hashBytes : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
+    (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
+    (hl5 : s.locals 5 = some (u8 cidx)) (hcidx : cidx < 256)
+    (hload : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.int IntTy.u64 hl))
+    (hhl : hl + 1 < 2 ^ 64) (hidx : hl < 4096)
+    (hhash : readBytes s.mem posBlock 104 8 = .ok hashBytes)
+    (hhlen : hashBytes.length = 8)
+    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    {sc : State}
+    (hcall : ExS Gen.prog (mmT5HistPre s posBlock hl cidx hashBytes)
+      (.call (some 43) 21 [(.var 0),
+        (.load (.int ⟨32, false⟩) (.field (.var 0) 96))]) .normal sc)
+    (hmem : sc.mem posBlock = (mmT5HistPre s posBlock hl cidx hashBytes).mem posBlock)
+    (hl0c : sc.locals 0 = (mmT5HistPre s posBlock hl cidx hashBytes).locals 0)
+    (h41c : sc.locals 41 = (mmT5HistPre s posBlock hl cidx hashBytes).locals 41)
+    (hroc : sc.ro = false)
+    (h43 : sc.locals 43 = some (u8 b)) (hb : b < 256) :
+    ExS Gen.prog s mmT5HistBlock .normal
+      { sc with
+        locals := sc.locals.upd 44 (boolVal (b != 0)),
+        mem := sc.mem.write posBlock (36984 + hl)
+          (encodeLE (IntTy.u8).bytes (if b != 0 then 1 else 0)) } := by
+  have hblk := mmT5HistPre_block (s := s) (posBlock := posBlock) (hl := hl) (cidx := cidx)
+    (B := B) (hashBytes := hashBytes) hl0 hro hpos hBlen hl5 hcidx hload hhl hidx hhash hhlen
+  have hfitpre : 36984 + hl <
+      (((B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).take (120 + hl * 8) ++
+          hashBytes ++ (B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).drop (120 + hl * 8 + 8)).take (32888 + hl) ++
+        [UInt8.ofNat cidx] ++
+        ((B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).take (120 + hl * 8) ++
+          hashBytes ++ (B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088).drop (120 + hl * 8 + 8)).drop (32888 + hl + 1)).length := by
+    rw [mmT5HistPre_block_length B hashBytes hl cidx hBlen hhlen hidx hcidx]
+    omega
+  have hblk0 : (mmT5HistPre s posBlock hl cidx hashBytes).locals 0 = some (posPtr' posBlock) := by
+    simp [mmT5HistPre, mmT5HistLenState, Locals.upd, hl0]
+  have hblk41 : (mmT5HistPre s posBlock hl cidx hashBytes).locals 41 =
+      some (.int IntTy.u64 hl) := by
+    simp [mmT5HistPre, mmT5HistLenState, Locals.upd]
+  have hblkro : (mmT5HistPre s posBlock hl cidx hashBytes).ro = false := by
+    simp [mmT5HistPre, mmT5HistLenState, hro]
+  have hblk2 : (mmT5HistPre s posBlock hl cidx hashBytes).locals 2 = some (u32 r) := by
+    simp [mmT5HistPre, mmT5HistLenState, Locals.upd, h2]
+  have hcheck := exec_mmT5HistCheck_full (s := mmT5HistPre s posBlock hl cidx hashBytes)
+    (posBlock := posBlock) (idx := hl) (b := b) (r := r) (B := _) hblk0 hblk41 hblkro
+    hblk hfitpre hblk2 hr hr32 hcall hmem hl0c h41c hroc h43 hb
+  exact (exec_mmT5HistPrefix (s := s) (posBlock := posBlock) (hl := hl) (cidx := cidx)
+    (B := B) (hashBytes := hashBytes) (c := mmT5HistCheck) (r := .normal) (sF := _)
+    hl0 hro hpos hBlen hl5 hcidx hload hhl hidx hhash hhlen hcheck.1).1
 
 end Shogi.C.Proofs
