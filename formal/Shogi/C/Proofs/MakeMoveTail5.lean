@@ -1475,4 +1475,156 @@ theorem exec_mmT5HashBoardTypeKing_store {s : State} {posBlock moveBlock dst cid
     (by simp [sH]; exact hro) hpos hBlen hking
   exact ExS.seq hstep' hBK
 
+/-- The counters path of `mmTail5` for a promoting move that turns the moving
+    piece into a king: hash, board, type, king, side, move number, hash store. -/
+theorem exec_mmT5Counters_store {s : State} {posBlock moveBlock dst cidx side mn nh0 nh : Nat}
+    {B Bmove Bz : Block} {q : Piece} {K : Keys}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (h7 : s.locals 7 = some (u8 q.code))
+    (h5 : s.locals 5 = some (u8 cidx)) (hcidx : cidx < 256)
+    (hmove : s.mem moveBlock = some Bmove) (hBmove : 2 ≤ Bmove.length)
+    (hdstVal : (Bmove.getD 1 0).toNat = dst) (hdst81 : dst < 81)
+    (hne : posBlock ≠ moveBlock)
+    (hro : s.ro = false) (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
+    (hking : q.type = .king)
+    (h8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hZ : ZobristIn s.mem K) (hBz : s.mem 8197 = some Bz) (hBzl : 81 * 256 ≤ Bz.length)
+    (h64 : nh0 < 2 ^ 64)
+    (hnh : nh = nh0 ^^^ K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)
+    (hside : side < 2 ^ 32) (hside' : side ^^^ 1 < 2 ^ 32)
+    (hloadSide : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side))
+    (hmn : mn + 1 < 2 ^ 32)
+    (hloadMn : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn)) :
+    ExS Gen.prog s (.seq mmT5Hash (.seq mmT5Board (.seq (.seq mmT5Type mmT5KingStore)
+      (.seq mmT5Side (.seq mmT5MoveNum mmT5HashStore))))) .normal
+      { locals := (s.locals.upd 8 (.int IntTy.u64 nh)).upd 40 (u32 q.type.code),
+        mem := ((((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes q.code)).write
+            posBlock (112 + cidx) (encodeLE (IntTy.u8).bytes dst)).write
+            posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1))).write
+            posBlock 100 (encodeLE (IntTy.u32).bytes (mn + 1))).write
+            posBlock 104 (encodeLE (IntTy.u64).bytes nh),
+        ro := s.ro } := by
+  have hdst : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 1)) (u8 dst) := by
+    have h := ev_move_to hl1 hmove (by omega)
+    rw [hdstVal] at h; exact h
+  have hbs1 : (encodeLE (IntTy.u8).bytes q.code).length = 1 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u8]
+  have hbs1d : (encodeLE (IntTy.u8).bytes dst).length = 1 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u8]
+  have hsz32 : (Ty.int ⟨32, false⟩).size = 4 := rfl
+  -- hash
+  have hHash := exec_mmT5Hash (s := s) (dst := dst) (pc := q.code) (nh0 := nh0) (K := K)
+    (B := Bz) hZ hBz hBzl hdst h7 h8 hdst81 (pieceCode_lt32 q) h64
+  let sH : State :=
+    { s with
+      locals := s.locals.upd 8
+        (.int IntTy.u64 (nh0 ^^^ K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)) }
+  have hHash' : ExS Gen.prog s mmT5Hash .normal sH := hHash
+  have hl0H : sH.locals 0 = some (posPtr' posBlock) := by simp [sH]; exact hl0
+  have hl1H : sH.locals 1 = some (posPtr' moveBlock) := by simp [sH]; exact hl1
+  have h7H : sH.locals 7 = some (u8 q.code) := by simp [sH]; exact h7
+  have h8H : sH.locals 8 = some (.int IntTy.u64 nh) := by
+    have hX : sH.locals 8 = some (.int IntTy.u64
+      (nh0 ^^^ K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)) := by simp [sH, Locals.upd]
+    rw [hX, hnh]
+  have hdstH : EvE Gen.prog sH (.load (.int ⟨8, false⟩) (.field (.var 1) 1)) (u8 dst) :=
+    EvE_load_field_congr (s := s) (s' := sH) (k := 1) rfl (by simp [sH, Locals.upd]) hdst
+  -- board
+  have hBoard := exec_mmT5Board (s := sH) (posBlock := posBlock) (dst := dst) (v := q.code)
+    (B := B) hl0H h7H hdstH (by simp [sH]; exact hro) hpos (by omega)
+  let sB : State :=
+    { sH with mem := sH.mem.write posBlock dst (encodeLE (IntTy.u8).bytes q.code) }
+  have hBoard' : ExS Gen.prog sH mmT5Board .normal sB := hBoard.1
+  have hB1 : sB.mem posBlock = some (B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1)) := by
+    simpa [sB] using hBoard.2
+  have hB1' : (B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1)).length = B.length := by
+    have := take_append_drop_length (B := B) (o := dst) (k := 1)
+      (X := [UInt8.ofNat q.code]) (by simp) (by omega)
+    simpa using this
+  have h7B : sB.locals 7 = some (u8 q.code) := by simp [sB]; exact h7H
+  -- type
+  have hType := exec_mmT5Type (s := sB) (q := q) h7B
+  let sK : State := { sB with locals := sB.locals.upd 40 (u32 q.type.code) }
+  have hType' : ExS Gen.prog sB mmT5Type .normal sK := hType
+  have hl0K : sK.locals 0 = some (posPtr' posBlock) := by simp [sK]; exact hl0H
+  have h5K : sK.locals 5 = some (u8 cidx) := by simp [sK]; exact h5
+  have h40K : sK.locals 40 = some (u32 8) := by
+    have hcode8 : q.type.code = 8 := by rw [hking]; rfl
+    simp [sK, Locals.upd, hcode8]
+  have hl1K : sK.locals 1 = some (posPtr' moveBlock) := by simp [sK]; exact hl1H
+  have hmoveK : sK.mem moveBlock = s.mem moveBlock := by
+    show (s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes q.code)) moveBlock = _
+    rw [Mem.write_ne (Ne.symm hne)]
+  have hdstK : EvE Gen.prog sK (.load (.int ⟨8, false⟩) (.field (.var 1) 1)) (u8 dst) := by
+    have h := ev_move_to hl1K (by rw [hmoveK]; exact hmove) hBmove
+    rw [hdstVal] at h; exact h
+  -- king
+  have hKing := exec_mmT5KingStore_store (s := sK) (posBlock := posBlock) (cidx := cidx)
+    (dst := dst) (B := B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1))
+    h40K h5K hl0K hdstK (by simp [sK]; exact hro) (by simpa [sK] using hB1)
+    (by rw [hB1']; omega)
+  let sKK : State :=
+    { sK with mem := sK.mem.write posBlock (112 + cidx) (encodeLE (IntTy.u8).bytes dst) }
+  have hKing' : ExS Gen.prog sK mmT5KingStore .normal sKK := hKing.1
+  have hB2 : sKK.mem posBlock = some
+      ((B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1)).take (112 + cidx) ++
+        [UInt8.ofNat dst] ++ (B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1)).drop (112 + cidx + 1)) := by
+    simpa [sKK] using hKing.2
+  have hB2len : ((B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1)).take (112 + cidx) ++
+        [UInt8.ofNat dst] ++ (B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1)).drop (112 + cidx + 1)).length
+      = B.length := by
+    have := take_append_drop_length (B := B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1))
+      (o := 112 + cidx) (k := 1) (X := [UInt8.ofNat dst]) (by simp) (by rw [hB1']; omega)
+    rw [this, hB1']
+  -- side load transported
+  have hl0KK : sKK.locals 0 = some (posPtr' posBlock) := by simp [sKK]; exact hl0K
+  have hside0 : load s.mem (.int ⟨32, false⟩) (.ptr posBlock 96) = .ok (u32 side) :=
+    EvE.load_field0_eq hl0 hpos (by omega) hloadSide
+  have hside1 : load (s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes q.code))
+      (.int ⟨32, false⟩) (.ptr posBlock 96) = .ok (u32 side) :=
+    load_ptr_write_disjoint (m := s.mem) (b := posBlock) (o := dst) (off := 96)
+      (bs := encodeLE (IntTy.u8).bytes q.code) (B := B) (ty := .int ⟨32, false⟩)
+      hpos (by rw [hbs1]; omega) (Or.inr (by rw [hbs1]; omega)) hside0
+  have hside2 : load ((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes q.code)).write
+      posBlock (112 + cidx) (encodeLE (IntTy.u8).bytes dst))
+      (.int ⟨32, false⟩) (.ptr posBlock 96) = .ok (u32 side) :=
+    load_ptr_write_disjoint (m := s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes q.code))
+      (b := posBlock) (o := 112 + cidx) (off := 96)
+      (bs := encodeLE (IntTy.u8).bytes dst)
+      (B := B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1))
+      (ty := .int ⟨32, false⟩) hB1 (by rw [hB1', hbs1d]; omega) (Or.inl (by rw [hsz32]; omega)) hside1
+  have hloadSideKK : EvE Gen.prog sKK (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side) :=
+    ev_load0_of_load hl0KK hB2 (by rw [hB2len]; omega) hside2
+  -- move number load transported
+  have hmn0 : load s.mem (.int ⟨32, false⟩) (.ptr posBlock 100) = .ok (u32 mn) :=
+    EvE.load_field0_eq hl0 hpos (by omega) hloadMn
+  have hmn1 : load (s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes q.code))
+      (.int ⟨32, false⟩) (.ptr posBlock 100) = .ok (u32 mn) :=
+    load_ptr_write_disjoint (m := s.mem) (b := posBlock) (o := dst) (off := 100)
+      (bs := encodeLE (IntTy.u8).bytes q.code) (B := B) (ty := .int ⟨32, false⟩)
+      hpos (by rw [hbs1]; omega) (Or.inr (by rw [hbs1]; omega)) hmn0
+  have hmn2 : load ((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes q.code)).write
+      posBlock (112 + cidx) (encodeLE (IntTy.u8).bytes dst))
+      (.int ⟨32, false⟩) (.ptr posBlock 100) = .ok (u32 mn) :=
+    load_ptr_write_disjoint (m := s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes q.code))
+      (b := posBlock) (o := 112 + cidx) (off := 100)
+      (bs := encodeLE (IntTy.u8).bytes dst)
+      (B := B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1))
+      (ty := .int ⟨32, false⟩) hB1 (by rw [hB1', hbs1d]; omega) (Or.inl (by rw [hsz32]; omega)) hmn1
+  have hloadMnKK : EvE Gen.prog sKK (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn) :=
+    ev_load0_of_load hl0KK hB2 (by rw [hB2len]; omega) hmn2
+  -- side, move number, hash store
+  have h8KK : sKK.locals 8 = some (.int IntTy.u64 nh) := by
+    rw [hnh]; simp [sKK, sK, sB, sH, Locals.upd]
+  have hRest := exec_mmT5SideMoveNumHash (s := sKK) (posBlock := posBlock) (side := side)
+    (mn := mn) (nh := nh)
+    (B := (B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1)).take (112 + cidx) ++
+      [UInt8.ofNat dst] ++ (B.take dst ++ [UInt8.ofNat q.code] ++ B.drop (dst + 1)).drop (112 + cidx + 1))
+    hl0KK (by simp [sKK]; exact hro) hB2 (by rw [hB2len]; exact hBlen) h8KK
+    hside hside' hloadSideKK hmn hloadMnKK
+  have hAll := ExS.seq hHash' (ExS.seq hBoard' (ExS.seq (ExS.seq hType' hKing') hRest.1))
+  simpa [mmT5Hash, mmT5Board, mmT5Type, mmT5KingStore, mmT5Side, mmT5MoveNum,
+    mmT5HashStore, sH, sB, sK, sKK, Locals.upd, hnh] using hAll
+
 end Shogi.C.Proofs
