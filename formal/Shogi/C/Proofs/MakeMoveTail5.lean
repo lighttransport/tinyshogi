@@ -1436,4 +1436,43 @@ theorem exec_mmT5HistRet_skip {s : State} (h3 : s.locals 3 = some (u32 0)) :
     ExS Gen.prog s (.seq mmT5HistIte mmT5Ret) (.ret (some true8)) s :=
   ExS.seq (exec_mmT5HistSkip h3) exec_mmT5Ret
 
+/-- The hash update followed by the board, type and king stores (king case). -/
+theorem exec_mmT5HashBoardTypeKing_store {s : State} {posBlock moveBlock dst cidx nh0 : Nat}
+    {B Bmove Bz : Block} {q : Piece} {K : Keys}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (h7 : s.locals 7 = some (u8 q.code))
+    (h5 : s.locals 5 = some (u8 cidx)) (hcidx : cidx < 256)
+    (hmove : s.mem moveBlock = some Bmove) (hBmove : 2 ≤ Bmove.length)
+    (hdstVal : (Bmove.getD 1 0).toNat = dst) (hdst81 : dst < 81)
+    (hne : posBlock ≠ moveBlock)
+    (hro : s.ro = false) (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
+    (hking : q.type = .king)
+    (h8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hZ : ZobristIn s.mem K) (hBz : s.mem 8197 = some Bz) (hBzl : 81 * 256 ≤ Bz.length)
+    (h64 : nh0 < 2 ^ 64) :
+    ExS Gen.prog s (.seq mmT5Hash (.seq mmT5Board (.seq mmT5Type mmT5KingStore))) .normal
+        { s with
+          locals := (s.locals.upd 8
+            (.int IntTy.u64 (nh0 ^^^ K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩))).upd
+            40 (u32 q.type.code),
+          mem := ((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes q.code)).write
+            posBlock (112 + cidx) (encodeLE (IntTy.u8).bytes dst)) } := by
+  have hdst : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 1)) (u8 dst) := by
+    have h := ev_move_to hl1 hmove (by omega)
+    rw [hdstVal] at h; exact h
+  have hstep := exec_mmT5Hash (s := s) (dst := dst) (pc := q.code) (nh0 := nh0) (K := K)
+    (B := Bz) hZ hBz hBzl hdst h7 h8 hdst81 (pieceCode_lt32 q) h64
+  let sH : State :=
+    { s with
+      locals := s.locals.upd 8
+        (.int IntTy.u64 (nh0 ^^^ K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)) }
+  have hstep' : ExS Gen.prog s mmT5Hash .normal sH := hstep
+  have hBK := exec_mmT5BoardTypeKing_store (s := sH) (posBlock := posBlock)
+    (moveBlock := moveBlock) (dst := dst) (cidx := cidx) (B := B) (Bmove := Bmove) (q := q)
+    (by simp [sH]; exact hl0) (by simp [sH]; exact hl1) (by simp [sH]; exact h7)
+    (by simp [sH]; exact h5) hcidx hmove hBmove hdstVal hdst81 hne
+    (by simp [sH]; exact hro) hpos hBlen hking
+  exact ExS.seq hstep' hBK
+
 end Shogi.C.Proofs
