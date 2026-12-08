@@ -7,6 +7,7 @@ import Shogi.C.Proofs.MakeMoveBodyPromote
 import Shogi.C.Proofs.MakeMoveTail
 import Shogi.C.Proofs.MakeMoveNormalTail
 import Shogi.C.Proofs.MakeMoveNormalExec
+import Shogi.C.Proofs.MakeMoveNormalConcrete
 set_option maxRecDepth 1000000
 set_option maxHeartbeats 800000
 open MiniC Shogi Shogi.C Shogi.C.Proofs
@@ -3208,5 +3209,41 @@ theorem exec_mmTail4_normal {s : State} {s1 : State} {r : Outcome} {sF : State}
     ExS Gen.prog s mmTail4 r sF := by
   have h := exec_mmTail4 (s := s) (isdrop := 0) h6 (by simpa using hbranch) hrest
   simpa using h
+
+/-- The no-capture, no-promote normal case of `mmTail4`, with the `mmTail5`
+    run from the resulting position as a hypothesis. -/
+theorem exec_mmTail4_nocap_nopromote {s : State} {posBlock moveBlock : Nat}
+    {Bmove B : Block} {p : Position} {w T : List UInt8} {K : Keys} {q : Piece}
+    {src dst nh0 : Nat}
+    (hw : w.length = 12)
+    (h6 : s.locals 6 = some (u8 0))
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hl5 : s.locals 5 = some (u32 q.color.idx))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hsrc : (Bmove.getD 0 0).toNat = src)
+    (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpromote : (Bmove.getD 3 0).toNat = 0)
+    (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hq : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code)
+    (hcap : (pieceByte (p.pieceAt ⟨dst, hdst81⟩)).toNat = 0)
+    (hZ : ZobristIn s.mem K)
+    (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
+    (h8 : nh0 < 2 ^ 64)
+    {sF : State}
+    (hTail : ExS Gen.prog
+      (bNormalS8 s q.code q (nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩)
+        (s.mem.write posBlock src (encodeLE 1 0))) mmTail5 (.ret (some true8)) sF) :
+    ExS Gen.prog s mmTail4 (.ret (some true8)) sF :=
+  exec_mmTail4_normal h6
+    (exec_bNormal_concrete hw hl0 hl1 hl5 hl8 hro hpos hTlen hmove hBlen hsrc hdst hpiece0
+      hpromote hdrop hsrc81 hdst81 hq hcap hZ hB hBl h8)
+    hTail
 
 end Shogi.C.Proofs
