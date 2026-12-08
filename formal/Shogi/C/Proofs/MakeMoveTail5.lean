@@ -2723,4 +2723,13 @@ theorem bNtNoCap_ev_load {s : State} {posBlock src nh : Nat} {B : Block} {m' : M
   rw [hm]
   exact ev_load0_of_load hl0T hb' (by rw [hB3len]; omega) h1
 
+/-- Non-promoting move: the promotion sub-block is a no-op, so the rest of
+    `mmTail5` runs from the entry state. -/
+theorem exec_mmTail5_zero {s : State} {r : Outcome} {sF : State}
+    (hprom0 : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (u8 0))
+    (hrest : ExS Gen.prog s mmT5Rest r sF) :
+    ExS Gen.prog s mmTail5 r sF := by
+  rw [mmTail5_decomp]
+  exact ExS.seq (exec_mmT5Promote_zero hprom0) hrest
+
 end Shogi.C.Proofs
