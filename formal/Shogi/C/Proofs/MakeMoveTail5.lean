@@ -755,4 +755,73 @@ theorem exec_mmT5HistCheck {s : State} {posBlock idx v : Nat} {B : Block}
       omega) hv
   simpa [Nat.mul_one] using h
 
+/-- `EvE` transport for a field load across states with the same memory and the
+    same base local. -/
+theorem EvE_load_field_congr {s s' : State} {k w : Nat} {ty : Ty} {v : Val}
+    (hmem : s'.mem = s.mem) (hloc : s'.locals k = s.locals k)
+    (h : EvE Gen.prog s (.load ty (.field (.var k) w)) v) :
+    EvE Gen.prog s' (.load ty (.field (.var k) w)) v := by
+  obtain ⟨K, hK⟩ := h
+  refine ⟨K + 1, fun n hn => ?_⟩
+  have hn' : K ≤ n := by omega
+  have hKn := hK n hn'
+  cases n with
+  | zero => omega
+  | succ m =>
+      simp only [evalExpr] at hKn ⊢
+      rw [evalExpr_field_agree hmem hloc, hmem]
+      exact hKn
+
+/-- The trailing `return true`. -/
+theorem exec_mmT5Ret {s : State} :
+    ExS Gen.prog s mmT5Ret (.ret (some true8)) s := by
+  unfold mmT5Ret
+  apply ExS.ret
+  apply EvE_of_eval (n := 4)
+  simp [evalExpr, evalCast, evalBin, evalBinInt, binInt, isPtr, intOf, true8,
+    IntTy.u8, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt, boolVal, Res.bind]
+
+/-- With `append_history = 0` the history block is skipped. -/
+theorem exec_mmT5HistSkip {s : State}
+    (h3 : s.locals 3 = some (u32 0)) :
+    ExS Gen.prog s mmT5HistIte .normal s := by
+  have hleft : EvE Gen.prog s (.cast ⟨32, true⟩ (.var 3)) (.int IntTy.i32 0) := by
+    apply EvE.cast (EvE.var h3)
+    simp [evalCast, u32, IntTy.u32, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt]
+  have hcond : EvE Gen.prog s mmT5HistCond (boolVal false) :=
+    EvE.land_false (b := _) hleft truthy_i32_zero
+  unfold mmT5HistIte
+  exact ExS.ite (bc := false) hcond (truthy_boolVal false) ExS.skip
+
+/-- The `history_check` byte when the check call is disabled (`local 2 = 0`). -/
+theorem exec_mmT5HistCheckIte_zero {s : State}
+    (h2 : s.locals 2 = some (u32 0)) :
+    ExS Gen.prog s
+      (.ite (.cast ⟨32, true⟩ (.var 2))
+        (.seq (.call (some 43) 21 [(.var 0),
+            (.load (.int ⟨32, false⟩) (.field (.var 0) 96))])
+          (.set 44 (.land (.const (.int ⟨32, true⟩ 1)) (.cast ⟨32, true⟩ (.var 43)))))
+        (.set 44 (.const (.int ⟨32, true⟩ 0))))
+      .normal { s with locals := s.locals.upd 44 (.int IntTy.i32 0) } := by
+  have h0 : EvE Gen.prog s (.cast ⟨32, true⟩ (.var 2)) (.int IntTy.i32 0) := by
+    apply EvE.cast (EvE.var h2)
+    simp [evalCast, u32, IntTy.u32, IntTy.i32, IntTy.wrap, IntTy.modulus, IntTy.toInt]
+  have hcond : EvE Gen.prog s (.cast ⟨32, true⟩ (.var 2)) (boolVal false) := by
+    simpa [boolVal] using h0
+  apply ExS.ite (bc := false) hcond (truthy_boolVal false)
+  apply ExS.set
+  apply EvE_of_eval (n := 2)
+  simp [evalExpr, IntTy.i32, IntTy.wrap, IntTy.modulus]
+
+/-- The `(uint8_t)` value of `cond (local 44) 1 0` when local 44 is `0` or `1`. -/
+theorem ev_cond44 {s : State} {d : Nat}
+    (h44 : s.locals 44 = some (.int IntTy.i32 d)) (hd : d = 0 ∨ d = 1) :
+    EvE Gen.prog s (.cast ⟨8, false⟩ (.cond (.var 44)
+        (.const (.int ⟨32, true⟩ 1)) (.const (.int ⟨32, true⟩ 0))))
+      (u8 (if d = 1 then 1 else 0)) := by
+  rcases hd with rfl | rfl <;>
+    (apply EvE_of_eval (n := 4)
+     simp [evalExpr, h44, truthy, evalCast, u8, boolVal, IntTy.u8, IntTy.i32,
+       IntTy.wrap, IntTy.modulus, IntTy.toInt, Res.bind])
+
 end Shogi.C.Proofs
