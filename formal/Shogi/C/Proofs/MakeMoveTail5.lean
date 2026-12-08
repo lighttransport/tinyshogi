@@ -2578,4 +2578,46 @@ theorem bNtCap_facts {s : State} {rc : Nat} {r : Piece} {i : Fin 7}
     simp [bNtCap, bNtC8, bNtC7, bNtC6, bNtC5, bNtC4, bNtC3, bNtC2, bNtC1, bNormal9S5,
       bNormal9S4, bNormal9S3, bNormal9S2, bNormal9S1, Locals.upd]
 
+/-! ## Position-block facts after the `bNormal` tail stores -/
+
+/-- A successful byte store through `store` rewrites the block at the stored
+    offset. -/
+theorem block_of_store_u8 {m : Mem} {b o v : Nat} {B : Block} {m' : Mem}
+    (hpos : m b = some B) (ho : o < B.length)
+    (hstore : store m (.int ⟨8, false⟩) (.ptr b o) (u8 v) = .ok m') :
+    m' b = some (B.take o ++ [UInt8.ofNat v] ++ B.drop (o + 1)) := by
+  have hw : writeBytes m b o (encodeLE (IntTy.u8).bytes v) = .ok m' := hstore
+  have hfit : o + (encodeLE (IntTy.u8).bytes v).length ≤ B.length := by
+    simp [encodeLE, IntTy.bytes, IntTy.u8]; omega
+  rw [writeBytes_ok hpos hfit] at hw
+  have hm : m' = m.write b o (encodeLE (IntTy.u8).bytes v) := by
+    have h := hw
+    simp only [Res.ok.injEq] at h
+    exact h.symm
+  rw [hm, Mem.write_eq hpos]
+  congr 1
+  simp [encodeLE, IntTy.bytes, IntTy.u8, u8_ofNat_mod]
+
+/-- The non-capturing tail's final block (`board[src] = 0`). -/
+theorem bNtNoCap_block {s : State} {posBlock src : Nat} {B : Block} {m' : Mem}
+    (hpos : s.mem posBlock = some B) (hsrc : src < B.length)
+    (hstore : store s.mem (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m') :
+    m' posBlock = some (B.take src ++ [UInt8.ofNat 0] ++ B.drop (src + 1)) :=
+  block_of_store_u8 (o := src) (v := 0) hpos hsrc hstore
+
+/-- The capturing tail's hand store. -/
+theorem bNtCap_block2 {s : State} {posBlock hoff blk : Nat} {B : Block} {m2 : Mem}
+    (hpos : s.mem posBlock = some B) (hfit : 81 + hoff < B.length)
+    (hstore2 : store s.mem (.int ⟨8, false⟩) (.ptr posBlock (81 + hoff)) (u8 blk) = .ok m2) :
+    m2 posBlock = some
+      (B.take (81 + hoff) ++ [UInt8.ofNat blk] ++ B.drop (81 + hoff + 1)) :=
+  block_of_store_u8 (o := 81 + hoff) (v := blk) hpos hfit hstore2
+
+/-- The capturing tail's final block (`board[src] = 0`). -/
+theorem bNtCap_block {s : State} {posBlock src : Nat} {B2 : Block} {m2 m3 : Mem}
+    (hpos2 : m2 posBlock = some B2) (hsrc : src < B2.length)
+    (hstore3 : store m2 (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m3) :
+    m3 posBlock = some (B2.take src ++ [UInt8.ofNat 0] ++ B2.drop (src + 1)) :=
+  block_of_store_u8 (o := src) (v := 0) hpos2 hsrc hstore3
+
 end Shogi.C.Proofs
