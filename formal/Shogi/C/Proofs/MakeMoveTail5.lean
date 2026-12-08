@@ -5,6 +5,7 @@
 -/
 import Shogi.C.Proofs.MakeMoveBodyPromote
 import Shogi.C.Proofs.MakeMoveTail
+import Shogi.C.Proofs.MakeMoveNormalTail
 set_option maxRecDepth 1000000
 set_option maxHeartbeats 800000
 open MiniC Shogi Shogi.C Shogi.C.Proofs
@@ -2548,5 +2549,33 @@ theorem exec_mmTail4_ret {s : State} {isdrop : Nat} {s1 : State} {v : Val}
     ExS Gen.prog s mmTail4 (.ret (some v)) s1 := by
   rw [mmTail4_decomp]
   exact ExS.seq_ret (exec_mmBranch' h6 hbranch)
+
+/-! ## Facts about the `bNormal` tail states -/
+
+/-- Locals and memory of the non-capturing tail state. -/
+theorem bNtNoCap_facts {s : State} {nh : Nat} {m' : Mem} :
+    (bNtNoCap s nh m').locals 0 = s.locals 0 ∧
+    (bNtNoCap s nh m').locals 2 = s.locals 2 ∧
+    (bNtNoCap s nh m').locals 3 = s.locals 3 ∧
+    (bNtNoCap s nh m').locals 5 = s.locals 5 ∧
+    (bNtNoCap s nh m').locals 7 = s.locals 7 ∧
+    (bNtNoCap s nh m').locals 8 = some (.int IntTy.u64 nh) ∧
+    (bNtNoCap s nh m').mem = m' := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [bNtNoCap, bNtN3, bNtN2, bNtN1, Locals.upd]
+
+/-- Locals and memory of the capturing tail state. -/
+theorem bNtCap_facts {s : State} {rc : Nat} {r : Piece} {i : Fin 7}
+    {nh1 nh2 lv nh3 : Nat} {m : Mem} :
+    (bNtCap s rc r i nh1 nh2 lv nh3 m).locals 0 = s.locals 0 ∧
+    (bNtCap s rc r i nh1 nh2 lv nh3 m).locals 2 = s.locals 2 ∧
+    (bNtCap s rc r i nh1 nh2 lv nh3 m).locals 3 = s.locals 3 ∧
+    (bNtCap s rc r i nh1 nh2 lv nh3 m).locals 5 = s.locals 5 ∧
+    (bNtCap s rc r i nh1 nh2 lv nh3 m).locals 7 = s.locals 7 ∧
+    (bNtCap s rc r i nh1 nh2 lv nh3 m).locals 8 = some (.int IntTy.u64 nh3) ∧
+    (bNtCap s rc r i nh1 nh2 lv nh3 m).mem = m := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [bNtCap, bNtC8, bNtC7, bNtC6, bNtC5, bNtC4, bNtC3, bNtC2, bNtC1, bNormal9S5,
+      bNormal9S4, bNormal9S3, bNormal9S2, bNormal9S1, Locals.upd]
 
 end Shogi.C.Proofs
