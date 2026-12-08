@@ -188,4 +188,522 @@ theorem exec_bNormal_skip_capture {s : State} {posBlock moveBlock : Nat}
   exact exec_bNormal_of_parts hw hl0 hl1 hl5 hpos hTlen hmove hBlen hsrc hpiece0 hdrop
     hsrc81 hq h6 ht
 
+
+/-- The normal branch for a **promoting capturing** move whose source rank is
+    in the promotion zone (`promote != 0`, `inZone(color, from/9)`), and the
+    destination holds `r`. -/
+theorem exec_bNormal_promote_from_capture {s : State} {posBlock moveBlock : Nat}
+    {Bmove B Bh : Block} {p : Position} {w T : List UInt8} {K : Keys}
+    {q r : Piece} {i : Fin 7} {src dst nh0 lv : Nat} {pr : Nat}
+    {nh1 nh2 nh3 : Nat} {m2 m3 : Mem} {blk2 : Block}
+    (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hl5 : s.locals 5 = some (u32 q.color.idx))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hsrc : (Bmove.getD 0 0).toNat = src)
+    (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpromote : (Bmove.getD 3 0).toNat = pr)
+    (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hq : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code)
+    (hcap : (pieceByte (p.pieceAt ⟨dst, hdst81⟩)).toNat = r.code)
+    (hcp : q.type.canPromote = true)
+    (hpr0 : pr ≠ 0) (hpr32 : pr < 2 ^ 32)
+    (hiz : inZone q.color (src / 9) = true)
+    (hcol : r.color = q.color.opp)
+    (hhand : r.type.unpromote.handIndex = some i)
+    (hking : r.type ≠ .king)
+    (hlv : lv = (p.hand q.color i).toUInt8.toNat)
+    (hlv18 : lv < 18)
+    (hZ : ZobristIn s.mem K)
+    (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
+    (hBh : s.mem 8198 = some Bh) (hBhl : 2 * 1064 ≤ Bh.length)
+    (h8 : nh0 < 2 ^ 64)
+    (hnh1 : nh1 = nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩)
+    (hnh2 : nh2 = nh1 ^^^ K.board ⟨dst, hdst81⟩ ⟨r.code, pieceCode_lt32 r⟩)
+    (hnh3 : nh3 = nh2 ^^^
+      (K.hand ⟨q.color.idx, color_idx_lt q.color⟩ ⟨i.val, i.isLt⟩ ⟨lv, by omega⟩ ^^^
+        K.hand ⟨q.color.idx, color_idx_lt q.color⟩ ⟨i.val, i.isLt⟩ ⟨lv + 1, by omega⟩))
+    (hstore2 : store s.mem (.int ⟨8, false⟩)
+      (.ptr posBlock (81 + 7 * q.color.idx + i.val)) (u8 (lv + 1)) = .ok m2)
+    (hpos2 : m2 posBlock = some blk2) (hsrc2 : src < blk2.length)
+    (hmove2 : m2 moveBlock = some Bmove)
+    (hstore3 : store m2 (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m3) :
+    ExS Gen.prog s bNormal .normal
+      (bNtCap (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+        (inZone q.color (src / 9))) r.code r i nh1 nh2 lv nh3 m3) := by
+  have hpromE : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (u8 pr) := by
+    have h := ev_move_byte hl1 hmove (off := 3) (by omega : 3 + 1 ≤ Bmove.length)
+    rw [hpromote] at h; exact h
+  have hl1S3 : (bNormalS3 s q.code q).locals 1 = some (posPtr' moveBlock) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]; exact hl1
+  have hl0S3 : (bNormalS3 s q.code q).locals 0 = some (posPtr' posBlock) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]; exact hl0
+  have h5S3 : (bNormalS3 s q.code q).locals 5 = some (u32 q.color.idx) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]; exact hl5
+  have h7S3 : (bNormalS3 s q.code q).locals 7 = some (u8 q.code) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]
+  have h8S3 : (bNormalS3 s q.code q).locals 8 = some (.int IntTy.u64 nh0) := by
+    simpa [bNormalS3, bNormalS2, bNormalS1, Locals.upd] using hl8
+  have h14S3 : (bNormalS3 s q.code q).locals 14 = some (u32 q.type.code) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]
+  have hmemS3 : (bNormalS3 s q.code q).mem = s.mem := by
+    simp [bNormalS3, bNormalS2, bNormalS1]
+  have hpromS3 : EvE Gen.prog (bNormalS3 s q.code q)
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (.int IntTy.u8 pr) :=
+    EvE.load_field_agree (s := s) (s' := bNormalS3 s q.code q) (k := 1) (w := 3) (v := pr)
+      hmemS3 (by simpa [bNormalS3, bNormalS2, bNormalS1, Locals.upd] using hl1) hpromE
+  have hsrcS3 : EvE Gen.prog (bNormalS3 s q.code q)
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 0)) (u8 src) := by
+    have h := ev_move_from hl1S3 (by simpa [bNormalS3, bNormalS2, bNormalS1] using hmove)
+      (by omega)
+    rw [hsrc] at h; exact h
+  have h6 : ExS Gen.prog (bNormalS3 s q.code q) bNormal6 .normal
+      (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+        (inZone q.color (src / 9))) :=
+    exec_bNormal6_promote_from h5S3 h14S3 hcp hpromS3 hpr0 hpr32 hsrcS3 hsrc81 hiz
+  -- tail facts at the post-promotion state (only locals 18..25 change)
+  have hl0F : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).locals 0 = some (posPtr' posBlock) := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1, Locals.upd] using hl0
+  have hl1F : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).locals 1 = some (posPtr' moveBlock) := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1, Locals.upd] using hl1
+  have hl5F : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).locals 5 = some (u32 q.color.idx) := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1, Locals.upd] using hl5
+  have hl7F : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).locals 7 = some (u8 q.code) := by
+    simp [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1, Locals.upd]
+  have hl8F : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).locals 8 = some (.int IntTy.u64 nh0) := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1, Locals.upd] using hl8
+  have hroF : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).ro = false := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1, hro]
+  have hposF : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).mem posBlock = some (encodeW p w ++ T) := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1] using hpos
+  have hmoveF : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).mem moveBlock = some Bmove := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1] using hmove
+  have hZF : ZobristIn (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).mem K := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1] using hZ
+  have hBF : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).mem 8197 = some B := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1] using hB
+  have hBhF : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).mem 8198 = some Bh := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1] using hBh
+  have hstore2F : store (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).mem (.int ⟨8, false⟩)
+      (.ptr posBlock (81 + 7 * q.color.idx + i.val)) (u8 (lv + 1)) = .ok m2 := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1] using hstore2
+  have ht := exec_bNormal_tail_cap (s := bNPF6 (bNormalS3 s q.code q) q.type.canPromote
+      (src / 9) (inZone q.color (src / 9)))
+    hw hl0F hl1F hl5F hl7F hl8F hroF hposF hTlen hmoveF (by omega) hsrc hdst
+    hsrc81 hdst81 hcap hcol hhand hking hlv hlv18 hZF hBF hBl hBhF hBhl h8
+    hnh1 hnh2 hnh3 hstore2F hpos2 hsrc2 hmove2 hstore3
+  exact exec_bNormal_of_parts hw hl0 hl1 hl5 hpos hTlen hmove hBlen hsrc hpiece0 hdrop
+    hsrc81 hq h6 ht
+
+
+/-- The normal branch for a **promoting non-capturing** move whose source rank
+    is in the promotion zone, into an empty square. -/
+theorem exec_bNormal_promote_from_nocap {s : State} {posBlock moveBlock : Nat}
+    {Bmove B : Block} {p : Position} {w T : List UInt8} {K : Keys}
+    {q : Piece} {src dst nh0 nh : Nat} {pr : Nat} {m' : Mem}
+    (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hl5 : s.locals 5 = some (u32 q.color.idx))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hsrc : (Bmove.getD 0 0).toNat = src)
+    (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpromote : (Bmove.getD 3 0).toNat = pr)
+    (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hq : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code)
+    (hcap : (pieceByte (p.pieceAt ⟨dst, hdst81⟩)).toNat = 0)
+    (hcp : q.type.canPromote = true)
+    (hpr0 : pr ≠ 0) (hpr32 : pr < 2 ^ 32)
+    (hiz : inZone q.color (src / 9) = true)
+    (hZ : ZobristIn s.mem K)
+    (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
+    (h8 : nh0 < 2 ^ 64)
+    (hnh : nh = nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩)
+    (hstore : store s.mem (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m') :
+    ExS Gen.prog s bNormal .normal
+      (bNtNoCap (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+        (inZone q.color (src / 9))) nh m') := by
+  have hpromE : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (u8 pr) := by
+    have h := ev_move_byte hl1 hmove (off := 3) (by omega : 3 + 1 ≤ Bmove.length)
+    rw [hpromote] at h; exact h
+  have hl1S3 : (bNormalS3 s q.code q).locals 1 = some (posPtr' moveBlock) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]; exact hl1
+  have hl0S3 : (bNormalS3 s q.code q).locals 0 = some (posPtr' posBlock) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]; exact hl0
+  have h5S3 : (bNormalS3 s q.code q).locals 5 = some (u32 q.color.idx) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]; exact hl5
+  have h14S3 : (bNormalS3 s q.code q).locals 14 = some (u32 q.type.code) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]
+  have hmemS3 : (bNormalS3 s q.code q).mem = s.mem := by
+    simp [bNormalS3, bNormalS2, bNormalS1]
+  have hpromS3 : EvE Gen.prog (bNormalS3 s q.code q)
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (.int IntTy.u8 pr) :=
+    EvE.load_field_agree (s := s) (s' := bNormalS3 s q.code q) (k := 1) (w := 3) (v := pr)
+      hmemS3 (by simpa [bNormalS3, bNormalS2, bNormalS1, Locals.upd] using hl1) hpromE
+  have hsrcS3 : EvE Gen.prog (bNormalS3 s q.code q)
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 0)) (u8 src) := by
+    have h := ev_move_from hl1S3 (by simpa [bNormalS3, bNormalS2, bNormalS1] using hmove)
+      (by omega)
+    rw [hsrc] at h; exact h
+  have h6 : ExS Gen.prog (bNormalS3 s q.code q) bNormal6 .normal
+      (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+        (inZone q.color (src / 9))) :=
+    exec_bNormal6_promote_from h5S3 h14S3 hcp hpromS3 hpr0 hpr32 hsrcS3 hsrc81 hiz
+  have hl0F : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).locals 0 = some (posPtr' posBlock) := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1, Locals.upd] using hl0
+  have hl1F : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).locals 1 = some (posPtr' moveBlock) := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1, Locals.upd] using hl1
+  have hl7F : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).locals 7 = some (u8 q.code) := by
+    simp [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1, Locals.upd]
+  have hl8F : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).locals 8 = some (.int IntTy.u64 nh0) := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1, Locals.upd] using hl8
+  have hroF : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).ro = false := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1, hro]
+  have hposF : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).mem posBlock = some (encodeW p w ++ T) := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1] using hpos
+  have hmoveF : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).mem moveBlock = some Bmove := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1] using hmove
+  have hZF : ZobristIn (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).mem K := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1] using hZ
+  have hBF : (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).mem 8197 = some B := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1] using hB
+  have hstoreF : store (bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9))).mem (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m' := by
+    simpa [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2,
+      bNormalS1] using hstore
+  have ht := exec_bNormal_tail_nocap (s := bNPF6 (bNormalS3 s q.code q) q.type.canPromote
+      (src / 9) (inZone q.color (src / 9)))
+    hw hl0F hl1F hl7F hl8F hroF hposF hTlen hmoveF (by omega) hsrc hdst
+    hsrc81 hdst81 hcap hZF hBF hBl h8 hnh hstoreF
+  exact exec_bNormal_of_parts hw hl0 hl1 hl5 hpos hTlen hmove hBlen hsrc hpiece0 hdrop
+    hsrc81 hq h6 ht
+
+
+/-- The normal branch for a **promoting capturing** move whose destination
+    rank is in the promotion zone but whose source rank is not
+    (`promote != 0`, `!inZone(color, from/9)`, `inZone(color, to/9)`). -/
+theorem exec_bNormal_promote_to_capture {s : State} {posBlock moveBlock : Nat}
+    {Bmove B Bh : Block} {p : Position} {w T : List UInt8} {K : Keys}
+    {q r : Piece} {i : Fin 7} {src dst nh0 lv : Nat} {pr : Nat}
+    {nh1 nh2 nh3 : Nat} {m2 m3 : Mem} {blk2 : Block}
+    (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hl5 : s.locals 5 = some (u32 q.color.idx))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hsrc : (Bmove.getD 0 0).toNat = src)
+    (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpromote : (Bmove.getD 3 0).toNat = pr)
+    (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hq : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code)
+    (hcap : (pieceByte (p.pieceAt ⟨dst, hdst81⟩)).toNat = r.code)
+    (hcp : q.type.canPromote = true)
+    (hpr0 : pr ≠ 0) (hpr32 : pr < 2 ^ 32)
+    (hizf : inZone q.color (src / 9) = false)
+    (hizt : inZone q.color (dst / 9) = true)
+    (hcol : r.color = q.color.opp)
+    (hhand : r.type.unpromote.handIndex = some i)
+    (hking : r.type ≠ .king)
+    (hlv : lv = (p.hand q.color i).toUInt8.toNat)
+    (hlv18 : lv < 18)
+    (hZ : ZobristIn s.mem K)
+    (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
+    (hBh : s.mem 8198 = some Bh) (hBhl : 2 * 1064 ≤ Bh.length)
+    (h8 : nh0 < 2 ^ 64)
+    (hnh1 : nh1 = nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩)
+    (hnh2 : nh2 = nh1 ^^^ K.board ⟨dst, hdst81⟩ ⟨r.code, pieceCode_lt32 r⟩)
+    (hnh3 : nh3 = nh2 ^^^
+      (K.hand ⟨q.color.idx, color_idx_lt q.color⟩ ⟨i.val, i.isLt⟩ ⟨lv, by omega⟩ ^^^
+        K.hand ⟨q.color.idx, color_idx_lt q.color⟩ ⟨i.val, i.isLt⟩ ⟨lv + 1, by omega⟩))
+    (hstore2 : store s.mem (.int ⟨8, false⟩)
+      (.ptr posBlock (81 + 7 * q.color.idx + i.val)) (u8 (lv + 1)) = .ok m2)
+    (hpos2 : m2 posBlock = some blk2) (hsrc2 : src < blk2.length)
+    (hmove2 : m2 moveBlock = some Bmove)
+    (hstore3 : store m2 (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m3) :
+    ExS Gen.prog s bNormal .normal
+      (bNtCap (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+        (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9)))
+        r.code r i nh1 nh2 lv nh3 m3) := by
+  have hpromE : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (u8 pr) := by
+    have h := ev_move_byte hl1 hmove (off := 3) (by omega : 3 + 1 ≤ Bmove.length)
+    rw [hpromote] at h; exact h
+  have hl1S3 : (bNormalS3 s q.code q).locals 1 = some (posPtr' moveBlock) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]; exact hl1
+  have hl0S3 : (bNormalS3 s q.code q).locals 0 = some (posPtr' posBlock) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]; exact hl0
+  have h5S3 : (bNormalS3 s q.code q).locals 5 = some (u32 q.color.idx) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]; exact hl5
+  have h14S3 : (bNormalS3 s q.code q).locals 14 = some (u32 q.type.code) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]
+  have hmemS3 : (bNormalS3 s q.code q).mem = s.mem := by
+    simp [bNormalS3, bNormalS2, bNormalS1]
+  have hpromS3 : EvE Gen.prog (bNormalS3 s q.code q)
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (.int IntTy.u8 pr) :=
+    EvE.load_field_agree (s := s) (s' := bNormalS3 s q.code q) (k := 1) (w := 3) (v := pr)
+      hmemS3 (by simpa [bNormalS3, bNormalS2, bNormalS1, Locals.upd] using hl1) hpromE
+  have hsrcS3 : EvE Gen.prog (bNormalS3 s q.code q)
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 0)) (u8 src) := by
+    have h := ev_move_from hl1S3 (by simpa [bNormalS3, bNormalS2, bNormalS1] using hmove)
+      (by omega)
+    rw [hsrc] at h; exact h
+  have hdstS3 : EvE Gen.prog (bNormalS3 s q.code q)
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 1)) (u8 dst) := by
+    have h := ev_move_to hl1S3 (by simpa [bNormalS3, bNormalS2, bNormalS1] using hmove)
+      (by omega)
+    rw [hdst] at h; exact h
+  have h6 : ExS Gen.prog (bNormalS3 s q.code q) bNormal6 .normal
+      (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+        (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))) :=
+    exec_bNormal6_promote_to h5S3 h14S3 hcp hpromS3 hpr0 hpr32 hsrcS3 hdstS3
+      hsrc81 hdst81 hizf hizt
+  have hl0T : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).locals 0 =
+      some (posPtr' posBlock) := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1, Locals.upd] using hl0
+  have hl1T : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).locals 1 =
+      some (posPtr' moveBlock) := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1, Locals.upd] using hl1
+  have hl5T : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).locals 5 =
+      some (u32 q.color.idx) := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1, Locals.upd] using hl5
+  have hl7T : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).locals 7 =
+      some (u8 q.code) := by
+    simp [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1, Locals.upd]
+  have hl8T : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).locals 8 =
+      some (.int IntTy.u64 nh0) := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1, Locals.upd] using hl8
+  have hroT : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).ro = false := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1, hro]
+  have hposT : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).mem posBlock =
+      some (encodeW p w ++ T) := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1] using hpos
+  have hmoveT : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).mem moveBlock =
+      some Bmove := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1] using hmove
+  have hZT : ZobristIn (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).mem K := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1] using hZ
+  have hBT : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).mem 8197 =
+      some B := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1] using hB
+  have hBhT : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).mem 8198 =
+      some Bh := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1] using hBh
+  have hstore2T : store (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).mem
+      (.int ⟨8, false⟩) (.ptr posBlock (81 + 7 * q.color.idx + i.val))
+      (u8 (lv + 1)) = .ok m2 := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1] using hstore2
+  have ht := exec_bNormal_tail_cap (s := bNPT8 (bNormalS3 s q.code q) q.type.canPromote
+      (src / 9) (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9)))
+    hw hl0T hl1T hl5T hl7T hl8T hroT hposT hTlen hmoveT (by omega) hsrc hdst
+    hsrc81 hdst81 hcap hcol hhand hking hlv hlv18 hZT hBT hBl hBhT hBhl h8
+    hnh1 hnh2 hnh3 hstore2T hpos2 hsrc2 hmove2 hstore3
+  exact exec_bNormal_of_parts hw hl0 hl1 hl5 hpos hTlen hmove hBlen hsrc hpiece0 hdrop
+    hsrc81 hq h6 ht
+
+
+/-- The normal branch for a **promoting non-capturing** move whose destination
+    rank is in the promotion zone but whose source rank is not. -/
+theorem exec_bNormal_promote_to_nocap {s : State} {posBlock moveBlock : Nat}
+    {Bmove B : Block} {p : Position} {w T : List UInt8} {K : Keys}
+    {q : Piece} {src dst nh0 nh : Nat} {pr : Nat} {m' : Mem}
+    (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hl5 : s.locals 5 = some (u32 q.color.idx))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hsrc : (Bmove.getD 0 0).toNat = src)
+    (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpromote : (Bmove.getD 3 0).toNat = pr)
+    (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hq : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code)
+    (hcap : (pieceByte (p.pieceAt ⟨dst, hdst81⟩)).toNat = 0)
+    (hcp : q.type.canPromote = true)
+    (hpr0 : pr ≠ 0) (hpr32 : pr < 2 ^ 32)
+    (hizf : inZone q.color (src / 9) = false)
+    (hizt : inZone q.color (dst / 9) = true)
+    (hZ : ZobristIn s.mem K)
+    (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
+    (h8 : nh0 < 2 ^ 64)
+    (hnh : nh = nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩)
+    (hstore : store s.mem (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m') :
+    ExS Gen.prog s bNormal .normal
+      (bNtNoCap (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+        (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))) nh m') := by
+  have hpromE : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (u8 pr) := by
+    have h := ev_move_byte hl1 hmove (off := 3) (by omega : 3 + 1 ≤ Bmove.length)
+    rw [hpromote] at h; exact h
+  have hl1S3 : (bNormalS3 s q.code q).locals 1 = some (posPtr' moveBlock) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]; exact hl1
+  have hl0S3 : (bNormalS3 s q.code q).locals 0 = some (posPtr' posBlock) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]; exact hl0
+  have h5S3 : (bNormalS3 s q.code q).locals 5 = some (u32 q.color.idx) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]; exact hl5
+  have h14S3 : (bNormalS3 s q.code q).locals 14 = some (u32 q.type.code) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]
+  have hmemS3 : (bNormalS3 s q.code q).mem = s.mem := by
+    simp [bNormalS3, bNormalS2, bNormalS1]
+  have hpromS3 : EvE Gen.prog (bNormalS3 s q.code q)
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (.int IntTy.u8 pr) :=
+    EvE.load_field_agree (s := s) (s' := bNormalS3 s q.code q) (k := 1) (w := 3) (v := pr)
+      hmemS3 (by simpa [bNormalS3, bNormalS2, bNormalS1, Locals.upd] using hl1) hpromE
+  have hsrcS3 : EvE Gen.prog (bNormalS3 s q.code q)
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 0)) (u8 src) := by
+    have h := ev_move_from hl1S3 (by simpa [bNormalS3, bNormalS2, bNormalS1] using hmove)
+      (by omega)
+    rw [hsrc] at h; exact h
+  have hdstS3 : EvE Gen.prog (bNormalS3 s q.code q)
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 1)) (u8 dst) := by
+    have h := ev_move_to hl1S3 (by simpa [bNormalS3, bNormalS2, bNormalS1] using hmove)
+      (by omega)
+    rw [hdst] at h; exact h
+  have h6 : ExS Gen.prog (bNormalS3 s q.code q) bNormal6 .normal
+      (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+        (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))) :=
+    exec_bNormal6_promote_to h5S3 h14S3 hcp hpromS3 hpr0 hpr32 hsrcS3 hdstS3
+      hsrc81 hdst81 hizf hizt
+  have hl0T : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).locals 0 =
+      some (posPtr' posBlock) := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1, Locals.upd] using hl0
+  have hl1T : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).locals 1 =
+      some (posPtr' moveBlock) := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1, Locals.upd] using hl1
+  have hl7T : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).locals 7 =
+      some (u8 q.code) := by
+    simp [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1, Locals.upd]
+  have hl8T : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).locals 8 =
+      some (.int IntTy.u64 nh0) := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1, Locals.upd] using hl8
+  have hroT : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).ro = false := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1, hro]
+  have hposT : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).mem posBlock =
+      some (encodeW p w ++ T) := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1] using hpos
+  have hmoveT : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).mem moveBlock =
+      some Bmove := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1] using hmove
+  have hZT : ZobristIn (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).mem K := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1] using hZ
+  have hBT : (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).mem 8197 =
+      some B := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1] using hB
+  have hstoreT : store (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+      (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9))).mem
+      (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m' := by
+    simpa [bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3,
+      bNormalS2, bNormalS1] using hstore
+  have ht := exec_bNormal_tail_nocap (s := bNPT8 (bNormalS3 s q.code q) q.type.canPromote
+      (src / 9) (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9)))
+    hw hl0T hl1T hl7T hl8T hroT hposT hTlen hmoveT (by omega) hsrc hdst
+    hsrc81 hdst81 hcap hZT hBT hBl h8 hnh hstoreT
+  exact exec_bNormal_of_parts hw hl0 hl1 hl5 hpos hTlen hmove hBlen hsrc hpiece0 hdrop
+    hsrc81 hq h6 ht
+
 end Shogi.C.Proofs
