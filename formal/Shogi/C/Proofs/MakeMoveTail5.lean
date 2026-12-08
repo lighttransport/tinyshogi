@@ -9,6 +9,7 @@ import Shogi.C.Proofs.MakeMoveNormalTail
 import Shogi.C.Proofs.MakeMoveNormalExec
 import Shogi.C.Proofs.MakeMoveNormalConcrete
 import Shogi.C.Proofs.MakeMoveNormalCases
+import Shogi.C.Proofs.MakeMoveDropExec
 set_option maxRecDepth 1000000
 set_option maxHeartbeats 800000
 open MiniC Shogi Shogi.C Shogi.C.Proofs
@@ -3857,5 +3858,17 @@ theorem exec_mmTail5_nocap_nopromote_store {s : State} {posBlock moveBlock : Nat
       (s.mem.write posBlock src (encodeLE 1 0))) hprom0 hrest
 
 
+
+/-- Locals and memory of the drop branch's final state. -/
+theorem bDropS6_facts {s : State} {t : PieceType} {c : Color} {v nh : Nat} {m' : Mem} :
+    (bDropS6 s t c v nh m').locals 0 = s.locals 0 ∧
+    (bDropS6 s t c v nh m').locals 2 = s.locals 2 ∧
+    (bDropS6 s t c v nh m').locals 3 = s.locals 3 ∧
+    (bDropS6 s t c v nh m').locals 5 = s.locals 5 ∧
+    (bDropS6 s t c v nh m').locals 7 = some (u8 (Piece.code ⟨c, t⟩)) ∧
+    (bDropS6 s t c v nh m').locals 8 = some (.int IntTy.u64 nh) ∧
+    (bDropS6 s t c v nh m').mem = m' := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1, Locals.upd]
 
 end Shogi.C.Proofs
