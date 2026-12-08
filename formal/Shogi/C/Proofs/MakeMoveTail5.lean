@@ -488,4 +488,271 @@ theorem exec_mmT5HashStore {s : State} {posBlock nh : Nat} {B : Block}
     mm_store_u64_field (s := s) (posBlock := posBlock) (off := 104) (v := nh)
       (B := B) (ev := (.var 8)) hl0 hro hpos (by omega) (EvE.var h8)
 
+/-! ## Decomposition of `mmTail5` -/
+
+def mmT5HistLen : Stmt :=
+  (.seq (.set 42 (.load (.int ⟨64, false⟩) (.field (.var 0) 41080)))
+    (.seq (.store (.int ⟨64, false⟩) (.field (.var 0) 41080)
+        (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩)
+          (.cast ⟨64, false⟩ (.var 42)) (.const (.int ⟨64, false⟩ 1)))))
+      (.set 41 (.var 42))))
+
+def mmT5HistCheck : Stmt :=
+  (.seq (.ite (.cast ⟨32, true⟩ (.var 2))
+      (.seq (.call (some 43) 21 [(.var 0),
+          (.load (.int ⟨32, false⟩) (.field (.var 0) 96))])
+        (.set 44 (.land (.const (.int ⟨32, true⟩ 1)) (.cast ⟨32, true⟩ (.var 43)))))
+      (.set 44 (.const (.int ⟨32, true⟩ 0))))
+    (.store (.int ⟨8, false⟩) (.index (.field (.var 0) 36984) (.var 41) 1)
+      (.cast ⟨8, false⟩ (.cond (.var 44) (.const (.int ⟨32, true⟩ 1))
+        (.const (.int ⟨32, true⟩ 0))))))
+
+def mmT5HistBlock : Stmt :=
+  (.seq mmT5HistLen
+    (.seq (.store (.int ⟨64, false⟩) (.index (.field (.var 0) 120) (.var 41) 8)
+        (.load (.int ⟨64, false⟩) (.field (.var 0) 104)))
+      (.seq (.store (.int ⟨8, false⟩) (.index (.field (.var 0) 32888) (.var 41) 1)
+          (.cast ⟨8, false⟩ (.var 5)))
+        mmT5HistCheck)))
+
+def mmT5HistCond : Expr :=
+  (.land (.cast ⟨32, true⟩ (.var 3))
+    (.bin .lt (some ⟨64, false⟩)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 4096)))))
+
+def mmT5HistIte : Stmt := (.ite mmT5HistCond mmT5HistBlock .skip)
+
+def mmT5Ret : Stmt :=
+  (.ret (some (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, true⟩)
+    (.const (.int ⟨32, true⟩ 1)) (.const (.int ⟨32, true⟩ 0))))))
+
+def mmT5Rest : Stmt :=
+  (.seq mmT5Hash (.seq mmT5Board (.seq (.seq mmT5Type mmT5KingStore)
+    (.seq mmT5Side (.seq mmT5MoveNum (.seq mmT5HashStore
+      (.seq mmT5HistIte mmT5Ret)))))))
+
+theorem mmTail5_decomp : mmTail5 = .seq mmT5Promote mmT5Rest := rfl
+
+/-! ## History-tail stores (index in local 41 as `u64`) -/
+
+/-- Store one byte at `off + idx * elem` using the `u64` index in local 41. -/
+theorem mm_store_u8_index_u64 {s : State} {posBlock off idx elem v : Nat} {B : Block}
+    {ev : Expr}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (h41 : s.locals 41 = some (.int IntTy.u64 idx))
+    (hro : s.ro = false) (hpos : s.mem posBlock = some B)
+    (hfit : off + idx * elem + 1 ≤ B.length) (hv : EvE Gen.prog s ev (u8 v)) :
+    ExS Gen.prog s (.store (.int ⟨8, false⟩) (.index (.field (.var 0) off) (.var 41) elem) ev)
+        .normal { s with mem := s.mem.write posBlock (off + idx * elem) (encodeLE (IntTy.u8).bytes v) } ∧
+      ({ s with mem := s.mem.write posBlock (off + idx * elem) (encodeLE (IntTy.u8).bytes v) }).mem posBlock =
+        some (B.take (off + idx * elem) ++ [UInt8.ofNat v] ++ B.drop (off + idx * elem + 1)) := by
+  have hp0 : EvE Gen.prog s (.field (.var 0) off) (.ptr posBlock off) := by
+    exact EvE.field (EvE.var hl0) (by
+      have : off ≤ B.length := by omega
+      simpa [ptrAddN, posPtr', hpos] using this)
+  have hpidx : EvE Gen.prog s (.index (.field (.var 0) off) (.var 41) elem)
+      (.ptr posBlock (off + idx * elem)) := by
+    refine EvE.index (pb := .ptr posBlock off) hp0 (EvE.var h41) ?_
+    have hle : off + idx * elem ≤ B.length := by omega
+    simp [ptrAddN, hpos, hle, IntTy.u64]
+  let s' : State := { s with mem := (s.mem.write posBlock (off + idx * elem) (encodeLE (IntTy.u8).bytes v)) }
+  have hbs : (encodeLE (IntTy.u8).bytes v).length = 1 := by simp [encodeLE, IntTy.bytes, IntTy.u8]
+  constructor
+  · exact ExS.store hpidx hv hro (by
+      change writeBytes s.mem posBlock (off + idx * elem) (encodeLE (IntTy.u8).bytes v) = .ok s'.mem
+      unfold writeBytes
+      rw [hpos]
+      simp only
+      rw [if_pos (by omega)]
+      simp [s', Mem.write, hpos, IntTy.u8, IntTy.bytes])
+  · change s'.mem posBlock = _
+    rw [show s'.mem posBlock = B.take (off + idx * elem) ++ encodeLE 1 v ++
+        B.drop (off + idx * elem + 1) by
+      simpa [s', hbs, IntTy.u8, IntTy.bytes, encodeLE] using
+        write_some2 posBlock (off + idx * elem) (encodeLE (IntTy.u8).bytes v) hpos]
+    congr 1
+    have hv' : UInt8.ofNat (v % 256) = UInt8.ofNat v := by
+      rw [← UInt8.toNat_inj]
+      simp
+    simpa [encodeLE] using hv'
+
+/-- Store a `u64` word at `off + idx * elem` using the `u64` index in local 41. -/
+theorem mm_store_u64_index_u64 {s : State} {posBlock off idx elem v : Nat} {B : Block}
+    {ev : Expr}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (h41 : s.locals 41 = some (.int IntTy.u64 idx))
+    (hro : s.ro = false) (hpos : s.mem posBlock = some B)
+    (hfit : off + idx * elem + 8 ≤ B.length) (hv : EvE Gen.prog s ev (.int IntTy.u64 v)) :
+    ExS Gen.prog s (.store (.int ⟨64, false⟩) (.index (.field (.var 0) off) (.var 41) elem) ev)
+        .normal { s with mem := s.mem.write posBlock (off + idx * elem) (encodeLE (IntTy.u64).bytes v) } ∧
+      ({ s with mem := s.mem.write posBlock (off + idx * elem) (encodeLE (IntTy.u64).bytes v) }).mem posBlock =
+        some (B.take (off + idx * elem) ++ encodeLE 8 v ++ B.drop (off + idx * elem + 8)) := by
+  have hp0 : EvE Gen.prog s (.field (.var 0) off) (.ptr posBlock off) := by
+    exact EvE.field (EvE.var hl0) (by
+      have : off ≤ B.length := by omega
+      simpa [ptrAddN, posPtr', hpos] using this)
+  have hpidx : EvE Gen.prog s (.index (.field (.var 0) off) (.var 41) elem)
+      (.ptr posBlock (off + idx * elem)) := by
+    refine EvE.index (pb := .ptr posBlock off) hp0 (EvE.var h41) ?_
+    have hle : off + idx * elem ≤ B.length := by omega
+    simp [ptrAddN, hpos, hle, IntTy.u64]
+  let s' : State := { s with mem := (s.mem.write posBlock (off + idx * elem) (encodeLE (IntTy.u64).bytes v)) }
+  have hbs : (encodeLE (IntTy.u64).bytes v).length = 8 := by simp [encodeLE, IntTy.bytes, IntTy.u64]
+  constructor
+  · exact ExS.store hpidx hv hro (by
+      change writeBytes s.mem posBlock (off + idx * elem) (encodeLE (IntTy.u64).bytes v) = .ok s'.mem
+      unfold writeBytes
+      rw [hpos]
+      simp only
+      rw [if_pos (by omega)]
+      simp [s', Mem.write, hpos, IntTy.u64, IntTy.bytes])
+  · change s'.mem posBlock = _
+    rw [show s'.mem posBlock = B.take (off + idx * elem) ++ encodeLE 8 v ++
+        B.drop (off + idx * elem + 8) by
+      simpa [s', hbs, IntTy.u64, IntTy.bytes, encodeLE] using
+        write_some2 posBlock (off + idx * elem) (encodeLE (IntTy.u64).bytes v) hpos]
+
+/-- The state after the history-length increment. -/
+def mmT5HistLenState (s : State) (posBlock hl : Nat) : State :=
+  { locals := (s.locals.upd 42 (.int IntTy.u64 hl)).upd 41 (.int IntTy.u64 hl),
+    mem := s.mem.write posBlock 41080 (encodeLE (IntTy.u64).bytes (hl + 1)),
+    ro := s.ro }
+
+/-- `history_length` read, increment and the `index` local update. -/
+theorem exec_mmT5HistLen {s : State} {posBlock hl : Nat} {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
+    (hpos : s.mem posBlock = some B) (hfit : 41088 ≤ B.length)
+    (hload : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
+      (.int IntTy.u64 hl))
+    (hhl : hl + 1 < 2 ^ 64) :
+    ExS Gen.prog s mmT5HistLen .normal (mmT5HistLenState s posBlock hl) ∧
+      (mmT5HistLenState s posBlock hl).mem posBlock =
+        some (B.take 41080 ++ encodeLE 8 (hl + 1) ++ B.drop 41088) := by
+  let s42 : State := { s with locals := s.locals.upd 42 (.int IntTy.u64 hl) }
+  have hset42 : ExS Gen.prog s (.set 42 (.load (.int ⟨64, false⟩) (.field (.var 0) 41080)))
+      .normal s42 := ExS.set hload
+  have hl42 : s42.locals 42 = some (.int IntTy.u64 hl) := by simp [s42, Locals.upd]
+  have hload42 : EvE Gen.prog s42 (.cast ⟨64, false⟩ (.var 42)) (.int IntTy.u64 hl) :=
+    EvE.cast (EvE.var hl42) (by simp [evalCast, IntTy.u64, IntTy.modulus,
+      Nat.mod_eq_of_lt (by omega : hl < 2 ^ 64)])
+  have hc1 : EvE Gen.prog s42 (.const (.int ⟨64, false⟩ 1)) (.int IntTy.u64 1) := EvE.const _
+  have hin : EvE Gen.prog s42 (.bin .add (some ⟨64, false⟩)
+      (.cast ⟨64, false⟩ (.var 42)) (.const (.int ⟨64, false⟩ 1)))
+      (.int IntTy.u64 (hl + 1)) := by
+    apply EvE.bin hload42 hc1
+    simp [evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.u64, boolVal, IntTy.modulus,
+      Nat.mod_eq_of_lt hhl]
+  have hadd : EvE Gen.prog s42 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩)
+      (.cast ⟨64, false⟩ (.var 42)) (.const (.int ⟨64, false⟩ 1)))) (.int IntTy.u64 (hl + 1)) :=
+    EvE.cast hin (by simp [evalCast, IntTy.u64, IntTy.modulus, Nat.mod_eq_of_lt hhl])
+  have hstore := mm_store_u64_field (s := s42) (posBlock := posBlock) (off := 41080)
+    (v := hl + 1) (B := B) (ev := _)
+    (by simpa [s42, Locals.upd] using hl0) (by simpa [s42] using hro)
+    (by simpa [s42] using hpos) (by omega) hadd
+  let s42' : State := { s42 with mem := s42.mem.write posBlock 41080 (encodeLE (IntTy.u64).bytes (hl + 1)) }
+  have hl42' : s42'.locals 42 = some (.int IntTy.u64 hl) := by simp [s42', s42, Locals.upd]
+  have hset41 : ExS Gen.prog s42' (.set 41 (.var 42)) .normal
+      { s42' with locals := s42'.locals.upd 41 (.int IntTy.u64 hl) } :=
+    ExS.set (EvE.var hl42')
+  refine ⟨?_, ?_⟩
+  · have h := ExS.seq hset42 (ExS.seq hstore.1 hset41)
+    simpa [mmT5HistLen, mmT5HistLenState, s42, s42'] using h
+  · simpa [mmT5HistLenState, s42, s42'] using hstore.2
+
+/-- The history hash entry store (`history[index] = position->hash`). -/
+theorem exec_mmT5HistHash {s : State} {posBlock idx : Nat} {B hashBytes : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (h41 : s.locals 41 = some (.int IntTy.u64 idx))
+    (hro : s.ro = false) (hpos : s.mem posBlock = some B)
+    (hfit : 120 + idx * 8 + 8 ≤ B.length)
+    (hhash : readBytes s.mem posBlock 104 8 = .ok hashBytes)
+    (hlenhash : hashBytes.length = 8) :
+    ExS Gen.prog s (.store (.int ⟨64, false⟩)
+        (.index (.field (.var 0) 120) (.var 41) 8)
+        (.load (.int ⟨64, false⟩) (.field (.var 0) 104))) .normal
+        { s with mem := s.mem.write posBlock (120 + idx * 8) hashBytes } ∧
+      ({ s with mem := s.mem.write posBlock (120 + idx * 8) hashBytes }).mem posBlock =
+        some (B.take (120 + idx * 8) ++ hashBytes ++ B.drop (120 + idx * 8 + 8)) := by
+  have hp0 : EvE Gen.prog s (.field (.var 0) 120) (.ptr posBlock 120) := by
+    exact EvE.field (EvE.var hl0) (by
+      have : 120 ≤ B.length := by omega
+      simpa [ptrAddN, posPtr', hpos] using this)
+  have hpidx : EvE Gen.prog s (.index (.field (.var 0) 120) (.var 41) 8)
+      (.ptr posBlock (120 + idx * 8)) := by
+    refine EvE.index (pb := .ptr posBlock 120) hp0 (EvE.var h41) ?_
+    have hle : 120 + idx * 8 ≤ B.length := by omega
+    simp [ptrAddN, hpos, hle, IntTy.u64]
+  have hnth : 120 ≤ B.length := by omega
+  have hpH : EvE Gen.prog s (.field (.var 0) 104) (.ptr posBlock 104) := by
+    exact EvE.field (EvE.var hl0) (by
+      have : 104 ≤ B.length := by omega
+      simpa [ptrAddN, posPtr', hpos] using this)
+  have hloadHash : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 104))
+      (.int IntTy.u64 (decodeLE hashBytes)) := by
+    apply EvE.load hpH
+    simp [load, Ty.size, IntTy.bytes, IntTy.u64, hhash]
+  let s' : State := { s with mem := s.mem.write posBlock (120 + idx * 8) hashBytes }
+  have henc : encodeLE 8 (decodeLE hashBytes) = hashBytes := by
+    rw [← hlenhash]
+    exact encodeLE_decodeLE hashBytes
+  constructor
+  · exact ExS.store hpidx hloadHash hro (by
+      change writeBytes s.mem posBlock (120 + idx * 8)
+        (encodeLE (IntTy.u64).bytes (decodeLE hashBytes)) = .ok s'.mem
+      unfold writeBytes
+      rw [hpos]
+      simp only
+      have hlen8 : (encodeLE (IntTy.u64).bytes (decodeLE hashBytes)).length = 8 := by
+        simp [encodeLE, IntTy.bytes, IntTy.u64]
+      rw [if_pos (by rw [hlen8]; omega)]
+      simp [s', Mem.write, hpos, IntTy.u64, IntTy.bytes, henc])
+  · change s'.mem posBlock = _
+    rw [show s'.mem posBlock = B.take (120 + idx * 8) ++ hashBytes ++
+        B.drop (120 + idx * 8 + 8) by
+      simpa [s', hlenhash] using
+        write_some2 posBlock (120 + idx * 8) hashBytes hpos]
+
+/-- `history_mover[index] = (uint8_t)color`. -/
+theorem exec_mmT5HistMover {s : State} {posBlock idx v : Nat} {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (h41 : s.locals 41 = some (.int IntTy.u64 idx))
+    (hro : s.ro = false) (hpos : s.mem posBlock = some B)
+    (hfit : 32888 + idx < B.length)
+    (hv : EvE Gen.prog s (.cast ⟨8, false⟩ (.var 5)) (u8 v)) :
+    ExS Gen.prog s (.store (.int ⟨8, false⟩)
+        (.index (.field (.var 0) 32888) (.var 41) 1)
+        (.cast ⟨8, false⟩ (.var 5))) .normal
+        { s with mem := s.mem.write posBlock (32888 + idx) (encodeLE (IntTy.u8).bytes v) } ∧
+      ({ s with mem := s.mem.write posBlock (32888 + idx) (encodeLE (IntTy.u8).bytes v) }).mem posBlock =
+        some (B.take (32888 + idx) ++ [UInt8.ofNat v] ++ B.drop (32888 + idx + 1)) := by
+  have h := mm_store_u8_index_u64 (s := s) (posBlock := posBlock) (off := 32888)
+    (idx := idx) (elem := 1) (v := v) (B := B) (ev := _) hl0 h41 hro hpos
+    (by
+      have hh : 32888 + idx * 1 < B.length := by simpa using hfit
+      omega) hv
+  simpa [Nat.mul_one] using h
+
+/-- `history_check[index] = (uint8_t)check`. -/
+theorem exec_mmT5HistCheck {s : State} {posBlock idx v : Nat} {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (h41 : s.locals 41 = some (.int IntTy.u64 idx))
+    (hro : s.ro = false) (hpos : s.mem posBlock = some B)
+    (hfit : 36984 + idx < B.length)
+    (hv : EvE Gen.prog s (.cast ⟨8, false⟩ (.cond (.var 44)
+      (.const (.int ⟨32, true⟩ 1)) (.const (.int ⟨32, true⟩ 0)))) (u8 v)) :
+    ExS Gen.prog s (.store (.int ⟨8, false⟩)
+        (.index (.field (.var 0) 36984) (.var 41) 1)
+        (.cast ⟨8, false⟩ (.cond (.var 44)
+          (.const (.int ⟨32, true⟩ 1)) (.const (.int ⟨32, true⟩ 0))))) .normal
+        { s with mem := s.mem.write posBlock (36984 + idx) (encodeLE (IntTy.u8).bytes v) } ∧
+      ({ s with mem := s.mem.write posBlock (36984 + idx) (encodeLE (IntTy.u8).bytes v) }).mem posBlock =
+        some (B.take (36984 + idx) ++ [UInt8.ofNat v] ++ B.drop (36984 + idx + 1)) := by
+  have h := mm_store_u8_index_u64 (s := s) (posBlock := posBlock) (off := 36984)
+    (idx := idx) (elem := 1) (v := v) (B := B) (ev := _) hl0 h41 hro hpos
+    (by
+      have hh : 36984 + idx * 1 < B.length := by simpa using hfit
+      omega) hv
+  simpa [Nat.mul_one] using h
+
 end Shogi.C.Proofs
