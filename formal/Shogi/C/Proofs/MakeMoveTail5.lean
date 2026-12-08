@@ -3591,4 +3591,17 @@ theorem exec_mmTail4_nocap_nopromote_king {s : State} {posBlock moveBlock : Nat}
     hpiece0 hpromote hdrop hsrc81 hdst81 hq hcap hZ hB hBl h8 (exec_mmTail5_zero hprom0 hrest)
 
 
+/-- The promote byte is 0 at any state whose local 1 and move block agree with
+    the entry state. -/
+theorem ev_promote_at {s sN : State} {moveBlock : Nat} {Bmove : Block}
+    (hl1 : sN.locals 1 = s.locals 1) (hl1s : s.locals 1 = some (posPtr' moveBlock))
+    (hmove : sN.mem moveBlock = s.mem moveBlock)
+    (hm : s.mem moveBlock = some Bmove) (hBmove : 5 ≤ Bmove.length)
+    (hpromote : (Bmove.getD 3 0).toNat = 0) :
+    EvE Gen.prog sN (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (u8 0) := by
+  have h := ev_move_byte (s := sN) (off := 3) (by rw [hl1]; exact hl1s)
+    (by rw [hmove]; exact hm) (by omega)
+  rw [List.getD_eq_getElem?_getD] at hpromote
+  simpa [hpromote, u8] using h
+
 end Shogi.C.Proofs
