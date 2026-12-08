@@ -2598,6 +2598,21 @@ theorem block_of_store_u8 {m : Mem} {b o v : Nat} {B : Block} {m' : Mem}
   congr 1
   simp [encodeLE, IntTy.bytes, IntTy.u8, u8_ofNat_mod]
 
+/-- A successful `u8` store is exactly a `Mem.write`. -/
+theorem mem_of_store_u8 {m : Mem} {b o v : Nat} {m' : Mem}
+    (hstore : store m (.int ⟨8, false⟩) (.ptr b o) (u8 v) = .ok m') :
+    m' = m.write b o (encodeLE (IntTy.u8).bytes v) := by
+  have hw : writeBytes m b o (encodeLE (IntTy.u8).bytes v) = .ok m' := hstore
+  cases hb : m b with
+  | none => simp [writeBytes, hb] at hw
+  | some blk =>
+      simp only [writeBytes, hb] at hw
+      split at hw
+      · simp only [Res.ok.injEq] at hw
+        rw [← hw]
+        simp [Mem.write, hb]
+      · simp at hw
+
 /-- The non-capturing tail's final block (`board[src] = 0`). -/
 theorem bNtNoCap_block {s : State} {posBlock src : Nat} {B : Block} {m' : Mem}
     (hpos : s.mem posBlock = some B) (hsrc : src < B.length)
@@ -2619,5 +2634,93 @@ theorem bNtCap_block {s : State} {posBlock src : Nat} {B2 : Block} {m2 m3 : Mem}
     (hstore3 : store m2 (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m3) :
     m3 posBlock = some (B2.take src ++ [UInt8.ofNat 0] ++ B2.drop (src + 1)) :=
   block_of_store_u8 (o := src) (v := 0) hpos2 hsrc hstore3
+
+/-! ## Loads surviving the `bNormal` tail writes -/
+
+/-- A load survives two writes to windows disjoint from the read. -/
+theorem load_write_two {m : Mem} {b o1 o2 off : Nat} {bs1 bs2 : Block} {ty : Ty} {v : Val}
+    {B B1 : Block}
+    (h : load m ty (.ptr b off) = .ok v)
+    (hb : m b = some B) (hfit1 : o1 + bs1.length ≤ B.length)
+    (hb1 : (m.write b o1 bs1) b = some B1) (hfit2 : o2 + bs2.length ≤ B1.length)
+    (hdisj1 : off + ty.size ≤ o1 ∨ o1 + bs1.length ≤ off)
+    (hdisj2 : off + ty.size ≤ o2 ∨ o2 + bs2.length ≤ off) :
+    load ((m.write b o1 bs1).write b o2 bs2) ty (.ptr b off) = .ok v :=
+  load_ptr_write_disjoint hb1 hfit2 hdisj2 (load_ptr_write_disjoint hb hfit1 hdisj1 h)
+
+/-- A `u32`/`u64` field load at offset 96 or 100 survives the capturing tail's
+    hand and `board[src]` writes. -/
+theorem bNtCap_ev_load {s : State} {posBlock src hoff lv rc nh1 nh2 nh3 : Nat}
+    {r : Piece} {i : Fin 7} {B B2 : Block} {m2 m3 : Mem}
+    {off : Nat} {ty : Ty} {v : Val}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
+    (hfit1 : 81 + hoff < B.length) (hhoff : hoff < 15)
+    (hstore2 : store s.mem (.int ⟨8, false⟩) (.ptr posBlock (81 + hoff)) (u8 lv) = .ok m2)
+    (hB2len : (B.take (81 + hoff) ++ [UInt8.ofNat lv] ++ B.drop (81 + hoff + 1)).length = B.length)
+    (hsrc : src < B.length) (hsrc81 : src < 81)
+    (hstore3 : store m2 (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m3)
+    (hOff : off = 96 ∨ off = 100) (hsz : ty.size ≤ 8)
+    (h : EvE Gen.prog s (.load ty (.field (.var 0) off)) v) :
+    EvE Gen.prog (bNtCap s rc r i nh1 nh2 lv nh3 m3) (.load ty (.field (.var 0) off)) v := by
+  have hb1 := bNtCap_block2 (hoff := hoff) hpos hfit1 hstore2
+  have hm2 := mem_of_store_u8 (b := posBlock) (o := 81 + hoff) (v := lv) hstore2
+  have hm3 := mem_of_store_u8 (b := posBlock) (o := src) (v := 0) hstore3
+  have hb2 := bNtCap_block (s := s)
+    (B2 := B.take (81 + hoff) ++ [UInt8.ofNat lv] ++ B.drop (81 + hoff + 1))
+    hb1 (by rw [hB2len]; exact hsrc) hstore3
+  rw [hm2] at hb1
+  have hl0' : s.locals 0 = some (posPtr' posBlock) := hl0
+  have h0 : load s.mem ty (.ptr posBlock off) = .ok v :=
+    EvE.load_field0_eq hl0 hpos (by omega) h
+  have h1 := load_ptr_write_disjoint (B := B) (m := s.mem) (b := posBlock)
+    (o := 81 + hoff) (off := off) (bs := encodeLE (IntTy.u8).bytes lv) (ty := ty) hpos
+    (by simp [encodeLE, IntTy.bytes, IntTy.u8]; omega)
+    (Or.inr (by rcases hOff with rfl | rfl <;> simp [encodeLE, IntTy.bytes, IntTy.u8] <;> omega)) h0
+  have h2 := load_ptr_write_disjoint
+    (B := B.take (81 + hoff) ++ [UInt8.ofNat lv] ++ B.drop (81 + hoff + 1))
+    (m := s.mem.write posBlock (81 + hoff) (encodeLE (IntTy.u8).bytes lv))
+    (b := posBlock) (o := src) (off := off) (bs := encodeLE (IntTy.u8).bytes 0) (ty := ty)
+    hb1 (by rw [hB2len]; simp [encodeLE, IntTy.bytes, IntTy.u8]; omega)
+    (Or.inr (by rcases hOff with rfl | rfl <;> simp [encodeLE, IntTy.bytes, IntTy.u8] <;> omega)) h1
+  have hl0T : (bNtCap s rc r i nh1 nh2 lv nh3 m3).locals 0 = some (posPtr' posBlock) := by
+    rw [bNtCap_facts.1]; exact hl0'
+  have hB3len : ((B.take (81 + hoff) ++ [UInt8.ofNat lv] ++ B.drop (81 + hoff + 1)).take src ++
+      [UInt8.ofNat 0] ++ (B.take (81 + hoff) ++ [UInt8.ofNat lv] ++ B.drop (81 + hoff + 1)).drop (src + 1)).length
+      = B.length := by
+    have := take_append_drop_length (B := B.take (81 + hoff) ++ [UInt8.ofNat lv] ++ B.drop (81 + hoff + 1))
+      (o := src) (k := 1) (X := [UInt8.ofNat 0]) (by simp) (by rw [hB2len]; omega)
+    rw [this, hB2len]
+  rw [hm3] at hb2
+  rw [hm2] at hb2
+  rw [hm3, hm2]
+  exact ev_load0_of_load hl0T hb2 (by rw [hB3len]; omega) h2
+
+/-- The same load survives the non-capturing tail's `board[src]` write. -/
+theorem bNtNoCap_ev_load {s : State} {posBlock src nh : Nat} {B : Block} {m' : Mem}
+    {off : Nat} {ty : Ty} {v : Val}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length) (hsrc : src < B.length)
+    (hsrc81 : src < 81)
+    (hstore : store s.mem (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m')
+    (hOff : off = 96 ∨ off = 100) (hsz : ty.size ≤ 8)
+    (h : EvE Gen.prog s (.load ty (.field (.var 0) off)) v) :
+    EvE Gen.prog (bNtNoCap s nh m') (.load ty (.field (.var 0) off)) v := by
+  have hb := bNtNoCap_block hpos hsrc hstore
+  have h0 : load s.mem ty (.ptr posBlock off) = .ok v :=
+    EvE.load_field0_eq hl0 hpos (by omega) h
+  have h1 := load_ptr_write_disjoint (B := B) (m := s.mem) (b := posBlock)
+    (o := src) (off := off) (bs := encodeLE (IntTy.u8).bytes 0) (ty := ty) hpos
+    (by simp [encodeLE, IntTy.bytes, IntTy.u8]; omega)
+    (Or.inr (by rcases hOff with rfl | rfl <;> simp [encodeLE, IntTy.bytes, IntTy.u8] <;> omega)) h0
+  have hl0T : (bNtNoCap s nh m').locals 0 = some (posPtr' posBlock) := by
+    rw [bNtNoCap_facts.1]; exact hl0
+  have hB3len : (B.take src ++ [UInt8.ofNat 0] ++ B.drop (src + 1)).length = B.length :=
+    take_append_drop_length (B := B) (o := src) (k := 1) (X := [UInt8.ofNat 0]) (by simp) (by omega)
+  have hm := mem_of_store_u8 hstore
+  have hb' := hb
+  rw [hm] at hb'
+  rw [hm]
+  exact ev_load0_of_load hl0T hb' (by rw [hB3len]; omega) h1
 
 end Shogi.C.Proofs
