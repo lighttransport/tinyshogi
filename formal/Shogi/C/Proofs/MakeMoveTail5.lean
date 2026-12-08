@@ -1733,4 +1733,254 @@ theorem exec_mmT5Counters_skip {s : State} {posBlock moveBlock dst cidx side mn 
   simpa [mmT5Hash, mmT5Board, mmT5Type, mmT5KingStore, mmT5Side, mmT5MoveNum,
     mmT5HashStore, sH, sB, sK, Locals.upd, hnh] using hAll
 
+/-! ## The position block along the counters path -/
+
+/-- `UInt8.ofNat` is idempotent modulo 256. -/
+theorem u8_ofNat_mod (n : Nat) : UInt8.ofNat (n % 256) = UInt8.ofNat n := by
+  rw [← UInt8.toNat_inj]; simp
+
+/-- Block after `board[to] = moving_piece`. -/
+def mmT5BA (B : Block) (dst qc : Nat) : Block :=
+  B.take dst ++ [UInt8.ofNat qc] ++ B.drop (dst + 1)
+
+/-- Block after the king-square store (king case). -/
+def mmT5BB (B : Block) (dst qc cidx : Nat) : Block :=
+  (mmT5BA B dst qc).take (112 + cidx) ++ [UInt8.ofNat dst] ++
+    (mmT5BA B dst qc).drop (112 + cidx + 1)
+
+/-- Block after the side store. -/
+def mmT5B3 (B : Block) (side : Nat) : Block :=
+  B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100
+
+/-- Block after the move-number store. -/
+def mmT5B4 (B : Block) (side mn : Nat) : Block :=
+  (mmT5B3 B side).take 100 ++ encodeLE 4 (mn + 1) ++ (mmT5B3 B side).drop 104
+
+/-- Block after the hash store. -/
+def mmT5B5 (B : Block) (side mn nh : Nat) : Block :=
+  (mmT5B4 B side mn).take 104 ++ encodeLE 8 nh ++ (mmT5B4 B side mn).drop 112
+
+theorem mmT5BA_length {B : Block} {dst qc : Nat} (hdst : dst < B.length) :
+    (mmT5BA B dst qc).length = B.length := by
+  have := take_append_drop_length (B := B) (o := dst) (k := 1) (X := [UInt8.ofNat qc])
+    (by simp) (by omega)
+  simpa [mmT5BA] using this
+
+theorem mmT5BB_length {B : Block} {dst qc cidx : Nat}
+    (hdst : dst < B.length) (hfit : 112 + cidx + 1 ≤ B.length) :
+    (mmT5BB B dst qc cidx).length = B.length := by
+  have h1 := mmT5BA_length (B := B) (dst := dst) (qc := qc) hdst
+  have := take_append_drop_length (B := mmT5BA B dst qc) (o := 112 + cidx) (k := 1)
+    (X := [UInt8.ofNat dst]) (by simp) (by rw [h1]; omega)
+  simpa [mmT5BB] using this.trans h1
+
+theorem mmT5B3_length {B : Block} {side : Nat} (hB : 100 ≤ B.length) :
+    (mmT5B3 B side).length = B.length := by
+  have := take_append_drop_length (B := B) (o := 96) (k := 4)
+    (X := encodeLE 4 (side ^^^ 1)) (by simp [encodeLE]) (by omega)
+  simpa [mmT5B3] using this
+
+theorem mmT5B4_length {B : Block} {side mn : Nat} (hB : 104 ≤ B.length) :
+    (mmT5B4 B side mn).length = B.length := by
+  have h1 := mmT5B3_length (B := B) (side := side) (by omega)
+  have := take_append_drop_length (B := mmT5B3 B side) (o := 100) (k := 4)
+    (X := encodeLE 4 (mn + 1)) (by simp [encodeLE]) (by rw [h1]; omega)
+  simpa [mmT5B4] using this.trans h1
+
+theorem mmT5B5_length {B : Block} {side mn nh : Nat} (hB : 112 ≤ B.length) :
+    (mmT5B5 B side mn nh).length = B.length := by
+  have h1 := mmT5B4_length (B := B) (side := side) (mn := mn) (by omega)
+  have := take_append_drop_length (B := mmT5B4 B side mn) (o := 104) (k := 8)
+    (X := encodeLE 8 nh) (by simp [encodeLE]) (by rw [h1]; omega)
+  simpa [mmT5B5] using this.trans h1
+
+/-- A read past a write that ends before it. -/
+theorem readBytes_write_disjoint_ge {m : Mem} {b o : Nat} {bs : Block} {o' n : Nat}
+    {r : List UInt8} (h : o + bs.length ≤ o')
+    (hread : readBytes m b o' n = .ok r) :
+    readBytes (m.write b o bs) b o' n = .ok r := by
+  cases hb : m b with
+  | none => simp [readBytes, hb] at hread
+  | some blk =>
+      have hfit : o + bs.length ≤ blk.length := by
+        by_cases hc : o' + n ≤ blk.length
+        · omega
+        · simp [readBytes, hb, hc] at hread
+      rw [readBytes_write_disjoint hb hfit (Or.inr h)]
+      exact hread
+
+/-- The position block after the counters path (king case). -/
+theorem mmT5CountersBlock_store {s : State} {posBlock dst cidx side mn nh qc : Nat} {B : Block}
+    (hpos : s.mem posBlock = some B) (hdst81 : dst < 81) (hcidx : cidx < 256)
+    (hBlen : 41088 ≤ B.length) :
+    let fin := ((((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)).write
+        posBlock (112 + cidx) (encodeLE (IntTy.u8).bytes dst)).write
+        posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1))).write
+        posBlock 100 (encodeLE (IntTy.u32).bytes (mn + 1))).write
+        posBlock 104 (encodeLE (IntTy.u64).bytes nh)
+    fin posBlock = some (mmT5B5 (mmT5BB B dst qc cidx) side mn nh) ∧
+      readBytes fin posBlock 104 8 = .ok (encodeLE 8 nh) ∧
+      readBytes fin posBlock 41080 8 = readBytes s.mem posBlock 41080 8 := by
+  dsimp only
+  have h1 : (s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)) posBlock
+      = some (mmT5BA B dst qc) := by
+    rw [Mem.write_eq hpos]
+    simp [mmT5BA, u8_ofNat_mod, encodeLE, IntTy.bytes, IntTy.u8]
+  have h2 : ((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)).write
+      posBlock (112 + cidx) (encodeLE (IntTy.u8).bytes dst)) posBlock
+      = some (mmT5BB B dst qc cidx) := by
+    rw [Mem.write_eq h1]
+    simp [mmT5BB, u8_ofNat_mod, encodeLE, IntTy.bytes, IntTy.u8]
+  have h3 : (((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)).write
+      posBlock (112 + cidx) (encodeLE (IntTy.u8).bytes dst)).write
+      posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1))) posBlock
+      = some (mmT5B3 (mmT5BB B dst qc cidx) side) := by
+    rw [Mem.write_eq h2]
+    simp [mmT5B3, encodeLE, IntTy.bytes, IntTy.u32]
+  have h4 : ((((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)).write
+      posBlock (112 + cidx) (encodeLE (IntTy.u8).bytes dst)).write
+      posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1))).write
+      posBlock 100 (encodeLE (IntTy.u32).bytes (mn + 1))) posBlock
+      = some (mmT5B4 (mmT5BB B dst qc cidx) side mn) := by
+    rw [Mem.write_eq h3]
+    simp [mmT5B4, encodeLE, IntTy.bytes, IntTy.u32]
+  have hBB : (mmT5BB B dst qc cidx).length = B.length :=
+    mmT5BB_length (by omega) (by omega)
+  have hL1 : (encodeLE (IntTy.u8).bytes qc).length = 1 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u8]
+  have hL1d : (encodeLE (IntTy.u8).bytes dst).length = 1 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u8]
+  have hL4 : (encodeLE (IntTy.u32).bytes (side ^^^ 1)).length = 4 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u32]
+  have hL4m : (encodeLE (IntTy.u32).bytes (mn + 1)).length = 4 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u32]
+  have hL8 : (encodeLE (IntTy.u64).bytes nh).length = 8 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u64]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [Mem.write_eq h4]
+    simp [mmT5B5, encodeLE, IntTy.bytes, IntTy.u64]
+  · have hfit4 : 104 + (encodeLE (IntTy.u64).bytes nh).length
+        ≤ (mmT5B4 (mmT5BB B dst qc cidx) side mn).length := by
+      rw [mmT5B4_length (B := mmT5BB B dst qc cidx) (side := side) (mn := mn) (by rw [hBB]; omega)]
+      rw [hL8]; omega
+    rw [readBytes_write_window h4 hfit4 (by
+      constructor
+      · omega
+      · rw [hL8]; omega)]
+    have htake : List.take 8 (encodeLE IntTy.u64.bytes nh) = encodeLE 8 nh := by
+      rw [List.take_of_length_le (by rw [hL8]; omega)]
+      rw [show IntTy.u64.bytes = 8 by simp [IntTy.bytes, IntTy.u64]]
+    rw [List.drop_zero, htake]
+  · have hfit1 : dst + (encodeLE (IntTy.u8).bytes qc).length ≤ B.length := by
+      rw [hL1]; omega
+    have h1' : readBytes (s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)) posBlock 41080 8
+        = readBytes s.mem posBlock 41080 8 :=
+      readBytes_write_disjoint hpos hfit1 (Or.inr (by omega))
+    have hfit2 : 112 + cidx + (encodeLE (IntTy.u8).bytes dst).length
+        ≤ (mmT5BA B dst qc).length := by
+      rw [mmT5BA_length (by omega), hL1d]; omega
+    have h2' : readBytes (((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)).write
+        posBlock (112 + cidx) (encodeLE (IntTy.u8).bytes dst))) posBlock 41080 8
+        = readBytes s.mem posBlock 41080 8 := by
+      rw [readBytes_write_disjoint h1 hfit2 (Or.inr (by omega))]
+      exact h1'
+    have hfit3 : 96 + (encodeLE (IntTy.u32).bytes (side ^^^ 1)).length ≤ (mmT5BB B dst qc cidx).length := by
+      rw [hBB, hL4]; omega
+    have h3' : readBytes ((((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)).write
+        posBlock (112 + cidx) (encodeLE (IntTy.u8).bytes dst)).write
+        posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1)))) posBlock 41080 8
+        = readBytes s.mem posBlock 41080 8 := by
+      rw [readBytes_write_disjoint h2 hfit3 (Or.inr (by omega))]
+      exact h2'
+    have hfit4' : 100 + (encodeLE (IntTy.u32).bytes (mn + 1)).length ≤ (mmT5B3 (mmT5BB B dst qc cidx) side).length := by
+      rw [mmT5B3_length (by rw [hBB]; omega), hL4m]; omega
+    have h4' : readBytes (((((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)).write
+        posBlock (112 + cidx) (encodeLE (IntTy.u8).bytes dst)).write
+        posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1))).write
+        posBlock 100 (encodeLE (IntTy.u32).bytes (mn + 1)))) posBlock 41080 8
+        = readBytes s.mem posBlock 41080 8 := by
+      rw [readBytes_write_disjoint h3 hfit4' (Or.inr (by omega))]
+      exact h3'
+    have hfit5 : 104 + (encodeLE (IntTy.u64).bytes nh).length ≤ (mmT5B4 (mmT5BB B dst qc cidx) side mn).length := by
+      rw [mmT5B4_length (B := mmT5BB B dst qc cidx) (side := side) (mn := mn) (by rw [hBB]; omega)]
+      rw [hL8]; omega
+    rw [readBytes_write_disjoint h4 hfit5 (Or.inr (by omega))]
+    exact h4'
+
+/-- The position block after the counters path (non-king case). -/
+theorem mmT5CountersBlock_skip {s : State} {posBlock dst cidx side mn nh qc : Nat} {B : Block}
+    (hpos : s.mem posBlock = some B) (hdst81 : dst < 81) (hBlen : 41088 ≤ B.length) :
+    let fin := (((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)).write
+        posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1))).write
+        posBlock 100 (encodeLE (IntTy.u32).bytes (mn + 1))).write
+        posBlock 104 (encodeLE (IntTy.u64).bytes nh)
+    fin posBlock = some (mmT5B5 (mmT5BA B dst qc) side mn nh) ∧
+      readBytes fin posBlock 104 8 = .ok (encodeLE 8 nh) ∧
+      readBytes fin posBlock 41080 8 = readBytes s.mem posBlock 41080 8 := by
+  dsimp only
+  have h1 : (s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)) posBlock
+      = some (mmT5BA B dst qc) := by
+    rw [Mem.write_eq hpos]
+    simp [mmT5BA, u8_ofNat_mod, encodeLE, IntTy.bytes, IntTy.u8]
+  have h2 : ((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)).write
+      posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1))) posBlock
+      = some (mmT5B3 (mmT5BA B dst qc) side) := by
+    rw [Mem.write_eq h1]
+    simp [mmT5B3, encodeLE, IntTy.bytes, IntTy.u32]
+  have h3 : (((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)).write
+      posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1))).write
+      posBlock 100 (encodeLE (IntTy.u32).bytes (mn + 1))) posBlock
+      = some (mmT5B4 (mmT5BA B dst qc) side mn) := by
+    rw [Mem.write_eq h2]
+    simp [mmT5B4, encodeLE, IntTy.bytes, IntTy.u32]
+  have hL1 : (encodeLE (IntTy.u8).bytes qc).length = 1 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u8]
+  have hL4 : (encodeLE (IntTy.u32).bytes (side ^^^ 1)).length = 4 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u32]
+  have hL4m : (encodeLE (IntTy.u32).bytes (mn + 1)).length = 4 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u32]
+  have hL8 : (encodeLE (IntTy.u64).bytes nh).length = 8 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u64]
+  have hA : (mmT5BA B dst qc).length = B.length := mmT5BA_length (by omega)
+  refine ⟨?_, ?_, ?_⟩
+  · rw [Mem.write_eq h3]
+    simp [mmT5B5, encodeLE, IntTy.bytes, IntTy.u64]
+  · have hfit4 : 104 + (encodeLE (IntTy.u64).bytes nh).length
+        ≤ (mmT5B4 (mmT5BA B dst qc) side mn).length := by
+      rw [mmT5B4_length (B := mmT5BA B dst qc) (side := side) (mn := mn) (by rw [hA]; omega)]
+      rw [hL8]; omega
+    rw [readBytes_write_window h3 hfit4 (by
+      constructor
+      · omega
+      · rw [hL8]; omega)]
+    have htake : List.take 8 (encodeLE IntTy.u64.bytes nh) = encodeLE 8 nh := by
+      rw [List.take_of_length_le (by rw [hL8]; omega)]
+      rw [show IntTy.u64.bytes = 8 by simp [IntTy.bytes, IntTy.u64]]
+    rw [List.drop_zero, htake]
+  · have hfit1 : dst + (encodeLE (IntTy.u8).bytes qc).length ≤ B.length := by
+      rw [hL1]; omega
+    have h1' : readBytes (s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)) posBlock 41080 8
+        = readBytes s.mem posBlock 41080 8 :=
+      readBytes_write_disjoint hpos hfit1 (Or.inr (by omega))
+    have hfit2 : 96 + (encodeLE (IntTy.u32).bytes (side ^^^ 1)).length ≤ (mmT5BA B dst qc).length := by
+      rw [hA, hL4]; omega
+    have h2' : readBytes (((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)).write
+        posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1)))) posBlock 41080 8
+        = readBytes s.mem posBlock 41080 8 := by
+      rw [readBytes_write_disjoint h1 hfit2 (Or.inr (by omega))]
+      exact h1'
+    have hfit3 : 100 + (encodeLE (IntTy.u32).bytes (mn + 1)).length ≤ (mmT5B3 (mmT5BA B dst qc) side).length := by
+      rw [mmT5B3_length (by rw [hA]; omega), hL4m]; omega
+    have h3' : readBytes ((((s.mem.write posBlock dst (encodeLE (IntTy.u8).bytes qc)).write
+        posBlock 96 (encodeLE (IntTy.u32).bytes (side ^^^ 1))).write
+        posBlock 100 (encodeLE (IntTy.u32).bytes (mn + 1)))) posBlock 41080 8
+        = readBytes s.mem posBlock 41080 8 := by
+      rw [readBytes_write_disjoint h2 hfit3 (Or.inr (by omega))]
+      exact h2'
+    have hfit4' : 104 + (encodeLE (IntTy.u64).bytes nh).length ≤ (mmT5B4 (mmT5BA B dst qc) side mn).length := by
+      rw [mmT5B4_length (B := mmT5BA B dst qc) (side := side) (mn := mn) (by rw [hA]; omega)]
+      rw [hL8]; omega
+    rw [readBytes_write_disjoint h3 hfit4' (Or.inr (by omega))]
+    exact h3'
+
 end Shogi.C.Proofs
