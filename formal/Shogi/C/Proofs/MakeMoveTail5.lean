@@ -6,6 +6,7 @@
 import Shogi.C.Proofs.MakeMoveBodyPromote
 import Shogi.C.Proofs.MakeMoveTail
 import Shogi.C.Proofs.MakeMoveNormalTail
+import Shogi.C.Proofs.MakeMoveNormalExec
 set_option maxRecDepth 1000000
 set_option maxHeartbeats 800000
 open MiniC Shogi Shogi.C Shogi.C.Proofs
@@ -3183,5 +3184,29 @@ theorem exec_mmT5Rest_store {s : State} {c : Color} {q : Piece}
   simpa [mmT5Rest, mmT5Final] using hAll
 
 
+
+/-! ## Facts about the non-capturing, non-promoting normal state -/
+
+/-- Locals and memory of `bNormalS8`. -/
+theorem bNormalS8_facts {s : State} {pc : Nat} {q : Piece} {nh : Nat} {m' : Mem} :
+    (bNormalS8 s pc q nh m').locals 0 = s.locals 0 ∧
+    (bNormalS8 s pc q nh m').locals 2 = s.locals 2 ∧
+    (bNormalS8 s pc q nh m').locals 3 = s.locals 3 ∧
+    (bNormalS8 s pc q nh m').locals 5 = s.locals 5 ∧
+    (bNormalS8 s pc q nh m').locals 7 = some (u8 pc) ∧
+    (bNormalS8 s pc q nh m').locals 8 = some (.int IntTy.u64 nh) ∧
+    (bNormalS8 s pc q nh m').mem = m' := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [bNormalS8, bNormalS7, bNormalS6, bNormalS5, bNormalS4, bNormalS3, bNormalS2,
+      bNormalS1, Locals.upd]
+
+/-- A `bNormal` branch returning reaches `mmTail4` directly. -/
+theorem exec_mmTail4_normal {s : State} {s1 : State} {r : Outcome} {sF : State}
+    (h6 : s.locals 6 = some (u8 0))
+    (hbranch : ExS Gen.prog s bNormal .normal s1)
+    (hrest : ExS Gen.prog s1 mmTail5 r sF) :
+    ExS Gen.prog s mmTail4 r sF := by
+  have h := exec_mmTail4 (s := s) (isdrop := 0) h6 (by simpa using hbranch) hrest
+  simpa using h
 
 end Shogi.C.Proofs
