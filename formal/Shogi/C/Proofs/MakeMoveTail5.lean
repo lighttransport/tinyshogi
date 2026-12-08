@@ -824,4 +824,55 @@ theorem ev_cond44 {s : State} {d : Nat}
      simp [evalExpr, h44, truthy, evalCast, u8, boolVal, IntTy.u8, IntTy.i32,
        IntTy.wrap, IntTy.modulus, IntTy.toInt, Res.bind])
 
+/-! ## Load transport across disjoint writes -/
+
+/-- A `u32`/`u64` load at a fixed pointer is unchanged by a write to a
+    disjoint window of the same block. -/
+theorem load_ptr_write_disjoint {m : Mem} {b o off : Nat} {bs : Block} {B : Block}
+    {ty : Ty} {v : Val}
+    (hb : m b = some B) (hfit : o + bs.length ≤ B.length)
+    (hdisj : off + ty.size ≤ o ∨ o + bs.length ≤ off)
+    (h : load m ty (.ptr b off) = .ok v) :
+    load (m.write b o bs) ty (.ptr b off) = .ok v := by
+  simp only [load] at h ⊢
+  cases hrb : readBytes m b off ty.size with
+  | ok bytes =>
+      have hrb' : readBytes (m.write b o bs) b off ty.size = .ok bytes := by
+        rw [readBytes_write_disjoint hb hfit hdisj]; exact hrb
+      simp only [hrb, hrb'] at h ⊢
+      exact h
+  | ub => simp [hrb] at h
+  | timeout => simp [hrb] at h
+
+/-- Recover the `load` fact from a field-load `EvE` whose base is local 0. -/
+theorem EvE.load_field0_eq {s : State} {posBlock off : Nat} {ty : Ty} {v : Val}
+    {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hpos : s.mem posBlock = some B) (hoff : off ≤ B.length)
+    (h : EvE Gen.prog s (.load ty (.field (.var 0) off)) v) :
+    load s.mem ty (.ptr posBlock off) = .ok v := by
+  obtain ⟨K, hK⟩ := h
+  have hh := hK (K + 3) (by omega)
+  have hfield : evalExpr Gen.prog (K + 2) s (.field (.var 0) off)
+      = .ok (.ptr posBlock off) := by
+    simp only [evalExpr, hl0, Res.bind_eq, Res.bind_ok, posPtr']
+    simp [ptrAddN, hpos, posPtr', show off ≤ B.length from hoff]
+  have hstep : evalExpr Gen.prog (K + 3) s (.load ty (.field (.var 0) off))
+      = (evalExpr Gen.prog (K + 2) s (.field (.var 0) off)).bind
+          (fun pa => load s.mem ty pa) := rfl
+  rw [hstep, hfield] at hh
+  simpa using hh
+
+/-- Build a field-load `EvE` from a plain `load` fact. -/
+theorem ev_load0_of_load {s : State} {posBlock off : Nat} {ty : Ty} {v : Val}
+    {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hpos : s.mem posBlock = some B) (hoff : off ≤ B.length)
+    (hload : load s.mem ty (.ptr posBlock off) = .ok v) :
+    EvE Gen.prog s (.load ty (.field (.var 0) off)) v := by
+  have hp : EvE Gen.prog s (.field (.var 0) off) (.ptr posBlock off) := by
+    exact EvE.field (EvE.var hl0) (by
+      simp [ptrAddN, hpos, posPtr', show off ≤ B.length from hoff])
+  exact EvE.load hp hload
+
 end Shogi.C.Proofs
