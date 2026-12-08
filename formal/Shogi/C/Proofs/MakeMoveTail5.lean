@@ -3249,21 +3249,21 @@ theorem exec_mmTail4_nocap_nopromote {s : State} {posBlock moveBlock : Nat}
 /-- A field load at local 0 survives a write to a disjoint window of the same
     position block. -/
 theorem EvE_load_field_mem_write {s s' : State} {posBlock off src : Nat} {B Bw : Block}
-    {ty : Ty} {v : Val} {w : Nat}
+    {ty : Ty} {v : Val} {bs : Block}
     (hl0 : s.locals 0 = some (posPtr' posBlock)) (hpos : s.mem posBlock = some B)
-    (hsrc : src < B.length) (hoff : off < B.length) (hdisj : src + 1 ≤ off)
-    (hbw : (s.mem.write posBlock src (encodeLE (IntTy.u8).bytes w)) posBlock = some Bw)
+    (hsrc : src + bs.length ≤ B.length) (hoff : off < B.length) (hdisj : src + bs.length ≤ off)
+    (hbw : (s.mem.write posBlock src bs) posBlock = some Bw)
     (hBwlen : Bw.length = B.length)
     (hloc : s'.locals 0 = s.locals 0)
-    (hmem : s'.mem = s.mem.write posBlock src (encodeLE (IntTy.u8).bytes w))
+    (hmem : s'.mem = s.mem.write posBlock src bs)
     (h : EvE Gen.prog s (.load ty (.field (.var 0) off)) v) :
     EvE Gen.prog s' (.load ty (.field (.var 0) off)) v := by
   have h0 : load s.mem ty (.ptr posBlock off) = .ok v :=
     EvE.load_field0_eq hl0 hpos (by omega) h
-  have h1 : load (s.mem.write posBlock src (encodeLE (IntTy.u8).bytes w)) ty (.ptr posBlock off)
+  have h1 : load (s.mem.write posBlock src bs) ty (.ptr posBlock off)
       = .ok v :=
-    load_ptr_write_disjoint hpos (by simp [encodeLE, IntTy.bytes, IntTy.u8]; omega)
-      (Or.inr (by simp [encodeLE, IntTy.bytes, IntTy.u8]; omega)) h0
+    load_ptr_write_disjoint hpos hsrc
+      (Or.inr hdisj) h0
   have h2 : load s'.mem ty (.ptr posBlock off) = .ok v := by rw [hmem]; exact h1
   have hp : EvE Gen.prog s' (.field (.var 0) off) (.ptr posBlock off) := by
     refine EvE.field (EvE.var (by rw [hloc]; exact hl0)) ?_
@@ -3299,18 +3299,19 @@ theorem bNormalS8_ev_side {s : State} {posBlock src : Nat} {B : Block} {pc : Nat
     (hl0 : s.locals 0 = some (posPtr' posBlock)) (hpos : s.mem posBlock = some B)
     (hBlen : 41088 ≤ B.length) (hsrc81 : src < 81)
     (hload : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side)) :
-    EvE Gen.prog (bNormalS8 s pc q nh (s.mem.write posBlock src (encodeLE (IntTy.u8).bytes 0)))
+    EvE Gen.prog (bNormalS8 s pc q nh (s.mem.write posBlock src (encodeLE 1 0)))
       (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side) := by
-  have hbw : (s.mem.write posBlock src (encodeLE (IntTy.u8).bytes 0)) posBlock
+  have hbw : (s.mem.write posBlock src (encodeLE 1 0)) posBlock
       = some (mmT5BA B src 0) := by
     rw [Mem.write_eq hpos]
-    simp [mmT5BA, encodeLE, IntTy.bytes, IntTy.u8, u8_ofNat_mod]
+    simp [mmT5BA, encodeLE, u8_ofNat_mod]
   have hBlen' : (mmT5BA B src 0).length = B.length := mmT5BA_length (by omega)
   exact EvE_load_field_mem_write (s := s)
-    (s' := bNormalS8 s pc q nh (s.mem.write posBlock src (encodeLE (IntTy.u8).bytes 0)))
+    (s' := bNormalS8 s pc q nh (s.mem.write posBlock src (encodeLE 1 0)))
     (posBlock := posBlock) (off := 96) (src := src)
-    (B := B) (Bw := mmT5BA B src 0) (ty := .int ⟨32, false⟩) (v := u32 side) (w := 0)
-    hl0 hpos (by omega) (by omega) (by omega) hbw hBlen' bNormalS8_facts.1 rfl hload
+    (B := B) (Bw := mmT5BA B src 0) (ty := .int ⟨32, false⟩) (v := u32 side)
+    (bs := encodeLE 1 0)
+    hl0 hpos (by simp [encodeLE]; omega) (by omega) (by simp [encodeLE]; omega) hbw hBlen' bNormalS8_facts.1 rfl hload
 
 /-- The `move_number` field load at 100 survives the `board[src]` write. -/
 theorem bNormalS8_ev_moveNum {s : State} {posBlock src : Nat} {B : Block} {pc : Nat}
@@ -3318,17 +3319,18 @@ theorem bNormalS8_ev_moveNum {s : State} {posBlock src : Nat} {B : Block} {pc : 
     (hl0 : s.locals 0 = some (posPtr' posBlock)) (hpos : s.mem posBlock = some B)
     (hBlen : 41088 ≤ B.length) (hsrc81 : src < 81)
     (hload : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn)) :
-    EvE Gen.prog (bNormalS8 s pc q nh (s.mem.write posBlock src (encodeLE (IntTy.u8).bytes 0)))
+    EvE Gen.prog (bNormalS8 s pc q nh (s.mem.write posBlock src (encodeLE 1 0)))
       (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn) := by
-  have hbw : (s.mem.write posBlock src (encodeLE (IntTy.u8).bytes 0)) posBlock
+  have hbw : (s.mem.write posBlock src (encodeLE 1 0)) posBlock
       = some (mmT5BA B src 0) := by
     rw [Mem.write_eq hpos]
-    simp [mmT5BA, encodeLE, IntTy.bytes, IntTy.u8, u8_ofNat_mod]
+    simp [mmT5BA, encodeLE, u8_ofNat_mod]
   have hBlen' : (mmT5BA B src 0).length = B.length := mmT5BA_length (by omega)
   exact EvE_load_field_mem_write (s := s)
-    (s' := bNormalS8 s pc q nh (s.mem.write posBlock src (encodeLE (IntTy.u8).bytes 0)))
+    (s' := bNormalS8 s pc q nh (s.mem.write posBlock src (encodeLE 1 0)))
     (posBlock := posBlock) (off := 100) (src := src)
-    (B := B) (Bw := mmT5BA B src 0) (ty := .int ⟨32, false⟩) (v := u32 mn) (w := 0)
-    hl0 hpos (by omega) (by omega) (by omega) hbw hBlen' bNormalS8_facts.1 rfl hload
+    (B := B) (Bw := mmT5BA B src 0) (ty := .int ⟨32, false⟩) (v := u32 mn)
+    (bs := encodeLE 1 0)
+    hl0 hpos (by simp [encodeLE]; omega) (by omega) (by simp [encodeLE]; omega) hbw hBlen' bNormalS8_facts.1 rfl hload
 
 end Shogi.C.Proofs
