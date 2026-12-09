@@ -5911,4 +5911,101 @@ theorem exec_mmTail3_drop {s : State} {posBlock moveBlock : Nat} {Bmove B Bh : B
       (h6 := by first | exact h6 | (rw [bDropS6_upd8_eq]; exact h6) | exact Nat.xor_lt_two_pow hhS hgS | exact Nat.xor_lt_two_pow (Nat.xor_lt_two_pow hhS hgS) (Nat.xor_lt_two_pow (hZ.2.1 _ _ _) (hZ.2.1 _ _ _)) | (rw [mmHash_locals (by decide)]; exact h6) | (rw [mmHash_mem]; exact h6) | (rw [mmHash_ro]; exact h6) | exact EvE_hash h6 | (rw [mmT5HistPre_FS_upd8]; exact h6) | exact EvE_FS_congr (hloc := by intro j hj; simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1, Locals.upd, hj]) (hmem := by simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1]) (hro := by simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1]) h6 | (rw [mmT5HistPre_FS_congr (hloc := by intro j hj; simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1, Locals.upd, hj]) (hmem := by simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1]) (hro := by simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1])]; exact h6) | (rw [mmT5FS_bDropS6_congr]; exact h6))
       (hd := by first | exact hd | (rw [bDropS6_upd8_eq]; exact hd) | exact Nat.xor_lt_two_pow hhS hgS | exact Nat.xor_lt_two_pow (Nat.xor_lt_two_pow hhS hgS) (Nat.xor_lt_two_pow (hZ.2.1 _ _ _) (hZ.2.1 _ _ _)) | (rw [mmHash_locals (by decide)]; exact hd) | (rw [mmHash_mem]; exact hd) | (rw [mmHash_ro]; exact hd) | exact EvE_hash hd | (rw [mmT5HistPre_FS_upd8]; exact hd) | exact EvE_FS_congr (hloc := by intro j hj; simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1, Locals.upd, hj]) (hmem := by simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1]) (hro := by simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1]) hd | (rw [mmT5HistPre_FS_congr (hloc := by intro j hj; simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1, Locals.upd, hj]) (hmem := by simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1]) (hro := by simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1])]; exact hd) | (rw [mmT5FS_bDropS6_congr]; exact hd)))
 
+/-! ## Independence of the tail states from the entry's local 8
+
+The `mmTail3` hash step sets local 8 to `h ^^^ g`; every tail state below
+overwrites local 8 itself, so it is unaffected by that entry change. -/
+
+theorem bNormalS8_upd8_eq {s : State} {pc : Nat} {q : Piece} {nh : Nat} {m' : Mem} {w : Val} :
+    bNormalS8 { s with locals := s.locals.upd 8 w } pc q nh m'
+      = bNormalS8 s pc q nh m' := by
+  simp only [bNormalS8, bNormalS7, bNormalS6, bNormalS5, bNormalS4, bNormalS3, bNormalS2, bNormalS1]
+  rw [State.mk.injEq]
+  refine ⟨?_, rfl, rfl⟩
+  funext j
+  simp only [Locals.upd]
+  by_cases hj : j = 8 <;> simp [hj]
+
+theorem mmT5FS_upd8_eq {s : State} {posBlock dst cidx side mn nh qc tc : Nat} {w : Val} :
+    mmT5FS { s with locals := s.locals.upd 8 w } posBlock dst cidx side mn nh qc tc
+      = mmT5FS s posBlock dst cidx side mn nh qc tc := by
+  simp only [mmT5FS]
+  rw [State.mk.injEq]
+  refine ⟨?_, rfl, rfl⟩
+  funext j
+  simp only [Locals.upd]
+  by_cases hj : j = 8 <;> simp [hj]
+
+theorem bNtCapS_upd8_eq {K : Keys} {p : Position} {s : State} {nh0 src dst : Nat}
+    {hsrc81 : src < 81} {hdst81 : dst < 81} {q r : Piece} {i : Fin 7}
+    {hlv18 : p.hand q.color i % 256 < 18} {m3 : Mem} {w : Val} :
+    bNtCapS K p { s with locals := s.locals.upd 8 w } nh0 src dst hsrc81 hdst81 q r i hlv18 m3
+      = bNtCapS K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m3 := by
+  simp only [bNtCapS, bNtCap, bNtC8, bNtC7, bNtC6, bNtC5, bNtC4, bNtC3, bNtC2, bNtC1,
+    bNormal9S5, bNormal9S4, bNormal9S3, bNormal9S2, bNormal9S1,
+    bNormalS4, bNormalS3, bNormalS2, bNormalS1]
+  rw [State.mk.injEq]
+  refine ⟨?_, rfl, rfl⟩
+  funext j
+  simp only [Locals.upd]
+  by_cases hj : j = 8 <;> simp [hj]
+
+theorem bNtNoCapS_upd8_eq {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : src < 81}
+    {q : Piece} {m' : Mem} {w : Val} :
+    bNtNoCapS K { s with locals := s.locals.upd 8 w } nh0 src hsrc81 q m'
+      = bNtNoCapS K s nh0 src hsrc81 q m' := by
+  simp only [bNtNoCapS, bNtNoCap, bNtN3, bNtN2, bNtN1,
+    bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1,
+    bNormal9S5, bNormal9S4, bNormal9S3, bNormal9S2, bNormal9S1,
+    bNormalS3, bNormalS2, bNormalS1]
+  rw [State.mk.injEq]
+  refine ⟨?_, rfl, rfl⟩
+  funext j
+  simp only [Locals.upd]
+  by_cases hj : j = 8 <;> simp [hj]
+
+theorem bNtNoCapST_upd8_eq {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : src < 81}
+    {q : Piece} {dst : Nat} {m' : Mem} {w : Val} :
+    bNtNoCapST K { s with locals := s.locals.upd 8 w } nh0 src hsrc81 q dst m'
+      = bNtNoCapST K s nh0 src hsrc81 q dst m' := by
+  simp only [bNtNoCapST, bNtNoCap, bNtN3, bNtN2, bNtN1,
+    bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1,
+    bNormal9S5, bNormal9S4, bNormal9S3, bNormal9S2, bNormal9S1,
+    bNormalS3, bNormalS2, bNormalS1]
+  rw [State.mk.injEq]
+  refine ⟨?_, rfl, rfl⟩
+  funext j
+  simp only [Locals.upd]
+  by_cases hj : j = 8 <;> simp [hj]
+
+theorem bNtCapSP_upd8_eq {K : Keys} {p : Position} {s : State} {nh0 src dst : Nat}
+    {hsrc81 : src < 81} {hdst81 : dst < 81} {q r : Piece} {i : Fin 7}
+    {hlv18 : p.hand q.color i % 256 < 18} {m3 : Mem} {w : Val} :
+    bNtCapSP K p { s with locals := s.locals.upd 8 w } nh0 src dst hsrc81 hdst81 q r i hlv18 m3
+      = bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m3 := by
+  simp only [bNtCapSP, bNtCap, bNtC8, bNtC7, bNtC6, bNtC5, bNtC4, bNtC3, bNtC2, bNtC1,
+    bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1,
+    bNormal9S5, bNormal9S4, bNormal9S3, bNormal9S2, bNormal9S1,
+    bNormalS3, bNormalS2, bNormalS1]
+  rw [State.mk.injEq]
+  refine ⟨?_, rfl, rfl⟩
+  funext j
+  simp only [Locals.upd]
+  by_cases hj : j = 8 <;> simp [hj]
+
+theorem bNtCapSPT_upd8_eq {K : Keys} {p : Position} {s : State} {nh0 src dst : Nat}
+    {hsrc81 : src < 81} {hdst81 : dst < 81} {q r : Piece} {i : Fin 7}
+    {hlv18 : p.hand q.color i % 256 < 18} {m3 : Mem} {w : Val} :
+    bNtCapSPT K p { s with locals := s.locals.upd 8 w } nh0 src dst hsrc81 hdst81 q r i hlv18 m3
+      = bNtCapSPT K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m3 := by
+  simp only [bNtCapSPT, bNtCap, bNtC8, bNtC7, bNtC6, bNtC5, bNtC4, bNtC3, bNtC2, bNtC1,
+    bNPT8, bNPT7, bNPT6, bNPT5, bNPT4, bNPF3, bNPF2, bNPF1,
+    bNormal9S5, bNormal9S4, bNormal9S3, bNormal9S2, bNormal9S1,
+    bNormalS3, bNormalS2, bNormalS1]
+  rw [State.mk.injEq]
+  refine ⟨?_, rfl, rfl⟩
+  funext j
+  simp only [Locals.upd]
+  by_cases hj : j = 8 <;> simp [hj]
+
 end Shogi.C.Proofs
