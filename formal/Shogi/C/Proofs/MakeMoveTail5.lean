@@ -4994,14 +4994,14 @@ theorem exec_bNormal_promote_from_capture_concrete' {s : State}
     (hcol : r.color = q.color.opp)
     (hhand : r.type.unpromote.handIndex = some i)
     (hking : r.type ≠ .king)
-    (hlv18 : (p.hand q.color i).toUInt8.toNat < 18)
+    (hlv18 : p.hand q.color i % 256 < 18)
     (hZ : ZobristIn s.mem K)
     (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
     (hBh : s.mem 8198 = some Bh) (hBhl : 2 * 1064 ≤ Bh.length)
     (h8 : nh0 < 2 ^ 64) :
     ExS Gen.prog s bNormal .normal
       (bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i
-        (by rw [show p.hand q.color i % 256 = (p.hand q.color i).toUInt8.toNat from rfl]; exact hlv18)
+        hlv18
         ((s.mem.write posBlock (81 + 7 * q.color.idx + i.val) (encodeLE 1 (p.hand q.color i % 256 + 1))).write
           posBlock src (encodeLE 1 0))) := by
   have h := exec_bNormal_promote_from_capture_concrete hw hl0 hl1 hl5 hl8 hro hpos hTlen hmove
@@ -5112,5 +5112,144 @@ theorem exec_mmTail5_of_promote {s s1 : State} {r : Outcome} {sF : State}
     ExS Gen.prog s mmTail5 r sF := by
   rw [mmTail5_decomp]
   exact ExS.seq hProm hRest
+
+
+
+theorem exec_mmTail4_promote_from_capture_full {s : State}
+    {posBlock moveBlock : Nat} {Bmove B Bh Bcap : Block} {p : Position}
+    {w T : List UInt8} {K : Keys} {q r : Piece}
+    {src dst nh0 pr hl side mn nhRest nh3 b r' a : Nat} {sc : State} {m : Mem}
+    (hm : m = (s.mem.write posBlock (81 + 7 * q.color.idx + i.val) (encodeLE 1 (p.hand q.color i % 256 + 1))).write posBlock src (encodeLE 1 0))
+    (hw : w.length = 12)
+    (h6 : s.locals 6 = some (u8 0))
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hl5 : s.locals 5 = some (u32 q.color.idx))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hne : posBlock ≠ moveBlock)
+    (hsrc : (Bmove.getD 0 0).toNat = src)
+    (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpromote : (Bmove.getD 3 0).toNat = pr)
+    (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hq : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code)
+    (hcap : (pieceByte (p.pieceAt ⟨dst, hdst81⟩)).toNat = r.code)
+    (hcp : q.type.canPromote = true)
+    (hpr0 : pr ≠ 0) (hpr32 : pr < 2 ^ 32)
+    (hiz : inZone q.color (src / 9) = true)
+    (hcol : r.color = q.color.opp)
+    (hhand : r.type.unpromote.handIndex = some i)
+    (hking : r.type ≠ .king)
+    (hlv18 : (p.hand q.color i).toUInt8.toNat < 18)
+    (hlvm : p.hand q.color i % 256 < 18)
+    (hZ : ZobristIn s.mem K)
+    (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
+    (hBh : s.mem 8198 = some Bh) (hBhl : 2 * 1064 ≤ Bh.length)
+    (h8 : nh0 < 2 ^ 64)
+    (hnking : (⟨q.color, q.type.promote⟩ : Piece).type ≠ .king)
+    (hmv : m moveBlock = s.mem moveBlock)
+    (hposCap : m posBlock = some Bcap) (hBcapLen : 41088 ≤ Bcap.length)
+    (h8Cap : (mmT5P6 (bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlvm m) q.type q.color).locals 8
+      = some (.int IntTy.u64 nh3))
+    (h64' : nh3 < 2 ^ 64)
+    (hZCap : ZobristIn m K)
+    (hside : side < 2 ^ 32) (hside' : side ^^^ 1 < 2 ^ 32)
+    (hsideCap : EvE Gen.prog (mmT5P6 (bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlvm m) q.type q.color)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side))
+    (hmn : mn + 1 < 2 ^ 32)
+    (hmnCap : EvE Gen.prog (mmT5P6 (bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlvm m) q.type q.color)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn))
+    (h3 : s.locals 3 = some (u32 a)) (ha : a ≠ 0) (ha32 : a < 2 ^ 32)
+    (h2 : s.locals 2 = some (u32 r')) (hr : r' ≠ 0) (hr32 : r' < 2 ^ 32)
+    (hhl : hl + 1 < 2 ^ 64) (hlt : hl < 4096)
+    (hnhRest : nhRest = nh3 ^^^ K.board ⟨dst, hdst81⟩
+      ⟨(⟨q.color, q.type.promote⟩ : Piece).code, pieceCode_lt32 _⟩)
+    (hloadFS : EvE Gen.prog
+      (mmT5FS' (mmT5P6 (bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlvm m) q.type q.color)
+        posBlock dst side mn nhRest (⟨q.color, q.type.promote⟩ : Piece).code
+        (⟨q.color, q.type.promote⟩ : Piece).type.code)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 41080)) (.int IntTy.u64 hl))
+    (hcall : ExS Gen.prog
+      (mmT5HistPre (mmT5FS' (mmT5P6 (bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlvm m) q.type q.color)
+        posBlock dst side mn nhRest (⟨q.color, q.type.promote⟩ : Piece).code
+        (⟨q.color, q.type.promote⟩ : Piece).type.code) posBlock hl q.color.idx
+        (encodeLE 8 nhRest))
+      (.call (some 43) 21 [(.var 0),
+        (.load (.int ⟨32, false⟩) (.field (.var 0) 96))]) .normal sc)
+    (hmem : sc.mem posBlock = (mmT5HistPre (mmT5FS'
+        (mmT5P6 (bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlvm m) q.type q.color)
+        posBlock dst side mn nhRest (⟨q.color, q.type.promote⟩ : Piece).code
+        (⟨q.color, q.type.promote⟩ : Piece).type.code) posBlock hl q.color.idx
+        (encodeLE 8 nhRest)).mem posBlock)
+    (hl0c : sc.locals 0 = (mmT5HistPre (mmT5FS'
+        (mmT5P6 (bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlvm m) q.type q.color)
+        posBlock dst side mn nhRest (⟨q.color, q.type.promote⟩ : Piece).code
+        (⟨q.color, q.type.promote⟩ : Piece).type.code) posBlock hl q.color.idx
+        (encodeLE 8 nhRest)).locals 0)
+    (h41c : sc.locals 41 = (mmT5HistPre (mmT5FS'
+        (mmT5P6 (bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlvm m) q.type q.color)
+        posBlock dst side mn nhRest (⟨q.color, q.type.promote⟩ : Piece).code
+        (⟨q.color, q.type.promote⟩ : Piece).type.code) posBlock hl q.color.idx
+        (encodeLE 8 nhRest)).locals 41)
+    (hroc : sc.ro = false)
+    (h43 : sc.locals 43 = some (u8 b)) (hb : b < 256) :
+    ExS Gen.prog s mmTail4 (.ret (some true8)) (mmT5Final sc posBlock hl b) := by
+  obtain ⟨Bz, hBz, hBzl⟩ := hZCap.2.2.2.1
+  have hprom := bNtCapSP_ev_promote (K := K) (p := p) (s := s) (nh0 := nh0) (src := src) (dst := dst)
+    (hsrc81 := hsrc81) (hdst81 := hdst81) (q := q) (r := r) (i := i) (hlv18 := by omega) (m := m) (moveBlock := moveBlock) (pr := pr)
+    (Bmove := Bmove) hl1 hmv hmove (by omega) hpromote
+  have hProm := exec_mmT5Promote_some (s := bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlvm m)
+    (q := q) (c := q.color) (pr := pr)
+    (by rw [bNtCapSP_facts.2.2.2.1]; exact hl5)
+    (bNtCapSP_facts (K := K) (p := p) (s := s) (nh0 := nh0) (src := src) (dst := dst)
+      (hsrc81 := hsrc81) (hdst81 := hdst81) (q := q) (r := r) (i := i) (hlv18 := by omega) (m := m)).2.2.2.2.1
+    hcp hprom hpr0
+  have hrest := exec_mmT5Rest_skip
+    (s := mmT5P6 (bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlvm m) q.type q.color)
+    (c := q.color) (q := ⟨q.color, q.type.promote⟩) (posBlock := posBlock)
+    (moveBlock := moveBlock) (B := Bcap) (Bmove := Bmove) (Bz := Bz) (K := K)
+    (dst := dst) (hl := hl) (side := side) (mn := mn) (nh0 := nh3) (nh := nhRest)
+    (b := b) (r := r') (a := a) (pr := 0) (sc := sc)
+    (by rw [mmT5P6_facts.2.2.1, bNtCapSP_facts.2.2.2.1]; exact hl5)
+    (mmT5P6_locals7 (s := bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlvm m) (t := q.type) (c := q.color))
+    (by rw [mmT5P6_facts.1, bNtCapSP_facts.1]; exact hl0)
+    (by
+      rw [mmT5P6_facts.2.1]
+      simp [bNtCapSP, bNtCap, bNtC8, bNtC7, bNtC6, bNtC5, bNtC4, bNtC3, bNtC2, bNtC1,
+        bNormal9S5, bNormal9S4, bNormal9S3, bNormal9S2, bNormal9S1, bNPF6, bNPF5, bNPF4,
+        bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1, Locals.upd]
+      exact hl1)
+    (by rw [mmT5P6_facts.2.2.2.2.1]; exact hmv.trans hmove)
+    (by omega) hdst hdst81 hne
+    (by
+      rw [mmT5P6_facts.2.2.2.2.2]
+      simp [bNtCapSP, bNtCap, bNtC8, bNtC7, bNtC6, bNtC5, bNtC4, bNtC3, bNtC2, bNtC1,
+        bNormal9S5, bNormal9S4, bNormal9S3, bNormal9S2, bNormal9S1, bNPF6, bNPF5, bNPF4,
+        bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1, hro])
+    hposCap hBcapLen hnking h8Cap
+    (by rw [mmT5P6_facts.2.2.2.2.1]; exact hZCap)
+    hBz hBzl h64' hnhRest hside hside' hsideCap hmn hmnCap
+    (by
+      rw [(mmT5P6_locals23 (s := bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlvm m) (t := q.type)
+        (c := q.color)).2, bNtCapSP_facts.2.2.1]
+      exact h3)
+    ha ha32
+    (by
+      rw [(mmT5P6_locals23 (s := bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlvm m) (t := q.type)
+        (c := q.color)).1, bNtCapSP_facts.2.1]
+      exact h2)
+    hr hr32 hhl hlt
+    hloadFS hcall hmem hl0c h41c hroc h43 hb
+  exact exec_mmTail4_normal h6
+    (exec_bNormal_promote_from_capture_concrete' hw hl0 hl1 hl5 hl8 hro hpos hTlen hmove
+      hBlen hne hsrc hdst hpiece0 hpromote hdrop hsrc81 hdst81 hq hcap hcp hpr0 hpr32 hiz hcol hhand hking hlv18 hZ hB hBl hBh hBhl h8)
+    (by
+      simpa [hm, mmTail5_decomp] using exec_mmTail5_of_promote hProm hrest)
+
 
 end Shogi.C.Proofs
