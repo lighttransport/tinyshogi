@@ -100,4 +100,38 @@ theorem search_null_move_block {s : State} {posBlock side hash key : Nat} {B : L
     exact congrArg Res.ok (read96_after_side B side hfitS)
   · exact hread104H
 
+theorem le32_length (n : Nat) : (le32 n).length = 4 := by
+  simp [le32]
+
+theorem encode_take96 (q : Position) : (encode q).take 96 =
+    List.map (fun s => pieceByte (q.pieceAt s)) (List.finRange 81) ++
+      (List.map (fun i => (q.hand .black i).toUInt8) (List.finRange 7) ++
+        List.map (fun i => (q.hand .white i).toUInt8) (List.finRange 7)) ++ [0] := by
+  simp only [encode, Gen.off_side, Gen.off_king_square]
+  simp only [List.take_append, List.length_append, List.length_map, List.length_finRange,
+    List.length_cons, List.length_nil, le32_length, List.length_replicate,
+    List.take_of_length_le, List.take_length, List.take_succ_cons, List.take_zero,
+    List.nil_append, Nat.sub_self, Nat.reduceAdd, Nat.reduceSub]
+  rw [List.take_of_length_le (by simp), List.take_of_length_le (by simp),
+    List.take_of_length_le (by simp)]
+  simp
+
+theorem encode_drop96_take4 (q : Position) : ((encode q).drop 96).take 4 = le32 q.side.idx := by
+  simp only [encode, Gen.off_side, Gen.off_king_square]
+  simp only [List.drop_append, List.length_append, List.length_map, List.length_finRange,
+    List.length_cons, List.length_nil, le32_length, List.length_replicate,
+    List.drop_eq_nil_of_le, List.drop_length, List.nil_append, List.take_append,
+    List.take_of_length_le, List.take_length, List.drop_succ_cons, List.drop_zero,
+    Nat.sub_self, Nat.reduceAdd, Nat.reduceSub]
+  simp [List.drop_eq_nil_of_le, List.take_of_length_le, le32_length]
+
+theorem encode_drop100 (q : Position) : (encode q).drop 100 =
+    List.replicate 12 0 ++ [kingByte q .black, kingByte q .white] := by
+  simp only [encode, Gen.off_side, Gen.off_king_square]
+  simp only [List.drop_append, List.length_append, List.length_map, List.length_finRange,
+    List.length_cons, List.length_nil, le32_length, List.length_replicate,
+    List.drop_eq_nil_of_le, List.drop_length, List.nil_append, List.drop_succ_cons,
+    List.drop_zero, Nat.sub_self, Nat.reduceAdd, Nat.reduceSub]
+  rfl
+
 end Shogi.C.Proofs
