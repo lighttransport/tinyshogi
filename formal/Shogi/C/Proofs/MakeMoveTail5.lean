@@ -5331,4 +5331,22 @@ theorem bNtCapSPT_facts {K : Keys} {p : Position} {s : State} {nh0 src dst : Nat
       bNormal9S5, bNormal9S4, bNormal9S3, bNormal9S2, bNormal9S1, bNPT8, bNPT7, bNPT6,
       bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1, Locals.upd]
 
+theorem bNtCapSPT_ev_promote {K : Keys} {p : Position} {s : State} {nh0 src dst : Nat}
+    {hsrc81 : src < 81} {hdst81 : dst < 81} {q r : Piece} {i : Fin 7}
+    {hlv18 : p.hand q.color i % 256 < 18} {m : Mem} {moveBlock pr : Nat} {Bmove : Block}
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hm : m moveBlock = s.mem moveBlock)
+    (hmove : s.mem moveBlock = some Bmove) (hBmove : 5 ≤ Bmove.length)
+    (hpromote : (Bmove.getD 3 0).toNat = pr) :
+    EvE Gen.prog (bNtCapSPT K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m)
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (u8 pr) := by
+  have hl1N : (bNtCapSPT K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).locals 1 = s.locals 1 := by
+    simp [bNtCapSPT, bNtCap, bNtC8, bNtC7, bNtC6, bNtC5, bNtC4, bNtC3, bNtC2, bNtC1,
+      bNormal9S5, bNormal9S4, bNormal9S3, bNormal9S2, bNormal9S1, bNPT8, bNPT7, bNPT6, bNPT5, bNPT4,
+      bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1, Locals.upd]
+  have hmN : (bNtCapSPT K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).mem moveBlock
+      = s.mem moveBlock := by
+    simp [bNtCapSPT]; exact hm
+  exact ev_move_val_at hl1N hl1 hmN hmove (by omega) hpromote
+
 end Shogi.C.Proofs
