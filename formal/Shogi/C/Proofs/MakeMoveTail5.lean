@@ -7340,4 +7340,93 @@ theorem exec_mmTail3_promote_to_capture_full {s0 : State}
       (h43 := h43)
       (hb := hb))
 
+/-! ## The final state of `mmTail5`
+
+`mmT5Final` only writes the game-result byte of local 8's block and
+local 44; these accessors feed the `FullRel` packaging. -/
+
+/-- The byte block of `mmT5Final`: only the result byte at
+    `posBlock + 36984 + hl` changes. -/
+theorem mmT5Final_block {sc : State} {posBlock hl b : Nat} {B : Block}
+    (hpos : sc.mem posBlock = some B) :
+    (mmT5Final sc posBlock hl b).mem posBlock =
+      some (B.take (36984 + hl) ++ encodeLE 1 (if b != 0 then 1 else 0) ++
+        B.drop (36984 + hl + 1)) := by
+  unfold mmT5Final
+  simp only
+  exact write_some2 posBlock (36984 + hl) (encodeLE 1 (if b != 0 then 1 else 0)) hpos
+
+/-- Reads outside the result byte are untouched by `mmT5Final`. -/
+theorem mmT5Final_readBytes_disjoint {sc : State} {posBlock hl b o' n : Nat}
+    {B : Block} (hpos : sc.mem posBlock = some B) (hfit : 36984 + hl + 1 ≤ B.length)
+    (h : o' + n ≤ 36984 + hl ∨ 36984 + hl + 1 ≤ o') :
+    readBytes (mmT5Final sc posBlock hl b).mem posBlock o' n =
+      readBytes sc.mem posBlock o' n := by
+  unfold mmT5Final
+  simp only
+  exact readBytes_write_disjoint hpos hfit h
+
+/-- A one-byte write is read back exactly at its own offset. -/
+theorem readBytes_write_le1 {m : Mem} {b o : Nat} {blk : Block}
+    (hb : m b = some blk) (hfit : o + 1 ≤ blk.length) (x : Nat) :
+    readBytes (m.write b o (encodeLE 1 x)) b o 1 = .ok (encodeLE 1 x) := by
+  have hbs : (encodeLE 1 x).length = 1 := by simp [encodeLE]
+  have hw := readBytes_write_window (m := m) (b := b) (o := o) (bs := encodeLE 1 x)
+    (blk := blk) (o' := o) (k := 1) hb (by simpa [hbs] using hfit) ⟨by omega, by rw [hbs]; omega⟩
+  simpa [hbs, List.take_of_length_le] using hw
+
+/-- The result byte is exactly the game-result byte. -/
+theorem mmT5Final_check {sc : State} {posBlock hl b : Nat} {B : Block}
+    (hpos : sc.mem posBlock = some B) (hfit : 36984 + hl + 1 ≤ B.length) :
+    readBytes (mmT5Final sc posBlock hl b).mem posBlock (36984 + hl) 1 =
+      .ok (encodeLE 1 (if b != 0 then 1 else 0)) := by
+  unfold mmT5Final
+  simp only
+  rw [show (encodeLE (IntTy.u8).bytes (if b != 0 then 1 else 0)) =
+      encodeLE 1 (if b != 0 then 1 else 0) from rfl]
+  exact readBytes_write_le1 hpos (by simpa using hfit) _
+
+/-- `mmT5Final` keeps the block in `encodeW` form. -/
+theorem mmT5Final_encodeW {sc : State} {posBlock hl b : Nat} {p : Position} {w T : List UInt8}
+    (hpos : sc.mem posBlock = some (encodeW p w ++ T)) (hw : w.length = 12) :
+    ∃ T', (mmT5Final sc posBlock hl b).mem posBlock = some (encodeW p w ++ T') := by
+  have h114 : (encodeW p w).length = 114 := encodeW_length p hw
+  refine ⟨T.take (36984 + hl - 114) ++ encodeLE 1 (if b != 0 then 1 else 0) ++
+    T.drop (36984 + hl + 1 - 114), ?_⟩
+  rw [mmT5Final_block hpos]
+  have htake : (encodeW p w ++ T).take (36984 + hl) =
+      encodeW p w ++ T.take (36984 + hl - 114) := by
+    rw [List.take_append]
+    rw [h114]
+    rw [List.take_of_length_le (by omega)]
+  have hdrop : (encodeW p w ++ T).drop (36984 + hl + 1) =
+      T.drop (36984 + hl + 1 - 114) := by
+    rw [List.drop_append]
+    rw [h114]
+    rw [List.drop_eq_nil_of_le (by omega)]
+    simp
+  rw [htake, hdrop]
+  simp [List.append_assoc]
+
+/-- `mmT5Final` does not change any other memory block. -/
+theorem mmT5Final_mem_ne {sc : State} {posBlock hl b b' : Nat} (h : b' ≠ posBlock) :
+    (mmT5Final sc posBlock hl b).mem b' = sc.mem b' := by
+  unfold mmT5Final
+  simp only
+  exact Mem.write_ne h
+
+/-- `mmT5Final` does not change the read-only flag. -/
+theorem mmT5Final_ro {sc : State} {posBlock hl b : Nat} :
+    (mmT5Final sc posBlock hl b).ro = sc.ro := rfl
+
+/-- `mmT5Final` sets local 44 to the game-result flag. -/
+theorem mmT5Final_locals44 {sc : State} {posBlock hl b : Nat} :
+    (mmT5Final sc posBlock hl b).locals 44 = boolVal (b != 0) := by
+  simp [mmT5Final, Locals.upd]
+
+/-- `mmT5Final` leaves every other local untouched. -/
+theorem mmT5Final_locals_ne {sc : State} {posBlock hl b j : Nat} (hj : j ≠ 44) :
+    (mmT5Final sc posBlock hl b).locals j = sc.locals j := by
+  simp [mmT5Final, Locals.upd, hj]
+
 end Shogi.C.Proofs
