@@ -10,6 +10,7 @@ import Shogi.C.Proofs.MakeMoveNormalExec
 import Shogi.C.Proofs.MakeMoveNormalConcrete
 import Shogi.C.Proofs.MakeMoveNormalCases
 import Shogi.C.Proofs.MakeMoveDropExec
+import Shogi.C.Proofs.MakeMoveDropConcrete
 set_option maxRecDepth 1000000
 set_option maxHeartbeats 800000
 open MiniC Shogi Shogi.C Shogi.C.Proofs
@@ -3870,5 +3871,170 @@ theorem bDropS6_facts {s : State} {t : PieceType} {c : Color} {v nh : Nat} {m' :
     (bDropS6 s t c v nh m').mem = m' := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1, Locals.upd]
+
+
+
+/-- The drop branch followed by `mmTail5` (non-king dropped piece), fully
+    assembled. -/
+theorem exec_mmTail5_drop_skip {s : State} {posBlock moveBlock : Nat} {Bmove B Bh : Block}
+    {p : Position} {w T : List UInt8} {K : Keys} {c : Color} {t : PieceType} {i : Fin 7}
+    {to nh0 nb hl side mn nhRest b r a : Nat} {sc : State}
+    (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hl5 : s.locals 5 = some (u32 c.idx))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hpromote : (Bmove.getD 3 0).toNat = 0)
+    (hdt : (Bmove.getD 4 0).toNat = t.code)
+    (hto : (Bmove.getD 1 0).toNat = to)
+    (hti : t.handIndex = some i)
+    (hZ : ZobristIn s.mem K)
+    (hK : s.mem 8198 = some Bh) (hBl : 2 * 1064 ≤ Bh.length)
+    (hto81 : to < 81)
+    (hempty : pieceByte (p.pieceAt ⟨to, hto81⟩) = 0)
+    (hnb : nb = (p.hand c i).toUInt8.toNat)
+    (hcnt1 : 1 ≤ nb) (hcnt18 : nb ≤ 18)
+    (h8 : nh0 < 2 ^ 64)
+    (hne : posBlock ≠ moveBlock)
+    (hglob : posBlock ≠ 8197 ∧ posBlock ≠ 8198 ∧ posBlock ≠ 8199)
+    (hnking : (⟨c, t⟩ : Piece).type ≠ .king)
+    (hside : side < 2 ^ 32) (hside' : side ^^^ 1 < 2 ^ 32)
+    (hloadSide : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side))
+    (hmn : mn + 1 < 2 ^ 32)
+    (hloadMn : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn))
+    (h3 : s.locals 3 = some (u32 a)) (ha : a ≠ 0) (ha32 : a < 2 ^ 32)
+    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    (h64' : nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+        K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩) < 2 ^ 64)
+    (hhl : hl + 1 < 2 ^ 64) (hlt : hl < 4096)
+    (hnhRest : nhRest = (nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+        K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩)) ^^^
+      K.board ⟨to, hto81⟩ ⟨(⟨c, t⟩ : Piece).code, pieceCode_lt32 ⟨c, t⟩⟩)
+    (hloadFS : EvE Gen.prog
+      (mmT5FS' (bDropS6 s t c nb
+        (nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+          K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩))
+        (s.mem.write posBlock (81 + 7 * c.idx + i.val) (encodeLE 1 (nb - 1))))
+        posBlock to side mn nhRest (⟨c, t⟩ : Piece).code (⟨c, t⟩ : Piece).type.code)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 41080)) (.int IntTy.u64 hl))
+    (hcall : ExS Gen.prog
+      (mmT5HistPre (mmT5FS' (bDropS6 s t c nb
+        (nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+          K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩))
+        (s.mem.write posBlock (81 + 7 * c.idx + i.val) (encodeLE 1 (nb - 1))))
+        posBlock to side mn nhRest (⟨c, t⟩ : Piece).code (⟨c, t⟩ : Piece).type.code)
+        posBlock hl c.idx (encodeLE 8 nhRest))
+      (.call (some 43) 21 [(.var 0),
+        (.load (.int ⟨32, false⟩) (.field (.var 0) 96))]) .normal sc)
+    (hmem : sc.mem posBlock = (mmT5HistPre (mmT5FS'
+        (bDropS6 s t c nb
+          (nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+            K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩))
+          (s.mem.write posBlock (81 + 7 * c.idx + i.val) (encodeLE 1 (nb - 1))))
+        posBlock to side mn nhRest (⟨c, t⟩ : Piece).code (⟨c, t⟩ : Piece).type.code)
+        posBlock hl c.idx (encodeLE 8 nhRest)).mem posBlock)
+    (hl0c : sc.locals 0 = (mmT5HistPre (mmT5FS'
+        (bDropS6 s t c nb
+          (nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+            K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩))
+          (s.mem.write posBlock (81 + 7 * c.idx + i.val) (encodeLE 1 (nb - 1))))
+        posBlock to side mn nhRest (⟨c, t⟩ : Piece).code (⟨c, t⟩ : Piece).type.code)
+        posBlock hl c.idx (encodeLE 8 nhRest)).locals 0)
+    (h41c : sc.locals 41 = (mmT5HistPre (mmT5FS'
+        (bDropS6 s t c nb
+          (nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+            K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩))
+          (s.mem.write posBlock (81 + 7 * c.idx + i.val) (encodeLE 1 (nb - 1))))
+        posBlock to side mn nhRest (⟨c, t⟩ : Piece).code (⟨c, t⟩ : Piece).type.code)
+        posBlock hl c.idx (encodeLE 8 nhRest)).locals 41)
+    (hroc : sc.ro = false)
+    (h43 : sc.locals 43 = some (u8 b)) (hb : b < 256) :
+    ExS Gen.prog
+      (bDropS6 s t c nb
+        (nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+          K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩))
+        (s.mem.write posBlock (81 + 7 * c.idx + i.val) (encodeLE 1 (nb - 1))))
+      mmTail5 (.ret (some true8)) (mmT5Final sc posBlock hl b) := by
+  let nhD := nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+    K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩)
+  let m' := s.mem.write posBlock (81 + 7 * c.idx + i.val) (encodeLE 1 (nb - 1))
+  have hbr := exec_bDrop_concrete hw hl0 hl1 hl5 hl8 hro hpos hTlen hmove hBlen hpromote hdt hto
+    hti hZ hK hBl hto81 hempty hnb hcnt1 hcnt18 h8
+  have hbr' : ExS Gen.prog s bDrop .normal (bDropS6 s t c nb nhD m') := hbr
+  have hB' : m' posBlock = some ((encodeW p w ++ T).take (81 + 7 * c.idx + i.val) ++
+      encodeLE 1 (nb - 1) ++ (encodeW p w ++ T).drop (81 + 7 * c.idx + i.val +
+        (encodeLE 1 (nb - 1)).length)) := by
+    simp only [m']
+    rw [Mem.write_eq hpos]
+  have hci : c.idx < 2 := color_idx_lt c
+  have hiw : i.val < 7 := i.isLt
+  have hlen1 : (encodeLE 1 (nb - 1)).length = 1 := by simp [encodeLE]
+  have hB'len : ((encodeW p w ++ T).take (81 + 7 * c.idx + i.val) ++
+      encodeLE 1 (nb - 1) ++ (encodeW p w ++ T).drop (81 + 7 * c.idx + i.val +
+        (encodeLE 1 (nb - 1)).length)).length = (encodeW p w ++ T).length := by
+    have := take_append_drop_length (B := encodeW p w ++ T) (o := 81 + 7 * c.idx + i.val)
+      (k := (encodeLE 1 (nb - 1)).length) (X := encodeLE 1 (nb - 1)) rfl (by rw [hlen1]; omega)
+    simpa using this
+  have hmemD : (bDropS6 s t c nb nhD m').mem = s.mem.write posBlock (81 + 7 * c.idx + i.val)
+      (encodeLE 1 (nb - 1)) := by simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1, m']
+  obtain ⟨hd0, hd2, hd3, hd5, hd7, hd8, hdm⟩ :=
+    bDropS6_facts (s := s) (t := t) (c := c) (v := nb) (nh := nhD) (m' := m')
+  have hloc0 : (bDropS6 s t c nb nhD m').locals 0 = s.locals 0 := hd0
+  have hpromD : EvE Gen.prog (bDropS6 s t c nb nhD m')
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (u8 0) := by
+    have hl1N : (bDropS6 s t c nb nhD m').locals 1 = s.locals 1 := by
+      simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1, Locals.upd]
+    have hmvN : (bDropS6 s t c nb nhD m').mem moveBlock = s.mem moveBlock := by
+      rw [hmemD, Mem.write_ne (Ne.symm hne)]
+    have h := ev_move_byte (s := bDropS6 s t c nb nhD m') (moveBlock := moveBlock) (off := 3) (Bmove := Bmove) (by rw [hl1N]; exact hl1)
+      (by
+        show (s.mem.write posBlock (81 + 7 * c.idx + i.val)
+          (encodeLE 1 (nb - 1))) moveBlock = some Bmove
+        rw [Mem.write_ne (Ne.symm hne)]
+        exact hmove) (by have := hBlen; omega)
+    rw [List.getD_eq_getElem?_getD] at hpromote
+    simpa [hpromote, u8] using h
+  have hsideD : EvE Gen.prog (bDropS6 s t c nb nhD m')
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side) :=
+    EvE_load_field_mem_write (s := s) (s' := bDropS6 s t c nb nhD m')
+      (off := 96) (src := 81 + 7 * c.idx + i.val) (bs := encodeLE 1 (nb - 1)) hl0 hpos (by rw [hlen1]; omega) (by omega)
+      (by rw [hlen1]; omega)
+      hB' hB'len hloc0 hmemD hloadSide
+  have hmnD : EvE Gen.prog (bDropS6 s t c nb nhD m')
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn) :=
+    EvE_load_field_mem_write (s := s) (s' := bDropS6 s t c nb nhD m')
+      (off := 100) (src := 81 + 7 * c.idx + i.val) (bs := encodeLE 1 (nb - 1)) hl0 hpos (by rw [hlen1]; omega) (by omega)
+      (by rw [hlen1]; omega)
+      hB' hB'len hloc0 hmemD hloadMn
+  obtain ⟨Bz77, hBz77, hBz77l⟩ := hZ.2.2.2.1
+  have hZ' : ZobristIn (bDropS6 s t c nb nhD m').mem K := by
+    apply ZobristIn.of_eq hZ
+    intro bb hbb
+    rw [hmemD]
+    rcases hbb with rfl | rfl | rfl
+    · exact Mem.write_ne (by omega : 8197 ≠ posBlock)
+    · exact Mem.write_ne (by omega : 8198 ≠ posBlock)
+    · exact Mem.write_ne (by omega : 8199 ≠ posBlock)
+  have hrest := exec_mmT5Rest_skip (s := bDropS6 s t c nb nhD m') (c := c) (q := ⟨c, t⟩)
+    (posBlock := posBlock) (moveBlock := moveBlock) (B := _) (Bmove := Bmove)
+    (K := K) (dst := to) (hl := hl) (side := side) (mn := mn)
+    (nh0 := nhD) (nh := nhRest) (b := b) (r := r) (a := a) (pr := 0) (sc := sc)
+    (by rw [hd5]; exact hl5)
+    hd7 (by rw [hd0]; exact hl0)
+    (by simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1, Locals.upd]; exact hl1)
+    (by rw [hmemD, Mem.write_ne (Ne.symm hne)]; exact hmove) (by omega) hto hto81 hne
+    (by simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1, hro])
+    hB' (by rw [hB'len, hTlen]; omega) hnking hd8 hZ'
+    (by rw [hmemD, Mem.write_ne (Ne.symm hglob.1)]; exact hBz77) hBz77l
+    h64' hnhRest hside hside' hsideD hmn hmnD
+    (by rw [hd3]; exact h3) ha ha32
+    (by rw [hd2]; exact h2) hr hr32 hhl hlt
+    hloadFS hcall hmem hl0c h41c hroc h43 hb
+  exact exec_mmTail5_zero (s := bDropS6 s t c nb nhD m') hpromD hrest
+
 
 end Shogi.C.Proofs
