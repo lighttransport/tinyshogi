@@ -4703,4 +4703,49 @@ theorem exec_mmTail4_promote_from_nocap_full {s : State}
     (by
       simpa [hm, mmTail5_decomp] using ExS.seq hProm hrest)
 
+
+
+/-- The tail state of the promoting, non-capturing path when only the
+    destination is in the zone. -/
+def bNtNoCapST (K : Keys) (s : State) (nh0 src : Nat) (hsrc81 : src < 81)
+    (q : Piece) (dst : Nat) (m' : Mem) : State :=
+  bNtNoCap (bNPT8 (bNormalS3 s q.code q) q.type.canPromote (src / 9)
+    (inZone q.color (src / 9)) (dst / 9) (inZone q.color (dst / 9)))
+    (nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩) m'
+
+theorem exec_bNormal_promote_to_nocap_concrete' {s : State}
+    {posBlock moveBlock : Nat} {Bmove B : Block} {p : Position}
+    {w T : List UInt8} {K : Keys} {q : Piece} {src dst nh0 pr : Nat}
+    (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hl5 : s.locals 5 = some (u32 q.color.idx))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hsrc : (Bmove.getD 0 0).toNat = src)
+    (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpromote : (Bmove.getD 3 0).toNat = pr)
+    (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hq : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code)
+    (hcap : (pieceByte (p.pieceAt ⟨dst, hdst81⟩)).toNat = 0)
+    (hcp : q.type.canPromote = true)
+    (hpr0 : pr ≠ 0) (hpr32 : pr < 2 ^ 32)
+    (hizf : inZone q.color (src / 9) = false)
+    (hizt : inZone q.color (dst / 9) = true)
+    (hZ : ZobristIn s.mem K)
+    (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
+    (h8 : nh0 < 2 ^ 64) :
+    ExS Gen.prog s bNormal .normal
+      (bNtNoCapST K s nh0 src hsrc81 q dst (s.mem.write posBlock src (encodeLE 1 0))) := by
+  have h := exec_bNormal_promote_to_nocap_concrete hw hl0 hl1 hl5 hl8 hro hpos hTlen hmove
+    hBlen hsrc hdst hpiece0 hpromote hdrop hsrc81 hdst81 hq hcap hcp hpr0 hpr32 hizf hizt
+    hZ hB hBl h8
+  simpa [bNtNoCapST] using h
+
+
 end Shogi.C.Proofs
