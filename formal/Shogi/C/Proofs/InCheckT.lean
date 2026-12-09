@@ -119,4 +119,45 @@ theorem shogi_is_in_check_refinesW_T {w : List UInt8} (hw : w.length = 12)
     · rw [hm4]; simp only [m1]; rw [Mem.upd_ne hn0.symm, Mem.upd_eq]
     · rw [hm4, hob]; rfl
 
+/-- Running the in-check call on a full position block: the callee leaves the
+    position block, locals 0/41 and the read-only flag alone, and returns the
+    in-check bit in local 43. -/
+theorem exec_in_check_call {s : State} {n : Nat} {p' : Position} {wq T' : List UInt8}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p' wq ++ T')) (hwq : wq.length = 12)
+    (hloadSide : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (.int IntTy.u32 p'.side.idx))
+    (ht : TablesIn s.mem) (ha : AllocAt s.mem n) :
+    ∃ sc, ExS Gen.prog s (.call (some 43) 21 [(.var 0),
+        (.load (.int ⟨32, false⟩) (.field (.var 0) 96))]) .normal sc ∧
+      sc.mem posBlock = s.mem posBlock ∧ sc.locals 0 = s.locals 0 ∧
+      sc.locals 41 = s.locals 41 ∧ sc.ro = false ∧
+      sc.locals 43 = some (.int IntTy.u8 (if p'.inCheck p'.side then 1 else 0)) := by
+  obtain ⟨ha0, hn0, hn64, hnfree⟩ := ha
+  have hnpos : n ≠ posBlock := by
+    intro e
+    rw [e, hpos] at hnfree
+    cases hnfree
+  have hpos0 : posBlock ≠ 0 := posBlock_ne_zeroW_T hwq ha0 hpos
+  obtain ⟨s', hs', hframe, h0', hn'⟩ :=
+    shogi_is_in_check_refinesW_T hwq p' p'.side s.mem n hpos ht ⟨ha0, hn0, hn64, hnfree⟩
+  let sc : State :=
+    { s with mem := s'.mem, locals := s.locals.upd 43 (if p'.inCheck p'.side then true8 else false8) }
+  refine ⟨sc, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · have hargs : EvArgs Gen.prog s [(.var 0), (.load (.int ⟨32, false⟩) (.field (.var 0) 96))]
+        [posPtr' posBlock, .int IntTy.u32 p'.side.idx] :=
+      EvArgs.cons (EvE.var hl0) (EvArgs.cons hloadSide EvArgs.nil)
+    have h := ExS.call_dst (d := 43) (f := 21) (s := s) hargs
+      (rfl : Gen.prog 21 = some Gen.shogi_is_in_check) rfl (by rw [hro]; exact hs')
+    simpa [sc] using h
+  · show s'.mem posBlock = s.mem posBlock
+    exact hframe posBlock hpos0 (Ne.symm hnpos)
+  · show (s.locals.upd 43 (if p'.inCheck p'.side then true8 else false8)) 0 = s.locals 0
+    simp [Locals.upd]
+  · show (s.locals.upd 43 (if p'.inCheck p'.side then true8 else false8)) 41 = s.locals 41
+    simp [Locals.upd]
+  · exact hro
+  · show (s.locals.upd 43 (if p'.inCheck p'.side then true8 else false8)) 43
+      = some (.int IntTy.u8 (if p'.inCheck p'.side then 1 else 0))
+    by_cases h : p'.inCheck p'.side <;> simp [Locals.upd, true8, false8, h]
+
 end Shogi.C.Proofs
