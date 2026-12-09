@@ -5046,4 +5046,52 @@ theorem bNtCapSP_ev_promote {K : Keys} {p : Position} {s : State} {nh0 src dst :
     simp [bNtCapSP]; exact hm
   exact ev_move_val_at hl1N hl1 hmN hmove (by omega) hpromote
 
+/-- A field load at offset 96 or 100 survives the promoting capture tail's
+    hand and `board[src]` writes. -/
+theorem bNtCapSP_ev_load {K : Keys} {p : Position} {s : State} {nh0 src dst hoff : Nat}
+    {hsrc81 : src < 81} {hdst81 : dst < 81} {q r : Piece} {i : Fin 7}
+    {hlv18 : p.hand q.color i % 256 < 18} {m m2 : Mem} {B : Block}
+    {off : Nat} {ty : Ty} {v : Val}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
+    (hfit1 : 81 + hoff < B.length) (hhoff : hoff < 15)
+    (hstore2 : store s.mem (.int ⟨8, false⟩) (.ptr posBlock (81 + hoff))
+      (u8 (p.hand q.color i % 256 + 1)) = .ok m2)
+    (hB2len : (B.take (81 + hoff) ++ [UInt8.ofNat (p.hand q.color i % 256 + 1)] ++
+      B.drop (81 + hoff + 1)).length = B.length)
+    (hsrc : src < B.length) (hsrc81 : src < 81)
+    (hstore3 : store m2 (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m)
+    (hOff : off = 96 ∨ off = 100) (hsz : ty.size ≤ 8)
+    (hload : EvE Gen.prog s (.load ty (.field (.var 0) off)) v) :
+    EvE Gen.prog (bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m)
+      (.load ty (.field (.var 0) off)) v :=
+  bNtCap_ev_load
+    (s := bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9) (inZone q.color (src / 9)))
+    (posBlock := posBlock) (src := src) (hoff := hoff)
+    (lv := p.hand q.color i % 256) (lvS := p.hand q.color i % 256 + 1)
+    (rc := r.code)
+    (nh1 := nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩)
+    (nh2 := (nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩) ^^^ K.board ⟨dst, hdst81⟩ ⟨r.code, pieceCode_lt32 r⟩)
+    (nh3 := ((nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩) ^^^ K.board ⟨dst, hdst81⟩ ⟨r.code, pieceCode_lt32 r⟩) ^^^
+      (K.hand ⟨q.color.idx, color_idx_lt q.color⟩ i ⟨p.hand q.color i % 256, by omega⟩ ^^^
+        K.hand ⟨q.color.idx, color_idx_lt q.color⟩ i ⟨p.hand q.color i % 256 + 1, by omega⟩))
+    (i := i) (r := r) (B2 := B.take (81 + hoff) ++ [UInt8.ofNat (p.hand q.color i % 256 + 1)] ++
+      B.drop (81 + hoff + 1))
+    (by
+      simp [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1,
+        Locals.upd]
+      exact hl0)
+    (by
+      simp [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1]
+      exact hpos)
+    hBlen hfit1 hhoff hstore2 hB2len hsrc hsrc81 hstore3 hOff hsz
+    (EvE_load_field_congr (s := s) (s' := bNPF6 (bNormalS3 s q.code q) q.type.canPromote
+        (src / 9) (inZone q.color (src / 9))) (k := 0)
+      (by
+        simp [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1])
+      (by
+        simp [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1,
+          Locals.upd])
+      hload)
+
 end Shogi.C.Proofs
