@@ -5105,4 +5105,12 @@ theorem bNtCapSP_locals1_ro {K : Keys} {p : Position} {s : State} {nh0 src dst :
       bNormal9S5, bNormal9S4, bNormal9S3, bNormal9S2, bNormal9S1, bNPF6, bNPF5, bNPF4,
       bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1, Locals.upd, hro]
 
+/-- Any successful promotion sub-block composes with the rest of `mmTail5`. -/
+theorem exec_mmTail5_of_promote {s s1 : State} {r : Outcome} {sF : State}
+    (hProm : ExS Gen.prog s mmT5Promote .normal s1)
+    (hRest : ExS Gen.prog s1 mmT5Rest r sF) :
+    ExS Gen.prog s mmTail5 r sF := by
+  rw [mmTail5_decomp]
+  exact ExS.seq hProm hRest
+
 end Shogi.C.Proofs
