@@ -4540,4 +4540,37 @@ theorem mmT5P6_locals23 {s : State} {t : PieceType} {c : Color} :
   refine ⟨?_, ?_⟩ <;>
     simp [mmT5P6, mmT5P5, mmT5P4, mmT5P3, mmT5P2, mmT5P1, Locals.upd]
 
+/-- A `u32`/`u64` field load at offset 96 or 100 survives the promoting
+    no-capture tail's `board[src]` write. -/
+theorem bNtNoCapS_ev_load {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : src < 81}
+    {q : Piece} {m : Mem} {B : Block} {off : Nat} {ty : Ty} {v : Val}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
+    (hsrc : src < B.length)
+    (hstore : store s.mem (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m)
+    (hOff : off = 96 ∨ off = 100) (hsz : ty.size ≤ 8)
+    (hload : EvE Gen.prog s (.load ty (.field (.var 0) off)) v) :
+    EvE Gen.prog (bNtNoCapS K s nh0 src hsrc81 q m) (.load ty (.field (.var 0) off)) v :=
+  bNtNoCap_ev_load
+    (s := bNPF6 (bNormalS3 s q.code q) q.type.canPromote (src / 9) (inZone q.color (src / 9)))
+    (posBlock := posBlock) (src := src)
+    (nh := nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩) (m' := m)
+    (off := off) (ty := ty) (v := v)
+    (by
+      simp [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1,
+        Locals.upd]
+      exact hl0)
+    (by
+      simp [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1]
+      exact hpos)
+    hBlen hsrc hsrc81 hstore hOff hsz
+    (EvE_load_field_congr (s := s) (s' := bNPF6 (bNormalS3 s q.code q) q.type.canPromote
+        (src / 9) (inZone q.color (src / 9))) (k := 0)
+      (by
+        simp [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1])
+      (by
+        simp [bNPF6, bNPF5, bNPF4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1,
+          Locals.upd])
+      hload)
+
 end Shogi.C.Proofs
