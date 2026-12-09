@@ -4534,4 +4534,10 @@ theorem mmT5P6_locals7 {s : State} {t : PieceType} {c : Color} :
     (mmT5P6 s t c).locals 7 = some (u8 (Piece.code ⟨c, t.promote⟩)) := by
   simp [mmT5P6, Locals.upd]
 
+/-- Locals 2 and 3 are untouched by the promotion sub-block. -/
+theorem mmT5P6_locals23 {s : State} {t : PieceType} {c : Color} :
+    (mmT5P6 s t c).locals 2 = s.locals 2 ∧ (mmT5P6 s t c).locals 3 = s.locals 3 := by
+  refine ⟨?_, ?_⟩ <;>
+    simp [mmT5P6, mmT5P5, mmT5P4, mmT5P3, mmT5P2, mmT5P1, Locals.upd]
+
 end Shogi.C.Proofs
