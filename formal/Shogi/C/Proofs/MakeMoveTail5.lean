@@ -7780,4 +7780,35 @@ theorem encode_set (p : Position) (d : Square) (v : Option Piece) (hS : p.board.
         rw [htake, hdrop]
         simp [List.append_assoc]
 
+theorem find?_congr {α : Type} {f g : α → Bool} {l : List α} (h : ∀ x ∈ l, f x = g x) :
+    l.find? f = l.find? g := by
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+    rw [List.find?_cons, List.find?_cons, h a (by simp)]
+    cases g a with
+    | true => rfl
+    | false => simpa using ih (fun x hx => h x (by simp [hx]))
+
+theorem kingSquare_setSq {p : Position} {d : Square} {v : Option Piece} {c : Color}
+    (hS : p.board.length = 81)
+    (hv : v ≠ some ⟨c, .king⟩) (hd : p.pieceAt d ≠ some ⟨c, .king⟩) :
+    ({ p with board := Position.setSq p.board d v } : Position).kingSquare c = p.kingSquare c := by
+  unfold Position.kingSquare
+  apply find?_congr
+  intro x _
+  rw [pieceAt_setSq p p.board hS d v x]
+  by_cases h : x = d
+  · rw [if_pos h, h]
+    rw [show (v == some ⟨c, .king⟩) = false by simp [hv],
+      show (p.pieceAt d == some ⟨c, .king⟩) = false by simp [hd]]
+  · rw [if_neg h]
+
+theorem kingByte_setSq {p : Position} {d : Square} {v : Option Piece} {c : Color}
+    (hS : p.board.length = 81)
+    (hv : v ≠ some ⟨c, .king⟩) (hd : p.pieceAt d ≠ some ⟨c, .king⟩) :
+    kingByte { p with board := Position.setSq p.board d v } c = kingByte p c := by
+  unfold kingByte
+  rw [kingSquare_setSq hS hv hd]
+
 end Shogi.C.Proofs
