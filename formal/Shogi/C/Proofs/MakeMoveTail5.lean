@@ -5650,4 +5650,15 @@ theorem mmHash_locals8 {s : State} {h g : Nat} :
       = some (.int IntTy.u64 (h ^^^ g)) := by
   simp [Locals.upd]
 
+/-- The counters end state does not depend on the entry's local 8. -/
+theorem mmT5FS'_upd8 {s : State} {h g : Nat} {posBlock dst side mn nh qc tc : Nat} :
+    mmT5FS' { s with locals := s.locals.upd 8 (.int IntTy.u64 (h ^^^ g)) }
+        posBlock dst side mn nh qc tc
+      = mmT5FS' s posBlock dst side mn nh qc tc := by
+  simp only [mmT5FS']
+  congr 2
+  funext j
+  simp only [Locals.upd]
+  by_cases hj : j = 8 <;> simp [hj]
+
 end Shogi.C.Proofs
