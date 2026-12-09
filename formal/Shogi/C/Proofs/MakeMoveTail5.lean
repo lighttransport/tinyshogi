@@ -5546,4 +5546,90 @@ theorem exec_mmTail4_promote_to_capture_full {s : State}
 
 
 
+
+
+theorem exec_mmTail4_drop {s : State} {posBlock moveBlock : Nat} {Bmove B Bh : Block}
+    {p : Position} {w T : List UInt8} {K : Keys} {c : Color} {t : PieceType} {i : Fin 7}
+    {to nh0 nb hl side mn nhRest b r a : Nat} {sc : State}
+    (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hl5 : s.locals 5 = some (u32 c.idx))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hpromote : (Bmove.getD 3 0).toNat = 0)
+    (hdt : (Bmove.getD 4 0).toNat = t.code)
+    (hto : (Bmove.getD 1 0).toNat = to)
+    (hti : t.handIndex = some i)
+    (hZ : ZobristIn s.mem K)
+    (hK : s.mem 8198 = some Bh) (hBl : 2 * 1064 ≤ Bh.length)
+    (hto81 : to < 81)
+    (hempty : pieceByte (p.pieceAt ⟨to, hto81⟩) = 0)
+    (hnb : nb = (p.hand c i).toUInt8.toNat)
+    (hcnt1 : 1 ≤ nb) (hcnt18 : nb ≤ 18)
+    (h8 : nh0 < 2 ^ 64)
+    (hne : posBlock ≠ moveBlock)
+    (hglob : posBlock ≠ 8197 ∧ posBlock ≠ 8198 ∧ posBlock ≠ 8199)
+    (hnking : (⟨c, t⟩ : Piece).type ≠ .king)
+    (hside : side < 2 ^ 32) (hside' : side ^^^ 1 < 2 ^ 32)
+    (hloadSide : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side))
+    (hmn : mn + 1 < 2 ^ 32)
+    (hloadMn : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn))
+    (h3 : s.locals 3 = some (u32 a)) (ha : a ≠ 0) (ha32 : a < 2 ^ 32)
+    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    (h64' : nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+        K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩) < 2 ^ 64)
+    (hhl : hl + 1 < 2 ^ 64) (hlt : hl < 4096)
+    (hnhRest : nhRest = (nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+        K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩)) ^^^
+      K.board ⟨to, hto81⟩ ⟨(⟨c, t⟩ : Piece).code, pieceCode_lt32 ⟨c, t⟩⟩)
+    (hloadFS : EvE Gen.prog
+      (mmT5FS' (bDropS6 s t c nb
+        (nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+          K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩))
+        (s.mem.write posBlock (81 + 7 * c.idx + i.val) (encodeLE 1 (nb - 1))))
+        posBlock to side mn nhRest (⟨c, t⟩ : Piece).code (⟨c, t⟩ : Piece).type.code)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 41080)) (.int IntTy.u64 hl))
+    (hcall : ExS Gen.prog
+      (mmT5HistPre (mmT5FS' (bDropS6 s t c nb
+        (nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+          K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩))
+        (s.mem.write posBlock (81 + 7 * c.idx + i.val) (encodeLE 1 (nb - 1))))
+        posBlock to side mn nhRest (⟨c, t⟩ : Piece).code (⟨c, t⟩ : Piece).type.code)
+        posBlock hl c.idx (encodeLE 8 nhRest))
+      (.call (some 43) 21 [(.var 0),
+        (.load (.int ⟨32, false⟩) (.field (.var 0) 96))]) .normal sc)
+    (hmem : sc.mem posBlock = (mmT5HistPre (mmT5FS'
+        (bDropS6 s t c nb
+          (nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+            K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩))
+          (s.mem.write posBlock (81 + 7 * c.idx + i.val) (encodeLE 1 (nb - 1))))
+        posBlock to side mn nhRest (⟨c, t⟩ : Piece).code (⟨c, t⟩ : Piece).type.code)
+        posBlock hl c.idx (encodeLE 8 nhRest)).mem posBlock)
+    (hl0c : sc.locals 0 = (mmT5HistPre (mmT5FS'
+        (bDropS6 s t c nb
+          (nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+            K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩))
+          (s.mem.write posBlock (81 + 7 * c.idx + i.val) (encodeLE 1 (nb - 1))))
+        posBlock to side mn nhRest (⟨c, t⟩ : Piece).code (⟨c, t⟩ : Piece).type.code)
+        posBlock hl c.idx (encodeLE 8 nhRest)).locals 0)
+    (h41c : sc.locals 41 = (mmT5HistPre (mmT5FS'
+        (bDropS6 s t c nb
+          (nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
+            K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩))
+          (s.mem.write posBlock (81 + 7 * c.idx + i.val) (encodeLE 1 (nb - 1))))
+        posBlock to side mn nhRest (⟨c, t⟩ : Piece).code (⟨c, t⟩ : Piece).type.code)
+        posBlock hl c.idx (encodeLE 8 nhRest)).locals 41)
+    (hroc : sc.ro = false)
+    (h43 : sc.locals 43 = some (u8 b)) (hb : b < 256) {d : Nat} (h6 : s.locals 6 = some (u8 d)) (hd : d ≠ 0) :
+    ExS Gen.prog s mmTail4 (.ret (some true8)) (mmT5Final sc posBlock hl b) := by
+  have htail := exec_mmTail5_drop_skip (B := Bh) (s := s) (p := p) (K := K) (c := c) (t := t) (i := i) (sc := sc) (hw := hw) (hl0 := hl0) (hl1 := hl1) (hl5 := hl5) (hl8 := hl8) (hro := hro) (hpos := hpos) (hTlen := hTlen) (hmove := hmove) (hBlen := hBlen) (hpromote := hpromote) (hdt := hdt) (hto := hto) (hti := hti) (hZ := hZ) (hK := hK) (hBl := hBl) (hto81 := hto81) (hempty := hempty) (hnb := hnb) (hcnt1 := hcnt1) (hcnt18 := hcnt18) (h8 := h8) (hne := hne) (hglob := hglob) (hnking := hnking) (hside := hside) (hside' := hside') (hloadSide := hloadSide) (hmn := hmn) (hloadMn := hloadMn) (h3 := h3) (ha := ha) (ha32 := ha32) (h2 := h2) (hr := hr) (hr32 := hr32) (h64' := h64') (hhl := hhl) (hlt := hlt) (hnhRest := hnhRest) (hloadFS := hloadFS) (hcall := hcall) (hmem := hmem) (hl0c := hl0c) (h41c := h41c) (hroc := hroc) (h43 := h43) (hb := hb)
+  exact exec_mmTail4 (isdrop := d) h6 (by
+    rw [if_pos (by simpa using hd)]
+    exact exec_bDrop_concrete (s := s) (p := p) (K := K) (c := c) (t := t) (i := i) (hw := hw) (hl0 := hl0) (hl1 := hl1) (hl5 := hl5) (hl8 := hl8) (hro := hro) (hpos := hpos) (hTlen := hTlen) (hmove := hmove) (hBlen := hBlen) (hpromote := hpromote) (hdt := hdt) (hto := hto) (hti := hti) (hZ := hZ) (hK := hK) (hBl := hBl) (hto81 := hto81) (hempty := hempty) (hnb := hnb) (hcnt1 := hcnt1) (hcnt18 := hcnt18) (h8 := h8)) htail
+
+
 end Shogi.C.Proofs
