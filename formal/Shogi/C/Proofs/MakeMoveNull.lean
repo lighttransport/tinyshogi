@@ -511,4 +511,21 @@ theorem encodeW_mn_hash (p : Position) (w T : List UInt8) (hw : w.length = 12) (
   rw [h1, h2, encodeW]
   simp [List.append_assoc]
 
+theorem write_above_block {B T bytes : Block} {o : Nat} (ho : B.length ≤ o) :
+    (B ++ T).take o ++ bytes ++ (B ++ T).drop (o + bytes.length)
+      = B ++ (T.take (o - B.length) ++ bytes ++ T.drop (o + bytes.length - B.length)) := by
+  rw [List.take_append, List.take_of_length_le (by omega)]
+  rw [List.drop_append, List.drop_eq_nil_of_le (by omega)]
+  simp only [List.nil_append, List.append_assoc]
+
+theorem write_above_encodeW {M : Mem} {posBlock o : Nat} {bytes : Block} {q : Position}
+    {wq Tq : List UInt8} (h : M posBlock = some (encodeW q wq ++ Tq)) (hwq : wq.length = 12)
+    (ho : 114 ≤ o) :
+    ∃ Tq', (M.write posBlock o bytes) posBlock = some (encodeW q wq ++ Tq') := by
+  refine ⟨Tq.take (o - 114) ++ bytes ++ Tq.drop (o + bytes.length - 114), ?_⟩
+  rw [write_some2 posBlock o bytes h]
+  rw [write_above_block (B := encodeW q wq) (T := Tq) (bytes := bytes) (o := o)
+    (by rw [encodeW_length q hwq]; exact ho)]
+  simp [List.append_assoc, encodeW_length q hwq]
+
 end Shogi.C.Proofs
