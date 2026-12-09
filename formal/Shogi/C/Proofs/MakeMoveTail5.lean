@@ -5701,4 +5701,21 @@ theorem mmT5FS'_congr {s s' : State} {posBlock dst side mn nh qc tc : Nat}
   · by_cases hj40 : j = 40 <;> simp [hj8, hj40]
   · by_cases hj40 : j = 40 <;> simp [hj8, hj40, hloc j hj8]
 
+/-- A field load at the counters end state only depends on the entry's
+    non-hash locals, memory and read-only flag. -/
+theorem EvE_FS_congr {s s' : State} {posBlock dst side mn nh qc tc : Nat}
+    {ty : Ty} {v : Val} {off : Nat}
+    (hloc : ∀ j, j ≠ 8 → s'.locals j = s.locals j)
+    (hmem : s'.mem = s.mem) (hro : s'.ro = s.ro)
+    (h : EvE Gen.prog (mmT5FS' s posBlock dst side mn nh qc tc)
+      (.load ty (.field (.var 0) off)) v) :
+    EvE Gen.prog (mmT5FS' s' posBlock dst side mn nh qc tc)
+      (.load ty (.field (.var 0) off)) v := by
+  refine EvE_load_field_congr (s := mmT5FS' s posBlock dst side mn nh qc tc)
+    (s' := mmT5FS' s' posBlock dst side mn nh qc tc) (k := 0) ?_ ?_ h
+  · simp only [mmT5FS']; rw [hmem]
+  · simp only [mmT5FS', Locals.upd]
+    rw [if_neg (by decide : (0:Nat) ≠ 40), if_neg (by decide : (0:Nat) ≠ 8)]
+    exact hloc 0 (by decide)
+
 end Shogi.C.Proofs
