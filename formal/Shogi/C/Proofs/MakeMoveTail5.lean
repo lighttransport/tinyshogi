@@ -5316,4 +5316,19 @@ theorem exec_bNormal_promote_to_capture_concrete' {s : State}
   simpa [bNtCapSPT] using h
 
 
+/-- Locals and memory of the promoting to-zone capture tail state. -/
+theorem bNtCapSPT_facts {K : Keys} {p : Position} {s : State} {nh0 src dst : Nat}
+    {hsrc81 : src < 81} {hdst81 : dst < 81} {q r : Piece} {i : Fin 7}
+    {hlv18 : p.hand q.color i % 256 < 18} {m : Mem} :
+    (bNtCapSPT K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).locals 0 = s.locals 0 ∧
+    (bNtCapSPT K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).locals 2 = s.locals 2 ∧
+    (bNtCapSPT K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).locals 3 = s.locals 3 ∧
+    (bNtCapSPT K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).locals 5 = s.locals 5 ∧
+    (bNtCapSPT K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).locals 7 = some (u8 q.code) ∧
+    (bNtCapSPT K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).mem = m := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [bNtCapSPT, bNtCap, bNtC8, bNtC7, bNtC6, bNtC5, bNtC4, bNtC3, bNtC2, bNtC1,
+      bNormal9S5, bNormal9S4, bNormal9S3, bNormal9S2, bNormal9S1, bNPT8, bNPT7, bNPT6,
+      bNPT5, bNPT4, bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1, Locals.upd]
+
 end Shogi.C.Proofs
