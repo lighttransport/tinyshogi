@@ -7590,4 +7590,43 @@ theorem bNtNoCapST_P6_locals8 {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : s
   exact (bNtNoCapST_facts (K := K) (s := s) (nh0 := nh0) (src := src) (hsrc81 := hsrc81)
     (q := q) (dst := dst) (m' := m)).2.2.2.2.2.1
 
+theorem bNtNoCapST_P6_ev_load {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : src < 81}
+    {q : Piece} {dst : Nat} {m : Mem} {B : Block} {off : Nat}
+    {ty : Ty} {v : Val}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
+    (hsrc : src < B.length)
+    (hstore : store s.mem (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m)
+    (hOff : off = 96 ∨ off = 100) (hsz : ty.size ≤ 8)
+    (hload : EvE Gen.prog s (.load ty (.field (.var 0) off)) v) :
+    EvE Gen.prog (mmT5P6 (bNtNoCapST K s nh0 src hsrc81 q dst m) q.type q.color)
+      (.load ty (.field (.var 0) off)) v :=
+  EvE_load_field_congr
+    (s := bNtNoCapST K s nh0 src hsrc81 q dst m)
+    (s' := mmT5P6 (bNtNoCapST K s nh0 src hsrc81 q dst m) q.type q.color) (k := 0)
+    (by rw [mmT5P6_facts.2.2.2.2.1])
+    (by rw [mmT5P6_facts.1])
+    (bNtNoCapST_ev_load (K := K) (s := s) (nh0 := nh0) (src := src) (hsrc81 := hsrc81)
+      (q := q) (dst := dst) (m := m) (off := off) (ty := ty) (v := v)
+      hl0 hpos hBlen hsrc hstore hOff hsz hload)
+
+theorem bNtNoCapS_P6_ev_load {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : src < 81}
+    {q : Piece} {m : Mem} {B : Block} {off : Nat} {ty : Ty} {v : Val}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
+    (hsrc : src < B.length)
+    (hstore : store s.mem (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m)
+    (hOff : off = 96 ∨ off = 100) (hsz : ty.size ≤ 8)
+    (hload : EvE Gen.prog s (.load ty (.field (.var 0) off)) v) :
+    EvE Gen.prog (mmT5P6 (bNtNoCapS K s nh0 src hsrc81 q m) q.type q.color)
+      (.load ty (.field (.var 0) off)) v :=
+  EvE_load_field_congr
+    (s := bNtNoCapS K s nh0 src hsrc81 q m)
+    (s' := mmT5P6 (bNtNoCapS K s nh0 src hsrc81 q m) q.type q.color) (k := 0)
+    (by rw [mmT5P6_facts.2.2.2.2.1])
+    (by rw [mmT5P6_facts.1])
+    (bNtNoCapS_ev_load (K := K) (s := s) (nh0 := nh0) (src := src) (hsrc81 := hsrc81)
+      (q := q) (m := m) (off := off) (ty := ty) (v := v)
+      hl0 hpos hBlen hsrc hstore hOff hsz hload)
+
 end Shogi.C.Proofs
