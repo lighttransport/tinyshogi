@@ -4098,4 +4098,19 @@ theorem exec_bNormal_skip_capture_concrete' {s : State}
   simpa [bNtCapS] using h
 
 
+/-- Locals and memory of the named capture tail state. -/
+theorem bNtCapS_facts {K : Keys} {p : Position} {s : State} {nh0 src dst : Nat}
+    {hsrc81 : src < 81} {hdst81 : dst < 81} {q r : Piece} {i : Fin 7}
+    {hlv18 : p.hand q.color i % 256 < 18} {m : Mem} :
+    (bNtCapS K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).locals 0 = s.locals 0 ∧
+    (bNtCapS K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).locals 2 = s.locals 2 ∧
+    (bNtCapS K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).locals 3 = s.locals 3 ∧
+    (bNtCapS K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).locals 5 = s.locals 5 ∧
+    (bNtCapS K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).locals 7 = some (u8 q.code) ∧
+    (bNtCapS K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).mem = m := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [bNtCapS, bNtCap, bNtC8, bNtC7, bNtC6, bNtC5, bNtC4, bNtC3, bNtC2, bNtC1,
+      bNormal9S5, bNormal9S4, bNormal9S3, bNormal9S2, bNormal9S1, bNormalS4, bNormalS3,
+      bNormalS2, bNormalS1, Locals.upd]
+
 end Shogi.C.Proofs
