@@ -5632,4 +5632,22 @@ theorem exec_mmTail4_drop {s : State} {posBlock moveBlock : Nat} {Bmove B Bh : B
     exact exec_bDrop_concrete (s := s) (p := p) (K := K) (c := c) (t := t) (i := i) (hw := hw) (hl0 := hl0) (hl1 := hl1) (hl5 := hl5) (hl8 := hl8) (hro := hro) (hpos := hpos) (hTlen := hTlen) (hmove := hmove) (hBlen := hBlen) (hpromote := hpromote) (hdt := hdt) (hto := hto) (hti := hti) (hZ := hZ) (hK := hK) (hBl := hBl) (hto81 := hto81) (hempty := hempty) (hnb := hnb) (hcnt1 := hcnt1) (hcnt18 := hcnt18) (h8 := h8)) htail
 
 
+/-! ## The hash step of `mmTail3` -/
+
+/-- The hash step only changes local 8. -/
+theorem mmHash_locals {s : State} {h g j : Nat} (hj : j ≠ 8) :
+    { s with locals := s.locals.upd 8 (.int IntTy.u64 (h ^^^ g)) }.locals j = s.locals j := by
+  simp [Locals.upd, hj]
+
+theorem mmHash_mem {s : State} {h g : Nat} :
+    { s with locals := s.locals.upd 8 (.int IntTy.u64 (h ^^^ g)) }.mem = s.mem := rfl
+
+theorem mmHash_ro {s : State} {h g : Nat} :
+    { s with locals := s.locals.upd 8 (.int IntTy.u64 (h ^^^ g)) }.ro = s.ro := rfl
+
+theorem mmHash_locals8 {s : State} {h g : Nat} :
+    { s with locals := s.locals.upd 8 (.int IntTy.u64 (h ^^^ g)) }.locals 8
+      = some (.int IntTy.u64 (h ^^^ g)) := by
+  simp [Locals.upd]
+
 end Shogi.C.Proofs
