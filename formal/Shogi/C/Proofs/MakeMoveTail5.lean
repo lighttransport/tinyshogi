@@ -5094,4 +5094,15 @@ theorem bNtCapSP_ev_load {K : Keys} {p : Position} {s : State} {nh0 src dst hoff
           Locals.upd])
       hload)
 
+/-- Local 1 and the read-only flag at the promoting capture tail state. -/
+theorem bNtCapSP_locals1_ro {K : Keys} {p : Position} {s : State} {nh0 src dst : Nat}
+    {hsrc81 : src < 81} {hdst81 : dst < 81} {q r : Piece} {i : Fin 7}
+    {hlv18 : p.hand q.color i % 256 < 18} {m : Mem} (hro : s.ro = false) :
+    (bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).locals 1 = s.locals 1 ∧
+    (bNtCapSP K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m).ro = false := by
+  constructor <;>
+    simp [bNtCapSP, bNtCap, bNtC8, bNtC7, bNtC6, bNtC5, bNtC4, bNtC3, bNtC2, bNtC1,
+      bNormal9S5, bNormal9S4, bNormal9S3, bNormal9S2, bNormal9S1, bNPF6, bNPF5, bNPF4,
+      bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1, Locals.upd, hro]
+
 end Shogi.C.Proofs
