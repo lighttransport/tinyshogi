@@ -4037,4 +4037,65 @@ theorem exec_mmTail5_drop_skip {s : State} {posBlock moveBlock : Nat} {Bmove B B
   exact exec_mmTail5_zero (s := bDropS6 s t c nb nhD m') hpromD hrest
 
 
+
+
+/-- The `bNtCap` tail state of the capture, non-promoting path. -/
+def bNtCapS (K : Keys) (p : Position) (s : State) (nh0 src dst : Nat)
+    (hsrc81 : src < 81) (hdst81 : dst < 81) (q r : Piece) (i : Fin 7)
+    (hlv18 : p.hand q.color i % 256 < 18) (m3 : Mem) : State :=
+  bNtCap (bNormalS4 s q.code q) r.code r i
+    (nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩)
+    ((nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩) ^^^
+      K.board ⟨dst, hdst81⟩ ⟨r.code, pieceCode_lt32 r⟩)
+    (p.hand q.color i % 256)
+    (((nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩) ^^^
+        K.board ⟨dst, hdst81⟩ ⟨r.code, pieceCode_lt32 r⟩) ^^^
+      (K.hand ⟨q.color.idx, color_idx_lt q.color⟩ i
+          ⟨p.hand q.color i % 256, by omega⟩ ^^^
+        K.hand ⟨q.color.idx, color_idx_lt q.color⟩ i
+          ⟨p.hand q.color i % 256 + 1, by omega⟩))
+    m3
+
+theorem exec_bNormal_skip_capture_concrete' {s : State}
+    {posBlock moveBlock : Nat} {Bmove B Bh : Block} {p : Position}
+    {w T : List UInt8} {K : Keys} {q r : Piece} {i : Fin 7}
+    {src dst nh0 : Nat}
+    (hw : w.length = 12)
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hl5 : s.locals 5 = some (u32 q.color.idx))
+    (hl8 : s.locals 8 = some (.int IntTy.u64 nh0))
+    (hro : s.ro = false)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hne : posBlock ≠ moveBlock)
+    (hsrc : (Bmove.getD 0 0).toNat = src)
+    (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpromote : (Bmove.getD 3 0).toNat = 0)
+    (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hq : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code)
+    (hcap : (pieceByte (p.pieceAt ⟨dst, hdst81⟩)).toNat = r.code)
+    (hcol : r.color = q.color.opp)
+    (hhand : r.type.unpromote.handIndex = some i)
+    (hking : r.type ≠ .king)
+    (hlv18 : p.hand q.color i % 256 < 18)
+    (hZ : ZobristIn s.mem K)
+    (hB : s.mem 8197 = some B) (hBl : 81 * 256 ≤ B.length)
+    (hBh : s.mem 8198 = some Bh) (hBhl : 2 * 1064 ≤ Bh.length)
+    (h8 : nh0 < 2 ^ 64)
+    :
+    ExS Gen.prog s bNormal .normal
+      (bNtCapS K p s nh0 src dst hsrc81 hdst81 q r i
+        (by rw [show p.hand q.color i % 256 = (p.hand q.color i).toUInt8.toNat from rfl]; exact hlv18)
+        ((s.mem.write posBlock (81 + 7 * q.color.idx + i.val) (encodeLE 1 (p.hand q.color i % 256 + 1))).write
+          posBlock src (encodeLE 1 0))) := by
+  have h := exec_bNormal_skip_capture_concrete hw hl0 hl1 hl5 hl8 hro hpos hTlen hmove hBlen hne
+    hsrc hdst hpiece0 hpromote hdrop hsrc81 hdst81 hq hcap hcol hhand hking hlv18 hZ hB hBl
+    hBh hBhl h8
+  simpa [bNtCapS] using h
+
+
 end Shogi.C.Proofs
