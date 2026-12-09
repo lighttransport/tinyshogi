@@ -4748,4 +4748,19 @@ theorem exec_bNormal_promote_to_nocap_concrete' {s : State}
   simpa [bNtNoCapST] using h
 
 
+/-- Locals and memory of the promoting to-zone no-capture tail state. -/
+theorem bNtNoCapST_facts {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : src < 81}
+    {q : Piece} {dst : Nat} {m' : Mem} :
+    (bNtNoCapST K s nh0 src hsrc81 q dst m').locals 0 = s.locals 0 ∧
+    (bNtNoCapST K s nh0 src hsrc81 q dst m').locals 2 = s.locals 2 ∧
+    (bNtNoCapST K s nh0 src hsrc81 q dst m').locals 3 = s.locals 3 ∧
+    (bNtNoCapST K s nh0 src hsrc81 q dst m').locals 5 = s.locals 5 ∧
+    (bNtNoCapST K s nh0 src hsrc81 q dst m').locals 7 = some (u8 q.code) ∧
+    (bNtNoCapST K s nh0 src hsrc81 q dst m').locals 8
+      = some (.int IntTy.u64 (nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩)) ∧
+    (bNtNoCapST K s nh0 src hsrc81 q dst m').mem = m' := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [bNtNoCapST, bNtNoCap, bNtN3, bNtN2, bNtN1, bNPT8, bNPT7, bNPT6, bNPT5, bNPT4,
+      bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1, Locals.upd]
+
 end Shogi.C.Proofs
