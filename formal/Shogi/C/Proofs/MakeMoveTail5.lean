@@ -4474,4 +4474,17 @@ theorem exec_bNormal_promote_from_nocap_concrete' {s : State}
   simpa [bNtNoCapS] using h
 
 
+/-- A move-byte load at any state whose local 1 and move block agree with the
+    entry state. -/
+theorem ev_move_val_at {s sN : State} {moveBlock off val : Nat} {Bmove : Block}
+    (hl1 : sN.locals 1 = s.locals 1) (hl1s : s.locals 1 = some (posPtr' moveBlock))
+    (hmove : sN.mem moveBlock = s.mem moveBlock)
+    (hm : s.mem moveBlock = some Bmove) (hBmove : off + 1 ≤ Bmove.length)
+    (hval : (Bmove.getD off 0).toNat = val) :
+    EvE Gen.prog sN (.load (.int ⟨8, false⟩) (.field (.var 1) off)) (u8 val) := by
+  have h := ev_move_byte (s := sN) (moveBlock := moveBlock) (off := off)
+    (Bmove := Bmove) (by rw [hl1]; exact hl1s) (by rw [hmove]; exact hm) hBmove
+  rw [List.getD_eq_getElem?_getD] at hval
+  simpa [hval, u8] using h
+
 end Shogi.C.Proofs
