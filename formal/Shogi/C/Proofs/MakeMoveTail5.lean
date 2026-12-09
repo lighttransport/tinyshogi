@@ -5669,4 +5669,12 @@ theorem mmT5FS'_upd8' {s : State} {h g : Nat} {posBlock dst side mn nh qc tc : N
       = mmT5FS' s posBlock dst side mn nh qc tc :=
   mmT5FS'_upd8
 
+/-- A field load at local 0 survives the `mmTail3` hash step. -/
+theorem EvE_hash {s : State} {h g : Nat} {ty : Ty} {v : Val} {off : Nat}
+    (hload : EvE Gen.prog s (.load ty (.field (.var 0) off)) v) :
+    EvE Gen.prog { s with locals := s.locals.upd 8 (.int IntTy.u64 (h ^^^ g)) }
+      (.load ty (.field (.var 0) off)) v :=
+  EvE_load_field_congr (s := s) (s' := { s with locals := s.locals.upd 8 (.int IntTy.u64 (h ^^^ g)) })
+    (k := 0) rfl (mmHash_locals (by decide)) hload
+
 end Shogi.C.Proofs
