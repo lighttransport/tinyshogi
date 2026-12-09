@@ -5740,4 +5740,15 @@ theorem mmT5HistPre_locals8 {s : State} {posBlock hl cidx : Nat} {hashBytes : Bl
   simp [mmT5HistPre, mmT5HistLenState, Locals.upd]
 
 
+/-- The counters end state is independent of the drop hash value. -/
+theorem mmT5FS_bDropS6_congr {s : State} {t : PieceType} {c : Color} {nb : Nat}
+    {nhD nhD' : Nat} {m' : Mem} {posBlock dst side mn nh qc tc : Nat} :
+    mmT5FS' (bDropS6 s t c nb nhD' m') posBlock dst side mn nh qc tc
+      = mmT5FS' (bDropS6 s t c nb nhD m') posBlock dst side mn nh qc tc := by
+  apply mmT5FS'_congr
+  · intro j hj
+    simp [bDropS6, bDropS5, bDropS4, bDropS3, bDropS2, bDropS1, Locals.upd, hj]
+  · rfl
+  · rfl
+
 end Shogi.C.Proofs
