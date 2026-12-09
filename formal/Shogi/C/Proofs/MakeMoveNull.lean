@@ -486,4 +486,19 @@ theorem search_null_move_fullRel' (K : Keys) {s : State} {posBlock : Nat} {B : B
     (Nat.xor_lt_two_pow hFull.2.1 hZ.2.2.1)
     (load_side_key hZ) hZ.2.2.1 rfl hloadSide hglob
 
+theorem encodeW_side (p : Position) (w T : List UInt8) (c : Color) :
+    (encodeW p w ++ T).take 96 ++ le32 c.idx ++ (encodeW p w ++ T).drop 100
+      = encodeW { p with side := c } w ++ T := by
+  have h1 : (encodeW p w ++ T).take 96 = (encode p).take 96 := by
+    simp [encodeW, encode_length, List.take_append_of_le_length, List.take_take]
+  have h2 : (encodeW p w ++ T).drop 100 = w ++ ((encode p).drop 112 ++ T) := by
+    simp [encodeW, encode_length, List.drop_append, List.drop_eq_nil_of_le]
+  rw [h1, h2]
+  conv => rhs; rw [encodeW, encode_side]
+  simp only [List.append_assoc, List.take_append, List.drop_append, List.length_append,
+    List.length_take, encode_length, le32_length, Nat.reduceSub, Nat.reduceAdd, show min 96 114 = 96 by decide,
+    Nat.reduceLeDiff, List.take_of_length_le, List.drop_eq_nil_of_le, List.nil_append,
+    List.drop_drop, List.take_take, List.take_zero, Nat.sub_self, List.drop_zero,
+    show min 100 96 = 96 by decide]
+
 end Shogi.C.Proofs
