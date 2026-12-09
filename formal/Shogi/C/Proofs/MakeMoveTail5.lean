@@ -7717,4 +7717,67 @@ theorem ev_load_histlen_FS {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : src 
     IntTy.bytes, IntTy.u64, Res.bind_eq, Res.bind_ok, Res.pure_eq]
   rw [decodeLE_encodeLE_8 hhl]
 
+theorem board_map_pieceByte (p : Position) (hS : p.board.length = 81) :
+    (List.finRange 81).map (fun s => pieceByte (p.pieceAt s)) = p.board.map pieceByte := by
+  apply List.ext_getElem?
+  intro i
+  rw [List.getElem?_map, List.getElem?_map]
+  by_cases h : i < 81
+  · have h1 : i < (List.finRange 81).length := by simpa using h
+    have h2 : i < p.board.length := by omega
+    rw [List.getElem?_eq_getElem h1, List.getElem?_eq_getElem h2]
+    have hv : ((List.finRange 81)[i]).val = i := by rw [List.getElem_finRange]; rfl
+    simp only [Option.map_some, Position.pieceAt, List.getD_eq_getElem?_getD, h2,
+      List.getElem?_eq_getElem, hv, Option.getD_some]
+  · simp [h, hS]
+
+theorem encode_set (p : Position) (d : Square) (v : Option Piece) (hS : p.board.length = 81)
+    (hkb : kingByte { p with board := Position.setSq p.board d v } .black = kingByte p .black)
+    (hkw : kingByte { p with board := Position.setSq p.board d v } .white = kingByte p .white) :
+    encode { p with board := Position.setSq p.board d v } =
+      (encode p).take d.val ++ [pieceByte v] ++ (encode p).drop (d.val + 1) := by
+  have hd : d.val < 81 := d.isLt
+  have hS' : (Position.setSq p.board d v).length = 81 := by simp [Position.setSq, hS]
+  have hb : (List.finRange 81).map
+      (fun s => pieceByte ({ p with board := Position.setSq p.board d v }.pieceAt s))
+      = ((List.finRange 81).map (fun s => pieceByte (p.pieceAt s))).set d.val (pieceByte v) := by
+    calc (List.finRange 81).map
+          (fun s => pieceByte ({ p with board := Position.setSq p.board d v }.pieceAt s))
+        = (Position.setSq p.board d v).map pieceByte := board_map_pieceByte _ hS'
+      _ = (p.board.set d.val v).map pieceByte := rfl
+      _ = (p.board.map pieceByte).set d.val (pieceByte v) := List.map_set
+      _ = ((List.finRange 81).map (fun s => pieceByte (p.pieceAt s))).set d.val (pieceByte v) := by
+          rw [board_map_pieceByte _ hS]
+  have hhand : ({ p with board := Position.setSq p.board d v } : Position).hands = p.hands := rfl
+  have hside : ({ p with board := Position.setSq p.board d v } : Position).side = p.side := rfl
+  have hmn : ({ p with board := Position.setSq p.board d v } : Position).moveNumber = p.moveNumber := rfl
+  have hrest : (encode { p with board := Position.setSq p.board d v }).drop 81 = (encode p).drop 81 := by
+    simp [encode, Gen.off_side, Gen.off_king_square, le32, hkb, hkw, hS, hhand, hside, hmn, Position.hand]
+  calc encode { p with board := Position.setSq p.board d v }
+      = (List.finRange 81).map
+          (fun s => pieceByte ({ p with board := Position.setSq p.board d v }.pieceAt s)) ++
+          (encode { p with board := Position.setSq p.board d v }).drop 81 := by
+        rw [← List.take_append_drop 81 (encode { p with board := Position.setSq p.board d v })]
+        congr 1
+    _ = ((List.finRange 81).map (fun s => pieceByte (p.pieceAt s))).set d.val (pieceByte v) ++
+          (encode p).drop 81 := by rw [hb, hrest]
+    _ = (encode p).take d.val ++ [pieceByte v] ++ (encode p).drop (d.val + 1) := by
+        rw [List.set_eq_take_append_cons_drop, if_pos (by simp [hd])]
+        have h81 : (encode p).take 81 =
+            List.map (fun s => pieceByte (p.pieceAt s)) (List.finRange 81) := by
+          simp [encode]
+        have htake : (encode p).take d.val =
+            (List.map (fun s => pieceByte (p.pieceAt s)) (List.finRange 81)).take d.val := by
+          rw [← h81, List.take_take]
+          rw [Nat.min_eq_left (by omega)]
+        have hdrop : (encode p).drop (d.val + 1) =
+            (List.map (fun s => pieceByte (p.pieceAt s)) (List.finRange 81)).drop (d.val + 1) ++
+              (encode p).drop 81 := by
+          rw [← List.take_append_drop 81 (encode p)]
+          rw [List.drop_append_of_le_length (by simp [encode_length]; omega)]
+          rw [h81]
+          simp [List.drop_append_of_le_length, List.append_assoc]
+        rw [htake, hdrop]
+        simp [List.append_assoc]
+
 end Shogi.C.Proofs
