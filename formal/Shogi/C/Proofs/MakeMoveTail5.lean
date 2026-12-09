@@ -5686,4 +5686,19 @@ theorem mmT5HistPre_FS_upd8 {s : State} {h g : Nat}
       = mmT5HistPre (mmT5FS' s posBlock dst side mn nh qc tc) posBlock hl cidx hashBytes := by
   rw [mmT5FS'_upd8']
 
+/-- `mmT5FS'` depends on the entry state only through locals other than 8,
+    memory and the read-only flag. -/
+theorem mmT5FS'_congr {s s' : State} {posBlock dst side mn nh qc tc : Nat}
+    (hloc : ∀ j, j ≠ 8 → s'.locals j = s.locals j)
+    (hmem : s'.mem = s.mem) (hro : s'.ro = s.ro) :
+    mmT5FS' s' posBlock dst side mn nh qc tc = mmT5FS' s posBlock dst side mn nh qc tc := by
+  simp only [mmT5FS']
+  rw [hmem, hro]
+  congr 1
+  funext j
+  simp only [Locals.upd]
+  by_cases hj8 : j = 8
+  · by_cases hj40 : j = 40 <;> simp [hj8, hj40]
+  · by_cases hj40 : j = 40 <;> simp [hj8, hj40, hloc j hj8]
+
 end Shogi.C.Proofs
