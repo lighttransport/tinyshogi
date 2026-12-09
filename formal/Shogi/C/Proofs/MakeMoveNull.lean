@@ -501,4 +501,14 @@ theorem encodeW_side (p : Position) (w T : List UInt8) (c : Color) :
     List.drop_drop, List.take_take, List.take_zero, Nat.sub_self, List.drop_zero,
     show min 100 96 = 96 by decide]
 
+theorem encodeW_mn_hash (p : Position) (w T : List UInt8) (hw : w.length = 12) (mn hash : Nat) :
+    (encodeW p w ++ T).take 100 ++ encodeLE 4 mn ++ encodeLE 8 hash ++ (encodeW p w ++ T).drop 112
+      = encodeW p (encodeLE 4 mn ++ encodeLE 8 hash) ++ T := by
+  have h1 : (encodeW p w ++ T).take 100 = (encode p).take 100 := by
+    simp [encodeW, encode_length, List.take_append_of_le_length, List.take_take]
+  have h2 : (encodeW p w ++ T).drop 112 = (encode p).drop 112 ++ T := by
+    simp [encodeW, encode_length, hw, List.drop_append, List.drop_eq_nil_of_le]
+  rw [h1, h2, encodeW]
+  simp [List.append_assoc]
+
 end Shogi.C.Proofs
