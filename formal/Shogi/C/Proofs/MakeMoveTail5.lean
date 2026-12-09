@@ -5677,4 +5677,13 @@ theorem EvE_hash {s : State} {h g : Nat} {ty : Ty} {v : Val} {off : Nat}
   EvE_load_field_congr (s := s) (s' := { s with locals := s.locals.upd 8 (.int IntTy.u64 (h ^^^ g)) })
     (k := 0) rfl (mmHash_locals (by decide)) hload
 
+/-- The history-prefix state built from `mmT5FS'` does not depend on the
+    entry's local 8. -/
+theorem mmT5HistPre_FS_upd8 {s : State} {h g : Nat}
+    {posBlock dst side mn nh qc tc hl cidx : Nat} {hashBytes : Block} :
+    mmT5HistPre (mmT5FS' { s with locals := s.locals.upd 8 (.int IntTy.u64 (h ^^^ g)) }
+        posBlock dst side mn nh qc tc) posBlock hl cidx hashBytes
+      = mmT5HistPre (mmT5FS' s posBlock dst side mn nh qc tc) posBlock hl cidx hashBytes := by
+  rw [mmT5FS'_upd8']
+
 end Shogi.C.Proofs
