@@ -18,6 +18,7 @@ import Shogi.C.Proofs.Helpers
 import Shogi.C.Proofs.Tables
 import Shogi.C.Proofs.FindKing
 import Shogi.C.Proofs.FindKingT
+import Shogi.C.Proofs.StepAttackT
 import Shogi.C.Proofs.StepAttack
 import Shogi.C.Proofs.SquareAttack
 import Shogi.C.Proofs.InCheck
