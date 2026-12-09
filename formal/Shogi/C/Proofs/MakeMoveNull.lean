@@ -344,4 +344,36 @@ theorem search_null_move_fullRel (K : Keys) {s : State} {posBlock side hash key 
       (le_length_of_readBytes hpos (hFull.2.2.2.2.2.2 j hj1 hj2))]
     exact hFull.2.2.2.2.2.2 j hj1 hj2
 
+theorem add_mod_mul (n m : Nat) (hm : 0 < m) :
+    n % 256 + 256 * (n / 256 % m) = n % (256 * m) := by
+  have h : n = 256 * (n / 256) + n % 256 := (Nat.div_add_mod n 256).symm
+  conv => rhs; rw [h]
+  have h1 := Nat.mod_lt n (by omega : 0 < 256)
+  have h2 := Nat.mod_lt (n / 256) hm
+  have h3 : 256 * (n / 256 % m) + n % 256 < 256 * m := by omega
+  rw [Nat.add_mod, Nat.mul_mod_mul_left]
+  rw [Nat.mod_eq_of_lt (by omega : n % 256 < 256 * m)]
+  rw [Nat.mod_eq_of_lt h3]
+  omega
+
+theorem decodeLE_encodeLE (k n : Nat) : decodeLE (encodeLE k n) = n % 256 ^ k := by
+  induction k generalizing n with
+  | zero => simp [encodeLE, decodeLE, Nat.mod_one]
+  | succ k ih =>
+    rw [encodeLE, decodeLE, ih]
+    have hrn : (n % 256).toUInt8.toNat = n % 256 := by simp
+    rw [hrn]
+    rw [Nat.pow_succ, Nat.mul_comm (256 ^ k) 256]
+    exact add_mod_mul n (256 ^ k) (Nat.pow_pos (by omega : 0 < 256))
+
+theorem decodeLE_encodeLE_4 {x : Nat} (hx : x < 2 ^ 32) : decodeLE (encodeLE 4 x) = x := by
+  rw [decodeLE_encodeLE]
+  rw [show 256 ^ 4 = 2 ^ 32 by decide]
+  exact Nat.mod_eq_of_lt hx
+
+theorem decodeLE_encodeLE_8 {x : Nat} (hx : x < 2 ^ 64) : decodeLE (encodeLE 8 x) = x := by
+  rw [decodeLE_encodeLE]
+  rw [show 256 ^ 8 = 2 ^ 64 by decide]
+  exact Nat.mod_eq_of_lt hx
+
 end Shogi.C.Proofs
