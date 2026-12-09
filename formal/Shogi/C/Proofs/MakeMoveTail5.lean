@@ -5718,4 +5718,15 @@ theorem EvE_FS_congr {s s' : State} {posBlock dst side mn nh qc tc : Nat}
     rw [if_neg (by decide : (0:Nat) ≠ 40), if_neg (by decide : (0:Nat) ≠ 8)]
     exact hloc 0 (by decide)
 
+/-- The history-prefix state built from `mmT5FS'` only depends on the entry's
+    non-hash locals, memory and read-only flag. -/
+theorem mmT5HistPre_FS_congr {s s' : State} {posBlock dst side mn nh qc tc hl cidx : Nat}
+    {hashBytes : Block}
+    (hloc : ∀ j, j ≠ 8 → s'.locals j = s.locals j)
+    (hmem : s'.mem = s.mem) (hro : s'.ro = s.ro) :
+    mmT5HistPre (mmT5FS' s' posBlock dst side mn nh qc tc) posBlock hl cidx hashBytes
+      = mmT5HistPre (mmT5FS' s posBlock dst side mn nh qc tc) posBlock hl cidx hashBytes := by
+  congr 1
+  exact mmT5FS'_congr hloc hmem hro
+
 end Shogi.C.Proofs
