@@ -588,5 +588,19 @@ theorem legalMoves_promote {p : Position} {s d : Square} {pr : Bool}
   rw [hpr] at hpr'
   exact ⟨pc, hs, promoChoices_canPromote hpr'⟩
 
+theorem deadRow_canPromote {c : Color} {t : PieceType} {r : Nat}
+    (h : deadRow c t r = true) : t.canPromote = true := by
+  cases c <;> cases t <;> simp_all [deadRow, PieceType.canPromote]
+
+/-- A promoting legal normal move moves a piece that can promote. -/
+theorem legalMoves_promote_type {p : Position} {s d : Square} {pr : Bool}
+    (h : Move.normal s d pr ∈ p.legalMoves) (hpr : pr = true) :
+    ∃ pc, p.pieceAt s = some pc ∧ pc.type.canPromote = true := by
+  obtain ⟨pc, hs, h⟩ := legalMoves_promote h hpr
+  refine ⟨pc, hs, ?_⟩
+  rcases h with ⟨hc, _⟩ | hd
+  · exact hc
+  · exact deadRow_canPromote hd
+
 end Position
 end Shogi
