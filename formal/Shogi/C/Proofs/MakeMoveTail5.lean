@@ -5661,4 +5661,12 @@ theorem mmT5FS'_upd8 {s : State} {h g : Nat} {posBlock dst side mn nh qc tc : Na
   simp only [Locals.upd]
   by_cases hj : j = 8 <;> simp [hj]
 
+/-- The counters end state does not depend on the entry's local 8 (structure
+    literal form, for rewriting). -/
+theorem mmT5FS'_upd8' {s : State} {h g : Nat} {posBlock dst side mn nh qc tc : Nat} :
+    mmT5FS' { locals := s.locals.upd 8 (.int IntTy.u64 (h ^^^ g)), mem := s.mem, ro := s.ro }
+        posBlock dst side mn nh qc tc
+      = mmT5FS' s posBlock dst side mn nh qc tc :=
+  mmT5FS'_upd8
+
 end Shogi.C.Proofs
