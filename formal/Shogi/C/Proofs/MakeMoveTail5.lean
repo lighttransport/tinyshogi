@@ -4800,4 +4800,20 @@ theorem bNtNoCapST_ev_load {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : src 
           bNormalS1, Locals.upd])
       hload)
 
+/-- The promote byte at the promoting to-zone no-capture tail state. -/
+theorem bNtNoCapST_ev_promote {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : src < 81}
+    {q : Piece} {dst : Nat} {m : Mem} {moveBlock pr : Nat} {Bmove : Block}
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hm : m moveBlock = s.mem moveBlock)
+    (hmove : s.mem moveBlock = some Bmove) (hBmove : 5 ≤ Bmove.length)
+    (hpromote : (Bmove.getD 3 0).toNat = pr) :
+    EvE Gen.prog (bNtNoCapST K s nh0 src hsrc81 q dst m)
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (u8 pr) := by
+  have hl1N : (bNtNoCapST K s nh0 src hsrc81 q dst m).locals 1 = s.locals 1 := by
+    simp [bNtNoCapST, bNtNoCap, bNtN3, bNtN2, bNtN1, bNPT8, bNPT7, bNPT6, bNPT5, bNPT4,
+      bNPF3, bNPF2, bNPF1, bNormalS3, bNormalS2, bNormalS1, Locals.upd]
+  have hmN : (bNtNoCapST K s nh0 src hsrc81 q dst m).mem moveBlock = s.mem moveBlock := by
+    simp [bNtNoCapST, bNtNoCap, bNtN3, bNtN2, bNtN1, Locals.upd]; exact hm
+  exact ev_move_val_at hl1N hl1 hmN hmove (by omega) hpromote
+
 end Shogi.C.Proofs
