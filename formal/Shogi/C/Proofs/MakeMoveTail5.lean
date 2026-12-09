@@ -4162,5 +4162,34 @@ theorem bNtCapS_ev_side {K : Keys} {p : Position} {s : State} {nh0 src dst hoff 
     hsrc81 hstore3 (off := 96) (ty := .int ⟨32, false⟩) (Or.inl rfl)
     (by simp [Ty.size, IntTy.bytes]) hload'
   simpa [bNtCapS] using h
+/-- The `move_number` load at the named capture tail state. -/
+theorem bNtCapS_ev_moveNum {K : Keys} {p : Position} {s : State} {nh0 src dst hoff : Nat}
+    {hsrc81 : src < 81} {hdst81 : dst < 81} {q r : Piece} {i : Fin 7}
+    {hlv18 : p.hand q.color i % 256 < 18} {m m2 : Mem} {B : Block} {mn : Nat}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
+    (hfit1 : 81 + hoff < B.length) (hhoff : hoff < 15)
+    (hstore2 : store s.mem (.int ⟨8, false⟩) (.ptr posBlock (81 + hoff))
+      (u8 (p.hand q.color i % 256 + 1)) = .ok m2)
+    (hB2len : (B.take (81 + hoff) ++ [UInt8.ofNat (p.hand q.color i % 256 + 1)] ++
+      B.drop (81 + hoff + 1)).length = B.length)
+    (hsrc : src < B.length)
+    (hstore3 : store m2 (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m)
+    (hload : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn)) :
+    EvE Gen.prog (bNtCapS K p s nh0 src dst hsrc81 hdst81 q r i hlv18 m)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn) := by
+  obtain ⟨h40, h42, h43S, h45, h47, h48, h4m⟩ := bNormalS4_facts (s := s) (pc := q.code) (q := q)
+  have hload' : EvE Gen.prog (bNormalS4 s q.code q)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn) :=
+    EvE_load_field_congr (s := s) (s' := bNormalS4 s q.code q) (k := 0) (by rw [h4m]) (by rw [h40]) hload
+  have h := bNtCap_ev_load (s := bNormalS4 s q.code q) (posBlock := posBlock) (src := src) (hoff := hoff)
+    (lv := p.hand q.color i % 256) (lvS := p.hand q.color i % 256 + 1) (rc := r.code)
+    (i := i) (r := r) (B2 := B.take (81 + hoff) ++ [UInt8.ofNat (p.hand q.color i % 256 + 1)] ++
+      B.drop (81 + hoff + 1))
+    (nh1 := nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩) (nh2 := (nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^ K.board ⟨dst, hdst81⟩ ⟨r.code, pieceCode_lt32 r⟩)) (nh3 := ((nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^ K.board ⟨dst, hdst81⟩ ⟨r.code, pieceCode_lt32 r⟩) ^^^ (K.hand ⟨q.color.idx, color_idx_lt q.color⟩ i ⟨p.hand q.color i % 256, by omega⟩ ^^^ K.hand ⟨q.color.idx, color_idx_lt q.color⟩ i ⟨p.hand q.color i % 256 + 1, by omega⟩)))
+    (by rw [h40]; exact hl0) (by rw [h4m]; exact hpos) hBlen hfit1 hhoff hstore2 hB2len hsrc
+    hsrc81 hstore3 (off := 100) (ty := .int ⟨32, false⟩) (Or.inr rfl)
+    (by simp [Ty.size, IntTy.bytes]) hload'
+  simpa [bNtCapS] using h
 
 end Shogi.C.Proofs
