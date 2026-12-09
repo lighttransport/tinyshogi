@@ -384,7 +384,7 @@ theorem side_idx_xor_lt (p : Position) : p.side.idx ^^^ 1 < 2 ^ 32 := by
   cases p.side <;> decide
 
 /-- A field load at local 0 from a plain `load` fact. -/
-theorem ev_load0_of_load {s : State} {posBlock off : Nat} {ty : Ty} {v : Val}
+theorem ev_load0_of_load_null {s : State} {posBlock off : Nat} {ty : Ty} {v : Val}
     {B : Block}
     (hl0 : s.locals 0 = some (posPtr' posBlock))
     (hpos : s.mem posBlock = some B) (hoff : off ≤ B.length)
@@ -403,7 +403,7 @@ theorem ev_load_hash {s : State} {posBlock : Nat} {B : Block} {p : Position}
     (hFull : FullRel s.mem posBlock K ⟨p, g.history⟩) :
     EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 104))
       (.int IntTy.u64 (Position.zobrist K p)) := by
-  apply ev_load0_of_load hl0 hpos (by omega)
+  apply ev_load0_of_load_null hl0 hpos (by omega)
   have hh := FullRel.hash hFull
   simp only [Gen.off_hash] at hh
   simp only [load, hpos, show 104 + 8 ≤ B.length by omega, ite_true, Ty.size, IntTy.bytes,
@@ -441,7 +441,7 @@ theorem ev_load_side {s : State} {posBlock : Nat} {B : Block} {p : Position}
     (hpos : s.mem posBlock = some B) (hBlen : 96 + 4 ≤ B.length)
     (hs : readBytes s.mem posBlock 96 4 = .ok (encodeLE 4 p.side.idx)) :
     EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 p.side.idx) := by
-  apply ev_load0_of_load hl0 hpos (by omega)
+  apply ev_load0_of_load_null hl0 hpos (by omega)
   simp only [load, hpos, show 96 + 4 ≤ B.length by omega, ite_true, Ty.size, IntTy.bytes,
     IntTy.u32]
   rw [hs]

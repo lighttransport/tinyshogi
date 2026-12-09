@@ -10,6 +10,7 @@ import Shogi.C.Proofs.MakeMoveNormalExec
 import Shogi.C.Proofs.MakeMoveNormalConcrete
 import Shogi.C.Proofs.MakeMoveNormalCases
 import Shogi.C.Proofs.MakeMoveDropExec
+import Shogi.C.Proofs.MakeMoveNull
 import Shogi.C.Proofs.MakeMoveDropConcrete
 set_option maxRecDepth 1000000
 set_option maxHeartbeats 800000
@@ -7628,5 +7629,92 @@ theorem bNtNoCapS_P6_ev_load {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : sr
     (bNtNoCapS_ev_load (K := K) (s := s) (nh0 := nh0) (src := src) (hsrc81 := hsrc81)
       (q := q) (m := m) (off := off) (ty := ty) (v := v)
       hl0 hpos hBlen hsrc hstore hOff hsz hload)
+
+theorem mmT5FS'_locals0 {s : State} {dst side mn nh qc tc : Nat} :
+    (mmT5FS' s posBlock dst side mn nh qc tc).locals 0 = s.locals 0 := by
+  simp [mmT5FS', Locals.upd]
+
+theorem write_block {m : Mem} {b o : Nat} {bs : Block} {B : Block} (h : m b = some B)
+    (hfit : o + bs.length ≤ B.length) :
+    ∃ B', (m.write b o bs) b = some B' ∧ B'.length = B.length := by
+  refine ⟨B.take o ++ bs ++ B.drop (o + bs.length), write_some2 b o bs h, ?_⟩
+  have hbs : bs.length = bs.length := rfl
+  have := take_append_drop_length (B := B) (o := o) (k := bs.length) (X := bs) rfl hfit
+  simpa using this
+
+theorem mmT5FS'_block {s : State} {dst side mn nh qc tc : Nat} {B : Block}
+    (hdst : dst < 81) (hpos : s.mem posBlock = some B) (hB : 112 ≤ B.length) :
+    ∃ B', (mmT5FS' s posBlock dst side mn nh qc tc).mem posBlock = some B' ∧
+      B'.length = B.length := by
+  simp only [mmT5FS']
+  have h1 : (encodeLE (IntTy.u8).bytes qc).length = 1 := rfl
+  have h4 : (encodeLE (IntTy.u32).bytes (side ^^^ 1)).length = 4 := rfl
+  have h4' : (encodeLE (IntTy.u32).bytes (mn + 1)).length = 4 := rfl
+  have h8 : (encodeLE (IntTy.u64).bytes nh).length = 8 := rfl
+  obtain ⟨B1, hB1, hB1l⟩ := write_block (o := dst) (bs := encodeLE (IntTy.u8).bytes qc) hpos
+    (by omega)
+  obtain ⟨B2, hB2, hB2l⟩ := write_block (o := 96) (bs := encodeLE (IntTy.u32).bytes (side ^^^ 1)) hB1
+    (by rw [hB1l]; omega)
+  obtain ⟨B3, hB3, hB3l⟩ := write_block (o := 100) (bs := encodeLE (IntTy.u32).bytes (mn + 1)) hB2
+    (by rw [hB2l]; omega)
+  obtain ⟨B4, hB4, hB4l⟩ := write_block (o := 104) (bs := encodeLE (IntTy.u64).bytes nh) hB3
+    (by rw [hB3l]; omega)
+  exact ⟨B4, hB4, by omega⟩
+
+theorem mmT5FS'_readBytes_far {s : State} {dst side mn nh qc tc o n : Nat} {r : List UInt8}
+    (hdst : dst < 81) (hread : readBytes s.mem posBlock o n = .ok r) (ho : 112 ≤ o) :
+    readBytes (mmT5FS' s posBlock dst side mn nh qc tc).mem posBlock o n = .ok r := by
+  simp only [mmT5FS']
+  have h1 : (encodeLE (IntTy.u8).bytes qc).length = 1 := rfl
+  have h4 : (encodeLE (IntTy.u32).bytes (side ^^^ 1)).length = 4 := rfl
+  have h4' : (encodeLE (IntTy.u32).bytes (mn + 1)).length = 4 := rfl
+  have h8 : (encodeLE (IntTy.u64).bytes nh).length = 8 := rfl
+  refine readBytes_write_disjoint_ge (o := 104) (bs := encodeLE (IntTy.u64).bytes nh) ?_ ?_
+  · omega
+  refine readBytes_write_disjoint_ge (o := 100) (bs := encodeLE (IntTy.u32).bytes (mn + 1)) ?_ ?_
+  · omega
+  refine readBytes_write_disjoint_ge (o := 96) (bs := encodeLE (IntTy.u32).bytes (side ^^^ 1)) ?_ ?_
+  · omega
+  refine readBytes_write_disjoint_ge (o := dst) (bs := encodeLE (IntTy.u8).bytes qc) ?_ ?_
+  · omega
+  exact hread
+
+/-- The history-length load at the counters-end state: all four stores are
+    below offset 41080. -/
+theorem ev_load_histlen_FS {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : src < 81}
+    {q : Piece} {dst : Nat} {m : Mem} {Bcap : Block} {side mn nhRest qc tc hl : Nat}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hdst : dst < 81)
+    (hm : m = s.mem.write posBlock src (encodeLE 1 0)) (hsrc : src < 81)
+    (hposCap : m posBlock = some Bcap) (hBcapLen : 41088 ≤ Bcap.length)
+    (hread : readBytes s.mem posBlock 41080 8 = .ok (encodeLE 8 hl)) (hhl : hl < 2 ^ 64) :
+    EvE Gen.prog
+      (mmT5FS' (mmT5P6 (bNtNoCapST K s nh0 src hsrc81 q dst m) q.type q.color)
+        posBlock dst side mn nhRest qc tc)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 41080)) (.int IntTy.u64 hl) := by
+  have hposCap' : (mmT5P6 (bNtNoCapST K s nh0 src hsrc81 q dst m) q.type q.color).mem posBlock
+      = some Bcap := by
+    rw [mmT5P6_facts.2.2.2.2.1, bNtNoCapST_facts.2.2.2.2.2.2]
+    exact hposCap
+  have hl0' : (mmT5FS' (mmT5P6 (bNtNoCapST K s nh0 src hsrc81 q dst m) q.type q.color)
+      posBlock dst side mn nhRest qc tc).locals 0 = some (posPtr' posBlock) := by
+    rw [mmT5FS'_locals0, mmT5P6_facts.1]
+    exact hl0
+  obtain ⟨B', hB', hB'l⟩ := mmT5FS'_block (s := mmT5P6 (bNtNoCapST K s nh0 src hsrc81 q dst m)
+    q.type q.color) (dst := dst) hdst hposCap' (by omega)
+  have hreadm : readBytes m posBlock 41080 8 = .ok (encodeLE 8 hl) := by
+    rw [hm]
+    exact readBytes_write_disjoint_ge (o := src) (bs := encodeLE 1 0)
+      (by simp [encodeLE]; omega) hread
+  have hreadP6 : readBytes (mmT5P6 (bNtNoCapST K s nh0 src hsrc81 q dst m) q.type q.color).mem
+      posBlock 41080 8 = .ok (encodeLE 8 hl) := by
+    rw [mmT5P6_facts.2.2.2.2.1, bNtNoCapST_facts.2.2.2.2.2.2]
+    exact hreadm
+  have hread' : readBytes (mmT5FS' (mmT5P6 (bNtNoCapST K s nh0 src hsrc81 q dst m) q.type q.color)
+      posBlock dst side mn nhRest qc tc).mem posBlock 41080 8 = .ok (encodeLE 8 hl) :=
+    mmT5FS'_readBytes_far hdst hreadP6 (by omega)
+  apply ev_load0_of_load hl0' hB' (by omega)
+  simp only [load, hB', hread', show 41080 + 8 ≤ B'.length by omega, ite_true, Ty.size,
+    IntTy.bytes, IntTy.u64, Res.bind_eq, Res.bind_ok, Res.pure_eq]
+  rw [decodeLE_encodeLE_8 hhl]
 
 end Shogi.C.Proofs
