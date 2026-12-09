@@ -7574,4 +7574,20 @@ theorem fid41_fullRel_of_mmT5Final (K : Keys) {sc : State} {posBlock hl b : Nat}
         simp
       rw [hget, hcheck_new]
 
+theorem bNtNoCapS_P6_locals8 {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : src < 81}
+    {q : Piece} {m : Mem} :
+    (mmT5P6 (bNtNoCapS K s nh0 src hsrc81 q m) q.type q.color).locals 8
+      = some (.int IntTy.u64 (nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩)) := by
+  rw [mmT5P6_facts.2.2.2.1]
+  exact (bNtNoCapS_facts (K := K) (s := s) (nh0 := nh0) (src := src) (hsrc81 := hsrc81)
+    (q := q) (m' := m)).2.2.2.2.2.1
+
+theorem bNtNoCapST_P6_locals8 {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : src < 81}
+    {q : Piece} {dst : Nat} {m : Mem} :
+    (mmT5P6 (bNtNoCapST K s nh0 src hsrc81 q dst m) q.type q.color).locals 8
+      = some (.int IntTy.u64 (nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩)) := by
+  rw [mmT5P6_facts.2.2.2.1]
+  exact (bNtNoCapST_facts (K := K) (s := s) (nh0 := nh0) (src := src) (hsrc81 := hsrc81)
+    (q := q) (dst := dst) (m' := m)).2.2.2.2.2.1
+
 end Shogi.C.Proofs
