@@ -5729,4 +5729,15 @@ theorem mmT5HistPre_FS_congr {s s' : State} {posBlock dst side mn nh qc tc hl ci
   congr 1
   exact mmT5FS'_congr hloc hmem hro
 
+/-- Local 8 of the counters end state is the rest's hash parameter. -/
+theorem mmT5FS'_locals8 {s : State} {posBlock dst side mn nh qc tc : Nat} :
+    (mmT5FS' s posBlock dst side mn nh qc tc).locals 8 = some (.int IntTy.u64 nh) := by
+  simp [mmT5FS', Locals.upd]
+
+/-- Local 8 of the history-prefix state is the entry's local 8. -/
+theorem mmT5HistPre_locals8 {s : State} {posBlock hl cidx : Nat} {hashBytes : Block} :
+    (mmT5HistPre s posBlock hl cidx hashBytes).locals 8 = s.locals 8 := by
+  simp [mmT5HistPre, mmT5HistLenState, Locals.upd]
+
+
 end Shogi.C.Proofs
