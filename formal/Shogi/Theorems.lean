@@ -566,5 +566,27 @@ theorem reachable_opp_not_in_check {p : Position} (h : Reachable p) :
       have hsafe : (p0.play m0).inCheck p0.side = false := legalMoves_safe hm
       cases p0.side <;> simpa [play] using hsafe
 
+theorem legalMoves_normal {p : Position} {s d : Square} {pr : Bool} :
+    Move.normal s d pr ∈ p.legalMoves →
+    ∃ pc, p.pieceAt s = some pc ∧ pc.color = p.side ∧
+      pr ∈ promoChoices pc.color pc.type s d := by
+  intro h
+  rcases mem_pseudoMoves (legalMoves_pseudo h) with ⟨s', pc, hs, hc, hm⟩ | hd
+  · obtain ⟨d', pr', he, _, hpr, _⟩ := boardMoves_normal hm
+    cases he
+    exact ⟨pc, hs, hc, hpr⟩
+  · obtain ⟨_, _, he, _⟩ := mem_dropMoves hd
+    cases he
+
+theorem legalMoves_promote {p : Position} {s d : Square} {pr : Bool}
+    (h : Move.normal s d pr ∈ p.legalMoves) (hpr : pr = true) :
+    ∃ pc, p.pieceAt s = some pc ∧
+      (pc.type.canPromote = true ∧
+        (inZone pc.color s.row = true ∨ inZone pc.color d.row = true) ∨
+        deadRow pc.color pc.type d.row = true) := by
+  obtain ⟨pc, hs, _, hpr'⟩ := legalMoves_normal h
+  rw [hpr] at hpr'
+  exact ⟨pc, hs, promoChoices_canPromote hpr'⟩
+
 end Position
 end Shogi
