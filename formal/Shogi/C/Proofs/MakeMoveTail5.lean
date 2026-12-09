@@ -4518,4 +4518,15 @@ theorem bNtNoCapS_ev_promote {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : sr
     simp [bNtNoCapS, bNtNoCap, bNtN3, bNtN2, bNtN1, Locals.upd]; exact hm
   exact ev_move_val_at hl1N hl1 hmN hmove (by omega) hpromote
 
+/-- The promotion sub-block only changes locals 7 and 35-39. -/
+theorem mmT5P6_facts {s : State} {t : PieceType} {c : Color} :
+    (mmT5P6 s t c).locals 0 = s.locals 0 ∧
+    (mmT5P6 s t c).locals 1 = s.locals 1 ∧
+    (mmT5P6 s t c).locals 5 = s.locals 5 ∧
+    (mmT5P6 s t c).locals 8 = s.locals 8 ∧
+    (mmT5P6 s t c).mem = s.mem ∧
+    (mmT5P6 s t c).ro = s.ro := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [mmT5P6, mmT5P5, mmT5P4, mmT5P3, mmT5P2, mmT5P1, Locals.upd]
+
 end Shogi.C.Proofs
