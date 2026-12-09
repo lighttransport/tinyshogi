@@ -232,4 +232,116 @@ theorem null_block_shape {K : Keys} {p : Position} {w T : List UInt8} {B : Block
             List.drop_eq_nil_of_le, List.nil_append, List.drop_drop]
           rw [List.append_assoc]
 
+/-- A successful read forces the block to be long enough. -/
+theorem le_length_of_readBytes {M : Mem} {b o n : Nat} {B : Block} {bytes : List UInt8}
+    (hb : M b = some B) (h : readBytes M b o n = .ok bytes) : o + n ≤ B.length := by
+  simp only [readBytes, hb] at h
+  by_cases hle : o + n ≤ B.length
+  · exact hle
+  · rw [if_neg hle] at h
+    cases h
+
+/-- Reassociate the block after the null move's two stores. -/
+theorem null_block_reassoc {B X Z : Block} (hX : X.length = 4) (hB : 96 ≤ B.length) :
+    (B.take 96 ++ X ++ B.drop 100).take 104 ++ Z ++ (B.take 96 ++ X ++ B.drop 100).drop 112
+      = B.take 96 ++ (X ++ ((B.drop 100).take 4 ++ Z)) ++ B.drop 112 := by
+  have hL : (B.take 96 ++ X ++ B.drop 100).take 104 =
+      B.take 96 ++ (X ++ (B.drop 100).take 4) := by
+    simp only [List.take_append, List.length_append, List.length_take, hX, Nat.reduceSub,
+      Nat.reduceAdd, Nat.reduceLeDiff, List.take_of_length_le, Nat.min_eq_left hB]
+    rw [List.append_assoc]
+  have hD : (B.take 96 ++ X ++ B.drop 100).drop 112 = B.drop 112 := by
+    simp only [List.drop_append, List.length_append, List.length_take, hX, Nat.reduceSub,
+      Nat.reduceAdd, Nat.reduceLeDiff, List.drop_eq_nil_of_le, Nat.min_eq_left hB]
+    rw [List.drop_drop]
+    congr 1
+  rw [hL, hD]
+  simp [List.append_assoc]
+
+/-- The 16 bytes written by the null move start at 96, so every drop from 112
+    on is unchanged. -/
+theorem drop_null_block {B X : Block} {o : Nat} (hX : X.length = 16) (hB : 96 ≤ B.length)
+    (ho : 112 ≤ o) :
+    (B.take 96 ++ X ++ B.drop 112).drop o = B.drop o := by
+  have h1 : B.drop o = (B.drop 112).drop (o - 112) := by
+    rw [List.drop_drop, show 112 + (o - 112) = o by omega]
+  rw [h1, List.drop_append, List.drop_append]
+  rw [List.drop_eq_nil_of_le (by simp; omega), List.nil_append]
+  rw [List.drop_eq_nil_of_le (by simp [hX]; omega)]
+  rw [show (List.take 96 B ++ X).length = 112 by
+    rw [List.length_append, List.length_take, hX, Nat.min_eq_left hB]]
+  simp
+
+/-- Reads past the null move's two stores see the same bytes. -/
+theorem readBytes_null_block {M M' : Mem} {b o n : Nat} {B C X : Block}
+    (hb : M b = some B) (hb' : M' b = some C) (hC : C = B.take 96 ++ X ++ B.drop 112)
+    (hX : X.length = 16) (ho : 112 ≤ o) (hfit : o + n ≤ B.length) :
+    readBytes M' b o n = readBytes M b o n := by
+  subst hC
+  have hlen : (B.take 96 ++ X ++ B.drop 112).length = B.length := by
+    simp [hX]
+    omega
+  have h : o + n ≤ (B.take 96 ++ X ++ B.drop 112).length := by rw [hlen]; exact hfit
+  simp only [readBytes, hb', hb, h, hfit, ite_true]
+  rw [drop_null_block hX (by omega) ho]
+
+/-- **`shogi_search_null_move` preserves `FullRel`**: it flips the side and
+    the cached hash, which is exactly `Position.zobrist` of the side-flipped
+    position; the history is untouched. -/
+theorem search_null_move_fullRel (K : Keys) {s : State} {posBlock side hash key : Nat}
+    {B : Block} {p : Position} {w T : List UInt8} {g : Game}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
+    (hpos : s.mem posBlock = some B) (hB : B = encodeW p w ++ T) (hw : w.length = 12)
+    (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
+    (hFull : FullRel s.mem posBlock K ⟨p, g.history⟩)
+    (hsidev : side = p.side.idx) (hhashv : hash = Position.zobrist K p)
+    (hside0 : side < 2 ^ 32) (hside' : side ^^^ 1 < 2 ^ 32)
+    (hhash : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 104)) (.int IntTy.u64 hash))
+    (hhashlt : hash < 2 ^ 64) (hnew : hash ^^^ key < 2 ^ 64)
+    (hkey : load s.mem (.int ⟨64, false⟩) (.ptr 8199 0) = .ok (.int IntTy.u64 key))
+    (hkeylt : key < 2 ^ 64) (hkeyv : key = K.side)
+    (hloadSide : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side))
+    (hglob : posBlock ≠ 8199) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_search_null_move.body .normal sF ∧
+      FullRel sF.mem posBlock K ⟨{ p with side := p.side.opp }, g.history⟩ := by
+  have hBl : 41088 ≤ B.length := by
+    simpa [Gen.off_history_length] using le_length_of_readBytes hpos hFull.2.2.2.1
+  obtain ⟨sF, hrun, hblock, _, _⟩ := search_null_move_block hl0 hro hpos
+    (by omega) (by omega) hside0 hside' hhash hhashlt hnew hkey hkeylt hloadSide hglob
+  have hB96 : 96 ≤ B.length := by omega
+  have hX4 : (encodeLE 4 (side ^^^ 1)).length = 4 := by simp [encodeLE]
+  have hX16 : (encodeLE 4 (side ^^^ 1) ++ ((B.drop 100).take 4 ++
+      encodeLE 8 (hash ^^^ key))).length = 16 := by
+    rw [List.length_append, List.length_append, hX4]
+    simp only [List.length_take, List.length_drop]
+    rw [Nat.min_eq_left (by omega)]
+    simp [encodeLE]
+  have hC : (B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100).take 104 ++
+      encodeLE 8 (hash ^^^ key) ++ (B.take 96 ++ encodeLE 4 (side ^^^ 1) ++ B.drop 100).drop 112
+      = B.take 96 ++ (encodeLE 4 (side ^^^ 1) ++ ((B.drop 100).take 4 ++
+        encodeLE 8 (hash ^^^ key))) ++ B.drop 112 :=
+    null_block_reassoc hX4 hB96
+  have hh : Position.zobrist K p < 2 ^ 64 := hFull.2.1
+  refine ⟨sF, hrun, FullRel.of_parts hFull.1 ?_ ?_ ?_ ?_ ?_ ?_⟩
+  · rw [Position.zobrist_side_flip]
+    exact Nat.xor_lt_two_pow hh (by rw [← hkeyv]; exact hkeylt)
+  · have hs := null_block_shape (K := K) hB hw hwdef
+    rw [← hsidev, ← hhashv, ← hkeyv] at hs
+    exact ⟨T, by rw [hblock]; exact congrArg some hs⟩
+  · rw [readBytes_null_block hpos hblock hC hX16 (by simp only [Gen.off_history_length]; omega)
+      (le_length_of_readBytes hpos hFull.2.2.2.1)]
+    exact hFull.2.2.2.1
+  · intro j hj1 hj2
+    rw [readBytes_null_block hpos hblock hC hX16 (by simp only [Gen.off_history]; omega)
+      (le_length_of_readBytes hpos (hFull.2.2.2.2.1 j hj1 hj2))]
+    exact hFull.2.2.2.2.1 j hj1 hj2
+  · intro j hj1 hj2
+    rw [readBytes_null_block hpos hblock hC hX16 (by simp only [Gen.off_history_mover]; omega)
+      (le_length_of_readBytes hpos (hFull.2.2.2.2.2.1 j hj1 hj2))]
+    exact hFull.2.2.2.2.2.1 j hj1 hj2
+  · intro j hj1 hj2
+    rw [readBytes_null_block hpos hblock hC hX16 (by simp only [Gen.off_history_check]; omega)
+      (le_length_of_readBytes hpos (hFull.2.2.2.2.2.2 j hj1 hj2))]
+    exact hFull.2.2.2.2.2.2 j hj1 hj2
+
 end Shogi.C.Proofs
