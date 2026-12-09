@@ -7429,4 +7429,149 @@ theorem mmT5Final_locals_ne {sc : State} {posBlock hl b j : Nat} (hj : j ≠ 44)
     (mmT5Final sc posBlock hl b).locals j = sc.locals j := by
   simp [mmT5Final, Locals.upd, hj]
 
+theorem mmT5Final_histlen {sc : State} {posBlock hl b : Nat} {B : Block}
+    (hpos : sc.mem posBlock = some B) (hB : B.length = 41088) (hlt : hl < 4096) :
+    readBytes (mmT5Final sc posBlock hl b).mem posBlock Gen.off_history_length 8 =
+      readBytes sc.mem posBlock Gen.off_history_length 8 := by
+  apply mmT5Final_readBytes_disjoint hpos (by omega)
+  right
+  simp only [Gen.off_history_length]
+  omega
+
+theorem mmT5Final_hist_hash {sc : State} {posBlock hl b j : Nat} {B : Block}
+    (hpos : sc.mem posBlock = some B) (hB : B.length = 41088) (hlt : hl < 4096)
+    (hj : j < maxHistory) :
+    readBytes (mmT5Final sc posBlock hl b).mem posBlock (Gen.off_history + 8 * j) 8 =
+      readBytes sc.mem posBlock (Gen.off_history + 8 * j) 8 := by
+  apply mmT5Final_readBytes_disjoint hpos (by omega)
+  left
+  simp only [Gen.off_history, maxHistory] at *
+  omega
+
+theorem mmT5Final_hist_mover {sc : State} {posBlock hl b j : Nat} {B : Block}
+    (hpos : sc.mem posBlock = some B) (hB : B.length = 41088) (hlt : hl < 4096)
+    (hj : j < maxHistory) :
+    readBytes (mmT5Final sc posBlock hl b).mem posBlock (Gen.off_history_mover + j) 1 =
+      readBytes sc.mem posBlock (Gen.off_history_mover + j) 1 := by
+  apply mmT5Final_readBytes_disjoint hpos (by omega)
+  left
+  simp only [Gen.off_history_mover, maxHistory] at *
+  omega
+
+theorem mmT5Final_hist_check {sc : State} {posBlock hl b j : Nat} {B : Block}
+    (hpos : sc.mem posBlock = some B) (hB : B.length = 41088) (hlt : hl < 4096)
+    (hj : j < hl) :
+    readBytes (mmT5Final sc posBlock hl b).mem posBlock (Gen.off_history_check + j) 1 =
+      readBytes sc.mem posBlock (Gen.off_history_check + j) 1 := by
+  apply mmT5Final_readBytes_disjoint hpos (by omega)
+  left
+  simp only [Gen.off_history_check]
+  omega
+
+/-- The result byte of the entry just appended. -/
+theorem mmT5Final_hist_check_new {sc : State} {posBlock hl b : Nat} {B : Block}
+    (hpos : sc.mem posBlock = some B) (hB : B.length = 41088) (hlt : hl < 4096) :
+    readBytes (mmT5Final sc posBlock hl b).mem posBlock (Gen.off_history_check + hl) 1 =
+      .ok (encodeLE 1 (if b != 0 then 1 else 0)) := by
+  have h := mmT5Final_check (sc := sc) (posBlock := posBlock) (hl := hl) (b := b)
+    hpos (by omega)
+  simpa [Gen.off_history_check] using h
+
+/-- The last mile of the successful `shogi_make_move_internal`: if `sc` already
+    holds the history of `g` plus the new entry `e` (hash and mover bytes) and
+    the updated move number/hash of the played position, then the final
+    result-byte store yields `FullRel` for the game with history
+    `g.history ++ [e]`. -/
+theorem fid41_fullRel_of_mmT5Final (K : Keys) {sc : State} {posBlock hl b : Nat}
+    {B : Block} {p : Position} {w T : List UInt8} {g : Game} {e : Entry}
+    (hpos : sc.mem posBlock = some B) (hB : B.length = 41088)
+    (hBenc : B = encodeW p w ++ T) (hw : w.length = 12)
+    (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
+    (hmn : p.moveNumber < 2 ^ 32) (hh : Position.zobrist K p < 2 ^ 64)
+    (hglen : g.history.length = hl)
+    (hlen : readBytes sc.mem posBlock Gen.off_history_length 8 = .ok (encodeLE 8 (hl + 1)))
+    (hhist : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sc.mem posBlock (Gen.off_history + 8 * j) 8 =
+        .ok (encodeLE 8 (Position.zobrist K (keyPos (g.history.get ⟨j, hj1⟩).key))))
+    (hmover : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sc.mem posBlock (Gen.off_history_mover + j) 1 =
+        .ok (encodeLE 1 (moverByte (g.history.get ⟨j, hj1⟩).mover)))
+    (hcheck : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sc.mem posBlock (Gen.off_history_check + j) 1 =
+        .ok (encodeLE 1 (if (g.history.get ⟨j, hj1⟩).check then 1 else 0)))
+    (hhist_new : readBytes sc.mem posBlock (Gen.off_history + 8 * hl) 8 =
+        .ok (encodeLE 8 (Position.zobrist K (keyPos e.key))))
+    (hmover_new : readBytes sc.mem posBlock (Gen.off_history_mover + hl) 1 =
+        .ok (encodeLE 1 (moverByte e.mover)))
+    (hcheck_new : e.check = (b != 0))
+    (hlt : hl < 4096) :
+    FullRel (mmT5Final sc posBlock hl b).mem posBlock K ⟨p, g.history ++ [e]⟩ := by
+  subst hl
+  have hpos' : sc.mem posBlock = some (encodeW p w ++ T) := by rw [hBenc] at hpos; exact hpos
+  have hlen' : (⟨p, g.history ++ [e]⟩ : Game).history.length = g.history.length + 1 := by
+    simp
+  have hmin : min (⟨p, g.history ++ [e]⟩ : Game).history.length maxHistory =
+      g.history.length + 1 := by
+    rw [hlen', maxHistory]; exact Nat.min_eq_left (by omega)
+  refine FullRel.of_parts hmn hh ?_ ?_ ?_ ?_ ?_
+  · obtain ⟨T', hT'⟩ := mmT5Final_encodeW (sc := sc) (posBlock := posBlock) (hl := g.history.length)
+      (b := b) (p := p) (w := w) (T := T) hpos' hw
+    exact ⟨T', by rw [← hwdef]; exact hT'⟩
+  · rw [mmT5Final_histlen hpos hB hlt, hlen, hmin]
+  · intro j hj1 hj2
+    rw [mmT5Final_hist_hash hpos hB hlt hj2]
+    by_cases hj : j < g.history.length
+    · have hj1' : j < g.history.length := hj
+      rw [hhist j hj1' hj2]
+      congr 1
+      have hget : (⟨p, g.history ++ [e]⟩ : Game).history.get ⟨j, hj1⟩ =
+          g.history.get ⟨j, hj1'⟩ := by
+        rw [List.get_eq_getElem, List.get_eq_getElem]
+        exact List.getElem_append_left hj1'
+      rw [hget]
+    · have hje : j = g.history.length := by rw [hlen'] at hj1; omega
+      subst j
+      rw [hhist_new]
+      congr 1
+      have hget : (⟨p, g.history ++ [e]⟩ : Game).history.get ⟨g.history.length, hj1⟩ = e := by
+        rw [List.get_eq_getElem, List.getElem_append_right (Nat.le_refl _)]
+        simp
+      rw [hget]
+  · intro j hj1 hj2
+    rw [mmT5Final_hist_mover hpos hB hlt hj2]
+    by_cases hj : j < g.history.length
+    · have hj1' : j < g.history.length := hj
+      rw [hmover j hj1' hj2]
+      congr 1
+      have hget : (⟨p, g.history ++ [e]⟩ : Game).history.get ⟨j, hj1⟩ =
+          g.history.get ⟨j, hj1'⟩ := by
+        rw [List.get_eq_getElem, List.get_eq_getElem]
+        exact List.getElem_append_left hj1'
+      rw [hget]
+    · have hje : j = g.history.length := by rw [hlen'] at hj1; omega
+      subst j
+      rw [hmover_new]
+      congr 1
+      have hget : (⟨p, g.history ++ [e]⟩ : Game).history.get ⟨g.history.length, hj1⟩ = e := by
+        rw [List.get_eq_getElem, List.getElem_append_right (Nat.le_refl _)]
+        simp
+      rw [hget]
+  · intro j hj1 hj2
+    by_cases hj : j < g.history.length
+    · rw [mmT5Final_hist_check hpos hB hlt hj, hcheck j hj hj2]
+      congr 1
+      have hget : (⟨p, g.history ++ [e]⟩ : Game).history.get ⟨j, hj1⟩ =
+          g.history.get ⟨j, hj⟩ := by
+        rw [List.get_eq_getElem, List.get_eq_getElem]
+        exact List.getElem_append_left hj
+      rw [hget]
+    · have hje : j = g.history.length := by rw [hlen'] at hj1; omega
+      subst j
+      rw [mmT5Final_hist_check_new hpos hB hlt]
+      congr 1
+      have hget : (⟨p, g.history ++ [e]⟩ : Game).history.get ⟨g.history.length, hj1⟩ = e := by
+        rw [List.get_eq_getElem, List.getElem_append_right (Nat.le_refl _)]
+        simp
+      rw [hget, hcheck_new]
+
 end Shogi.C.Proofs
