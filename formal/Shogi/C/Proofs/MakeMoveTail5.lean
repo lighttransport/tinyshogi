@@ -4487,4 +4487,19 @@ theorem ev_move_val_at {s sN : State} {moveBlock off val : Nat} {Bmove : Block}
   rw [List.getD_eq_getElem?_getD] at hval
   simpa [hval, u8] using h
 
+/-- Locals and memory of the promoting no-capture tail state. -/
+theorem bNtNoCapS_facts {K : Keys} {s : State} {nh0 src : Nat} {hsrc81 : src < 81}
+    {q : Piece} {m' : Mem} :
+    (bNtNoCapS K s nh0 src hsrc81 q m').locals 0 = s.locals 0 ∧
+    (bNtNoCapS K s nh0 src hsrc81 q m').locals 2 = s.locals 2 ∧
+    (bNtNoCapS K s nh0 src hsrc81 q m').locals 3 = s.locals 3 ∧
+    (bNtNoCapS K s nh0 src hsrc81 q m').locals 5 = s.locals 5 ∧
+    (bNtNoCapS K s nh0 src hsrc81 q m').locals 7 = some (u8 q.code) ∧
+    (bNtNoCapS K s nh0 src hsrc81 q m').locals 8
+      = some (.int IntTy.u64 (nh0 ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩)) ∧
+    (bNtNoCapS K s nh0 src hsrc81 q m').mem = m' := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [bNtNoCapS, bNtNoCap, bNtN3, bNtN2, bNtN1, bNPF6, bNPF5, bNPF4, bNPF3, bNPF2,
+      bNPF1, bNormalS3, bNormalS2, bNormalS1, Locals.upd]
+
 end Shogi.C.Proofs
