@@ -134,4 +134,102 @@ theorem encode_drop100 (q : Position) : (encode q).drop 100 =
     List.drop_zero, Nat.sub_self, Nat.reduceAdd, Nat.reduceSub]
   rfl
 
+theorem encode_side (p : Position) (c : Color) :
+    encode { p with side := c } = (encode p).take 96 ++ le32 c.idx ++ (encode p).drop 100 := by
+  have h1 : (encode { p with side := c }).take 96 = (encode p).take 96 := by
+    rw [encode_take96, encode_take96]
+    rfl
+  have h2 : ((encode { p with side := c }).drop 96).take 4 = le32 c.idx :=
+    encode_drop96_take4 _
+  have h3 : (encode { p with side := c }).drop 100 = (encode p).drop 100 := by
+    rw [encode_drop100, encode_drop100]
+    rfl
+  calc encode { p with side := c }
+      = (encode { p with side := c }).take 96 ++
+          ((encode { p with side := c }).drop 96).take 4 ++
+          (encode { p with side := c }).drop 100 := by
+        rw [← List.take_append_drop 96 (encode { p with side := c })]
+        conv => lhs; rw [← List.take_append_drop 4 ((encode { p with side := c }).drop 96)]
+        rw [List.drop_drop]
+        simp [List.append_assoc]
+    _ = (encode p).take 96 ++ le32 c.idx ++ (encode p).drop 100 := by rw [h1, h2, h3]
+
+theorem le32_eq_encodeLE (n : Nat) : le32 n = encodeLE 4 n := by
+  simp only [le32, encodeLE, Nat.reduceAdd, Nat.zero_add]
+  rw [Nat.div_div_eq_div_mul, Nat.div_div_eq_div_mul]
+
+theorem side_opp_idx (c : Color) : c.opp.idx = c.idx ^^^ 1 := by
+  cases c <;> decide
+
+/-- Reading across the two stores of the null move: `A` is 96 and `X` 4 bytes
+    long, and only the first 16 bytes of `A ++ (X ++ Y)` are touched. -/
+theorem null_take_drop (A X Y Z : List UInt8) (hA : A.length = 96) (hX : X.length = 4)
+    (hY : 12 ≤ Y.length) :
+    List.take 104 (A ++ (X ++ Y)) ++ (Z ++ List.drop 112 (A ++ (X ++ Y)))
+      = A ++ (X ++ (Y.take 4 ++ (Z ++ Y.drop 12))) := by
+  have hL : List.take 104 (A ++ (X ++ Y)) = A ++ (X ++ Y.take 4) := by
+    simp only [List.take_append, List.length_append, hA, hX, Nat.reduceSub, Nat.reduceAdd,
+      Nat.reduceLeDiff, List.take_of_length_le]
+  have hD : List.drop 112 (A ++ (X ++ Y)) = Y.drop 12 := by
+    simp only [List.drop_append, List.length_append, hA, hX, Nat.reduceSub, Nat.reduceAdd,
+      Nat.reduceLeDiff, List.drop_eq_nil_of_le]
+    simp
+  rw [hL, hD]
+  simp [List.append_assoc]
+
+/-- A hundred-byte prefix of `A ++ (X ++ D)` is `A ++ X`. -/
+theorem null_prefix (A X D : List UInt8) (hA : A.length = 96) (hX : X.length = 4) :
+    List.take 100 (A ++ (X ++ D)) = A ++ X := by
+  simp only [List.take_append, List.length_append, hA, hX, Nat.reduceSub, Nat.reduceAdd,
+    Nat.reduceLeDiff, List.take_of_length_le, List.take_zero]
+  simp
+
+theorem null_block_shape {K : Keys} {p : Position} {w T : List UInt8} {B : Block}
+    (hB : B = encodeW p w ++ T) (hw : w.length = 12)
+    (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p)) :
+    (B.take 96 ++ encodeLE 4 (p.side.idx ^^^ 1) ++ B.drop 100).take 104 ++
+        encodeLE 8 (Position.zobrist K p ^^^ K.side) ++
+        (B.take 96 ++ encodeLE 4 (p.side.idx ^^^ 1) ++ B.drop 100).drop 112
+      = encodeW { p with side := p.side.opp }
+          (encodeLE 4 p.moveNumber ++
+            encodeLE 8 (Position.zobrist K { p with side := p.side.opp })) ++ T := by
+  subst hB
+  have hlen : (encodeW p w).length = 114 := encodeW_length p hw
+  have hT1 : (encodeW p w ++ T).take 96 = (encode p).take 96 := by
+    simp [encodeW, encode_length, List.take_append_of_le_length, List.take_take]
+  have hT2 : (encodeW p w ++ T).drop 100 = w ++ ((encode p).drop 112 ++ T) := by
+    simp [encodeW, encode_length, List.drop_append, List.drop_eq_nil_of_le]
+  rw [Position.zobrist_side_flip]
+  rw [hT1, hT2]
+  rw [encodeW, encode_side p p.side.opp, side_opp_idx, le32_eq_encodeLE]
+  simp only [List.append_assoc] at ⊢
+  generalize hAeq : List.take 96 (encode p) = A at ⊢
+  generalize hXeq : encodeLE 4 (p.side.idx ^^^ 1) = X at ⊢
+  generalize hWeq : w = W at ⊢
+  generalize hZeq : encodeLE 8 (Position.zobrist K p ^^^ K.side) = Z at ⊢
+  have hA : A.length = 96 := by rw [← hAeq]; simp [encode_length]
+  have hX : X.length = 4 := by rw [← hXeq]; simp [encodeLE]
+  have hW : W.length = 12 := by rw [← hWeq]; exact hw
+  have hW4 : W.take 4 = encodeLE 4 p.moveNumber := by
+    rw [← hWeq, hwdef]; simp [encodeLE]
+  generalize hYeq : W ++ (List.drop 112 (encode p) ++ T) = Y at ⊢
+  have hY : 12 ≤ Y.length := by rw [← hYeq]; simp [hW]
+  have hY4 : Y.take 4 = encodeLE 4 p.moveNumber := by
+    rw [← hYeq, List.take_append_of_le_length (by simp [hW]), hW4]
+  have hYd : Y.drop 12 = List.drop 112 (encode p) ++ T := by
+    rw [← hYeq]
+    simp [List.drop_append, hW]
+  calc List.take 104 (A ++ (X ++ Y)) ++ (Z ++ List.drop 112 (A ++ (X ++ Y)))
+      = A ++ (X ++ (Y.take 4 ++ (Z ++ Y.drop 12))) := null_take_drop A X Y Z hA hX hY
+    _ = A ++ (X ++ (encodeLE 4 p.moveNumber ++ (Z ++ Y.drop 12))) := by rw [hY4]
+    _ = A ++ (X ++ (encodeLE 4 p.moveNumber ++ (Z ++ (List.drop 112 (encode p) ++ T)))) := by
+          rw [hYd]
+    _ = List.take 100 (A ++ (X ++ List.drop 100 (encode p))) ++
+          (encodeLE 4 p.moveNumber ++ (Z ++ (List.drop 112 (A ++ (X ++ List.drop 100 (encode p))) ++ T))) := by
+          rw [null_prefix A X (List.drop 100 (encode p)) hA hX]
+          rw [List.drop_append, List.drop_append]
+          simp only [List.length_append, hA, hX, Nat.reduceSub, Nat.reduceAdd, Nat.reduceLeDiff,
+            List.drop_eq_nil_of_le, List.nil_append, List.drop_drop]
+          rw [List.append_assoc]
+
 end Shogi.C.Proofs
