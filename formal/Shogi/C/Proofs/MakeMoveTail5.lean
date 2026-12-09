@@ -2655,45 +2655,45 @@ theorem load_write_two {m : Mem} {b o1 o2 off : Nat} {bs1 bs2 : Block} {ty : Ty}
 
 /-- A `u32`/`u64` field load at offset 96 or 100 survives the capturing tail's
     hand and `board[src]` writes. -/
-theorem bNtCap_ev_load {s : State} {posBlock src hoff lv rc nh1 nh2 nh3 : Nat}
+theorem bNtCap_ev_load {s : State} {posBlock src hoff lv lvS rc nh1 nh2 nh3 : Nat}
     {r : Piece} {i : Fin 7} {B B2 : Block} {m2 m3 : Mem}
     {off : Nat} {ty : Ty} {v : Val}
     (hl0 : s.locals 0 = some (posPtr' posBlock))
     (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
     (hfit1 : 81 + hoff < B.length) (hhoff : hoff < 15)
-    (hstore2 : store s.mem (.int ⟨8, false⟩) (.ptr posBlock (81 + hoff)) (u8 lv) = .ok m2)
-    (hB2len : (B.take (81 + hoff) ++ [UInt8.ofNat lv] ++ B.drop (81 + hoff + 1)).length = B.length)
+    (hstore2 : store s.mem (.int ⟨8, false⟩) (.ptr posBlock (81 + hoff)) (u8 lvS) = .ok m2)
+    (hB2len : (B.take (81 + hoff) ++ [UInt8.ofNat lvS] ++ B.drop (81 + hoff + 1)).length = B.length)
     (hsrc : src < B.length) (hsrc81 : src < 81)
     (hstore3 : store m2 (.int ⟨8, false⟩) (.ptr posBlock src) (u8 0) = .ok m3)
     (hOff : off = 96 ∨ off = 100) (hsz : ty.size ≤ 8)
     (h : EvE Gen.prog s (.load ty (.field (.var 0) off)) v) :
     EvE Gen.prog (bNtCap s rc r i nh1 nh2 lv nh3 m3) (.load ty (.field (.var 0) off)) v := by
   have hb1 := bNtCap_block2 (hoff := hoff) hpos hfit1 hstore2
-  have hm2 := mem_of_store_u8 (b := posBlock) (o := 81 + hoff) (v := lv) hstore2
+  have hm2 := mem_of_store_u8 (b := posBlock) (o := 81 + hoff) (v := lvS) hstore2
   have hm3 := mem_of_store_u8 (b := posBlock) (o := src) (v := 0) hstore3
   have hb2 := bNtCap_block (s := s)
-    (B2 := B.take (81 + hoff) ++ [UInt8.ofNat lv] ++ B.drop (81 + hoff + 1))
+    (B2 := B.take (81 + hoff) ++ [UInt8.ofNat lvS] ++ B.drop (81 + hoff + 1))
     hb1 (by rw [hB2len]; exact hsrc) hstore3
   rw [hm2] at hb1
   have hl0' : s.locals 0 = some (posPtr' posBlock) := hl0
   have h0 : load s.mem ty (.ptr posBlock off) = .ok v :=
     EvE.load_field0_eq hl0 hpos (by omega) h
   have h1 := load_ptr_write_disjoint (B := B) (m := s.mem) (b := posBlock)
-    (o := 81 + hoff) (off := off) (bs := encodeLE (IntTy.u8).bytes lv) (ty := ty) hpos
+    (o := 81 + hoff) (off := off) (bs := encodeLE (IntTy.u8).bytes lvS) (ty := ty) hpos
     (by simp [encodeLE, IntTy.bytes, IntTy.u8]; omega)
     (Or.inr (by rcases hOff with rfl | rfl <;> simp [encodeLE, IntTy.bytes, IntTy.u8] <;> omega)) h0
   have h2 := load_ptr_write_disjoint
-    (B := B.take (81 + hoff) ++ [UInt8.ofNat lv] ++ B.drop (81 + hoff + 1))
-    (m := s.mem.write posBlock (81 + hoff) (encodeLE (IntTy.u8).bytes lv))
+    (B := B.take (81 + hoff) ++ [UInt8.ofNat lvS] ++ B.drop (81 + hoff + 1))
+    (m := s.mem.write posBlock (81 + hoff) (encodeLE (IntTy.u8).bytes lvS))
     (b := posBlock) (o := src) (off := off) (bs := encodeLE (IntTy.u8).bytes 0) (ty := ty)
     hb1 (by rw [hB2len]; simp [encodeLE, IntTy.bytes, IntTy.u8]; omega)
     (Or.inr (by rcases hOff with rfl | rfl <;> simp [encodeLE, IntTy.bytes, IntTy.u8] <;> omega)) h1
-  have hl0T : (bNtCap s rc r i nh1 nh2 lv nh3 m3).locals 0 = some (posPtr' posBlock) := by
+  have hl0T : (bNtCap s rc r i nh1 nh2 lvS nh3 m3).locals 0 = some (posPtr' posBlock) := by
     rw [bNtCap_facts.1]; exact hl0'
-  have hB3len : ((B.take (81 + hoff) ++ [UInt8.ofNat lv] ++ B.drop (81 + hoff + 1)).take src ++
-      [UInt8.ofNat 0] ++ (B.take (81 + hoff) ++ [UInt8.ofNat lv] ++ B.drop (81 + hoff + 1)).drop (src + 1)).length
+  have hB3len : ((B.take (81 + hoff) ++ [UInt8.ofNat lvS] ++ B.drop (81 + hoff + 1)).take src ++
+      [UInt8.ofNat 0] ++ (B.take (81 + hoff) ++ [UInt8.ofNat lvS] ++ B.drop (81 + hoff + 1)).drop (src + 1)).length
       = B.length := by
-    have := take_append_drop_length (B := B.take (81 + hoff) ++ [UInt8.ofNat lv] ++ B.drop (81 + hoff + 1))
+    have := take_append_drop_length (B := B.take (81 + hoff) ++ [UInt8.ofNat lvS] ++ B.drop (81 + hoff + 1))
       (o := src) (k := 1) (X := [UInt8.ofNat 0]) (by simp) (by rw [hB2len]; omega)
     rw [this, hB2len]
   rw [hm3] at hb2
