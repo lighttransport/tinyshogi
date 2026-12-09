@@ -376,4 +376,114 @@ theorem decodeLE_encodeLE_8 {x : Nat} (hx : x < 2 ^ 64) : decodeLE (encodeLE 8 x
   rw [show 256 ^ 8 = 2 ^ 64 by decide]
   exact Nat.mod_eq_of_lt hx
 
+theorem side_idx_lt (p : Position) : p.side.idx < 2 ^ 32 := by
+  have h : p.side.idx < 2 := by cases p.side <;> decide
+  omega
+
+theorem side_idx_xor_lt (p : Position) : p.side.idx ^^^ 1 < 2 ^ 32 := by
+  cases p.side <;> decide
+
+/-- A field load at local 0 from a plain `load` fact. -/
+theorem ev_load0_of_load {s : State} {posBlock off : Nat} {ty : Ty} {v : Val}
+    {B : Block}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hpos : s.mem posBlock = some B) (hoff : off ≤ B.length)
+    (hload : load s.mem ty (.ptr posBlock off) = .ok v) :
+    EvE Gen.prog s (.load ty (.field (.var 0) off)) v := by
+  have hp : EvE Gen.prog s (.field (.var 0) off) (.ptr posBlock off) := by
+    exact EvE.field (EvE.var hl0) (by
+      simp [ptrAddN, hpos, posPtr', show off ≤ B.length from hoff])
+  exact EvE.load hp hload
+
+/-- The cached hash load at 104. -/
+theorem ev_load_hash {s : State} {posBlock : Nat} {B : Block} {p : Position}
+    {K : Keys} {g : Game}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hpos : s.mem posBlock = some B) (hBlen : 104 + 8 ≤ B.length)
+    (hFull : FullRel s.mem posBlock K ⟨p, g.history⟩) :
+    EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 104))
+      (.int IntTy.u64 (Position.zobrist K p)) := by
+  apply ev_load0_of_load hl0 hpos (by omega)
+  have hh := FullRel.hash hFull
+  simp only [Gen.off_hash] at hh
+  simp only [load, hpos, show 104 + 8 ≤ B.length by omega, ite_true, Ty.size, IntTy.bytes,
+    IntTy.u64]
+  rw [hh]
+  simp only [Res.bind_eq, Res.bind_ok, Res.pure_eq]
+  rw [decodeLE_encodeLE_8 hFull.2.1]
+
+/-- The side bytes of a full position block. -/
+theorem readBytes_side {M : Mem} {posBlock : Nat} {B : Block} {p : Position}
+    {w T : List UInt8} (hpos : M posBlock = some B) (hB : B = encodeW p w ++ T)
+    (hw : w.length = 12) :
+    readBytes M posBlock 96 4 = .ok (encodeLE 4 p.side.idx) := by
+  rw [hB] at hpos
+  have hl : (encodeW p w).length = 114 := encodeW_length p hw
+  have hlen : 96 + 4 ≤ (encodeW p w ++ T).length := by rw [List.length_append, hl]; omega
+  simp only [readBytes, hpos, hlen, ite_true]
+  rw [List.drop_append_of_le_length (by omega)]
+  rw [List.take_append_of_le_length (by simp [hl])]
+  rw [← le32_eq_encodeLE]
+  have hEW : (encodeW p w).drop 96 = ((encode p).drop 96).take 4 ++ (w ++ (encode p).drop 112) := by
+    simp only [encodeW]
+    rw [List.drop_append_of_le_length (by
+      simp only [List.length_append, List.length_take, encode_length]; omega)]
+    rw [List.drop_append_of_le_length (by simp [encode_length])]
+    rw [List.drop_take]
+    simp
+  rw [hEW, List.take_append_of_le_length (by
+    simp only [List.length_append, List.length_take, List.length_drop, encode_length]; omega)]
+  exact congrArg Res.ok (encode_drop96_take4 p)
+
+/-- The side load at 96. -/
+theorem ev_load_side {s : State} {posBlock : Nat} {B : Block} {p : Position}
+    (hl0 : s.locals 0 = some (posPtr' posBlock))
+    (hpos : s.mem posBlock = some B) (hBlen : 96 + 4 ≤ B.length)
+    (hs : readBytes s.mem posBlock 96 4 = .ok (encodeLE 4 p.side.idx)) :
+    EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 p.side.idx) := by
+  apply ev_load0_of_load hl0 hpos (by omega)
+  simp only [load, hpos, show 96 + 4 ≤ B.length by omega, ite_true, Ty.size, IntTy.bytes,
+    IntTy.u32]
+  rw [hs]
+  simp only [Res.bind_eq, Res.bind_ok, Res.pure_eq]
+  rw [decodeLE_encodeLE_4 (by cases p.side <;> decide)]
+  rfl
+
+/-- The side key load at 8199. -/
+theorem load_side_key {M : Mem} {K : Keys} (hZ : ZobristIn M K) :
+    load M (.int ⟨64, false⟩) (.ptr 8199 0) = .ok (.int IntTy.u64 K.side) := by
+  obtain ⟨Bz, hBz, hBzl⟩ := hZ.2.2.2.2.2.1
+  have h8 : Bz.take 8 = encodeLE 8 K.side := by
+    have h := hZ.2.2.2.2.2.2.2.2
+    simp only [readBytes, hBz, show 0 + 8 ≤ Bz.length by omega, ite_true, Nat.sub_zero,
+      List.drop_zero] at h
+    exact Res.ok.inj h
+  simp only [load, readBytes, hBz, show 0 + 64 / 8 ≤ Bz.length by omega, ite_true, Nat.sub_zero,
+    List.drop_zero, Ty.size, IntTy.bytes, IntTy.u64]
+  simp only [show (64 : Nat) / 8 = 8 by rfl]
+  rw [h8]
+  simp only [Res.bind_eq, Res.bind_ok, Res.pure_eq]
+  rw [decodeLE_encodeLE_8 hZ.2.2.1]
+
+/-- **`shogi_search_null_move` preserves `FullRel`**, with every load
+    discharged from the block and the key memory. -/
+theorem search_null_move_fullRel' (K : Keys) {s : State} {posBlock : Nat} {B : Block}
+    {p : Position} {w T : List UInt8} {g : Game}
+    (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
+    (hpos : s.mem posBlock = some B) (hB : B = encodeW p w ++ T) (hw : w.length = 12)
+    (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
+    (hFull : FullRel s.mem posBlock K ⟨p, g.history⟩) (hZ : ZobristIn s.mem K)
+    (hglob : posBlock ≠ 8199) :
+    ∃ sF, ExS Gen.prog s Gen.shogi_search_null_move.body .normal sF ∧
+      FullRel sF.mem posBlock K ⟨{ p with side := p.side.opp }, g.history⟩ := by
+  have hlenB : 114 ≤ B.length := by rw [hB, List.length_append, encodeW_length p hw]; omega
+  have hhash := ev_load_hash (s := s) (posBlock := posBlock) (B := B) (p := p) (K := K)
+    (g := g) hl0 hpos (by omega) hFull
+  have hloadSide := ev_load_side (s := s) (posBlock := posBlock) (B := B) (p := p)
+    hl0 hpos (by omega) (readBytes_side hpos hB hw)
+  exact search_null_move_fullRel K hl0 hro hpos hB hw hwdef hFull rfl rfl
+    (side_idx_lt p) (side_idx_xor_lt p) hhash hFull.2.1
+    (Nat.xor_lt_two_pow hFull.2.1 hZ.2.2.1)
+    (load_side_key hZ) hZ.2.2.1 rfl hloadSide hglob
+
 end Shogi.C.Proofs
