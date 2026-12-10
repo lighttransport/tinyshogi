@@ -614,23 +614,23 @@ theorem encodeW_hand {p : Position} {w T : List UInt8} {c : Color} {i : Fin 7} {
   simp [List.append_assoc]
 
 /-- The `encodeW` block after the two board stores and the side store of a
-    normal, non-capturing, non-promoting move: clearing `src`, setting `dst` to
-    the moved piece and flipping the side yields the block of `p.play m`.
+    non-capturing normal move (promoting or not): clearing `src`, setting `dst`
+    to the moved piece and flipping the side yields the block of `p.play m`.
     (The `moveNumber` field is irrelevant to `encode`, so it is not tracked.) -/
-theorem encodeW_play_normal_nocap_nopromote {p : Position} {w T : List UInt8}
-    {s d : Square} {pc : Piece}
+theorem encodeW_play_normal_nocap {p : Position} {w T : List UInt8}
+    {s d : Square} {pc : Piece} {pr : Bool}
     (hS : p.board.length = 81) (hpc : p.pieceAt s = some pc)
-    (hk : pc.type ≠ .king) (hnes : p.pieceAt d = none)
+    (hk : (movedPiece p.side pc pr).type ≠ .king) (hnes : p.pieceAt d = none)
     (hdk : ∀ c', p.pieceAt d ≠ some ⟨c', .king⟩) (hnsd : s ≠ d) :
     (wr1 (wr1 (encodeW p w ++ T) s.val 0) d.val
-        (pieceByte (some (movedPiece p.side pc false)))).take 96 ++
+        (pieceByte (some (movedPiece p.side pc pr)))).take 96 ++
       le32 (p.side.opp).idx ++
       (wr1 (wr1 (encodeW p w ++ T) s.val 0) d.val
-        (pieceByte (some (movedPiece p.side pc false)))).drop 100
-      = encodeW (p.play (.normal s d false)) w ++ T := by
+        (pieceByte (some (movedPiece p.side pc pr)))).drop 100
+      = encodeW (p.play (.normal s d pr)) w ++ T := by
   let p1 : Position := { p with board := Position.setSq p.board s none }
   let p2 : Position :=
-    { p1 with board := Position.setSq p1.board d (some (movedPiece p.side pc false)) }
+    { p1 with board := Position.setSq p1.board d (some (movedPiece p.side pc pr)) }
   have hS1 : p1.board.length = 81 := by
     simp [p1, setSq_length, hS]
   have hd1 : p1.pieceAt d = p.pieceAt d := by
@@ -641,26 +641,25 @@ theorem encodeW_play_normal_nocap_nopromote {p : Position} {w T : List UInt8}
     intro c' h
     rw [hd1] at h
     exact hdk c' h
-  have hk1 : (movedPiece p.side pc false).type ≠ .king := by
-    intro h
-    exact hk (by simpa [movedPiece] using h)
+  have hsrc : ∀ c', p.pieceAt s ≠ some ⟨c', .king⟩ := by
+    intro c' hc
+    rw [hpc] at hc
+    have hpc' : pc = ⟨c', .king⟩ := Option.some.inj hc
+    subst pc
+    exact hk (by cases pr <;> rfl)
   have h1 : wr1 (encodeW p w ++ T) s.val 0 = encodeW p1 w ++ T := by
-    have h := encodeW_clear (p := p) (w := w) (T := T) (s := s) hS (by
-      intro c' hc
-      exact hk (by rw [hpc] at hc; exact congrArg Piece.type (Option.some.inj hc)))
-    simpa [wr1, p1] using h
+    simpa [wr1, p1] using encodeW_clear (p := p) (w := w) (T := T) (s := s) hS hsrc
   have h2 : wr1 (encodeW p1 w ++ T) d.val
-        (pieceByte (some (movedPiece p.side pc false))) = encodeW p2 w ++ T := by
-    have h := encodeW_set_piece (p := p1) (w := w) (T := T) (s := d)
-      (pc := movedPiece p.side pc false) hS1 hk1 hdk1
-    simpa [wr1, p2] using h
+        (pieceByte (some (movedPiece p.side pc pr))) = encodeW p2 w ++ T := by
+    simpa [wr1, p2] using encodeW_set_piece (p := p1) (w := w) (T := T) (s := d)
+      (pc := movedPiece p.side pc pr) hS1 hk hdk1
   have h3 : (encodeW p2 w ++ T).take 96 ++ le32 (p.side.opp).idx ++
         (encodeW p2 w ++ T).drop 100 = encodeW { p2 with side := p.side.opp } w ++ T :=
     encodeW_side p2 w T (p.side.opp)
   rw [h1, h2, h3]
   congr 1
   have hpos : ({ p2 with side := p.side.opp } : Position) =
-      { p.play (.normal s d false) with moveNumber := p.moveNumber } := by
+      { p.play (.normal s d pr) with moveNumber := p.moveNumber } := by
     simp only [p1, p2, Position.play, hpc, hnes, movedPiece]
   rw [hpos]
   rfl
