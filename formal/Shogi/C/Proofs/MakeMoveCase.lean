@@ -515,4 +515,18 @@ theorem zobrist_play_nocap {K : Keys} {p : Position} {s d : Square} {pc : Piece}
     zobristDelta_nocap hpc hd]
   simp only [Nat.xor_assoc]
 
+/-- The post-call block has length 41088. -/
+theorem mmT5HistPre_sc_length {s : State} {posBlock hl cidx : Nat} {q' : Position}
+    {w' T : List UInt8} {hashBytes B : Block}
+    (hposFS : s.mem posBlock = some B) (hB : B.length = 41088)
+    (hhlen : hashBytes.length = 8) (hlt : hl < 4096)
+    (hsc : (mmT5HistPre s posBlock hl cidx hashBytes).mem posBlock = some (encodeW q' w' ++ T)) :
+    (encodeW q' w' ++ T).length = 41088 := by
+  obtain ⟨B', hB', hlen⟩ := mmT5HistPre_length hposFS (by omega) hhlen hlt
+  have hB'eq : B' = encodeW q' w' ++ T := by
+    rw [hsc] at hB'
+    exact (Option.some.inj hB').symm
+  rw [hB'eq] at hlen
+  exact hlen.trans hB
+
 end Shogi.C.Proofs
