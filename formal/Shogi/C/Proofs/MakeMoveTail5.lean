@@ -7811,4 +7811,52 @@ theorem kingByte_setSq {p : Position} {d : Square} {v : Option Piece} {c : Color
   unfold kingByte
   rw [kingSquare_setSq hS hv hd]
 
+theorem take_100_append_singleton {α : Type} (P : List α) (x : α) (M : List α) (d : Nat)
+    (hP : P.length = d) (hd : d < 100) :
+    (P ++ [x] ++ M).take 100 = P ++ [x] ++ M.take (99 - d) := by
+  rw [List.take_append, List.take_append]
+  rw [List.take_of_length_le (by omega)]
+  rw [List.take_of_length_le (by simp; omega)]
+  rw [List.length_append, hP, List.length_cons, List.length_nil]
+  rw [show 100 - (d + 1) = 99 - d by omega]
+
+theorem encodeW_board {p : Position} {w T : List UInt8} {d : Square} {v : Option Piece}
+    (hS : p.board.length = 81)
+    (hkb : kingByte { p with board := Position.setSq p.board d v } .black = kingByte p .black)
+    (hkw : kingByte { p with board := Position.setSq p.board d v } .white = kingByte p .white) :
+    (encodeW p w ++ T).take d.val ++ [pieceByte v] ++ (encodeW p w ++ T).drop (d.val + 1)
+      = encodeW { p with board := Position.setSq p.board d v } w ++ T := by
+  have hd81 : d.val < 81 := d.isLt
+  have hcore := encode_set p d v hS hkb hkw
+  have h1 : (encodeW p w ++ T).take d.val = (encode p).take d.val := by
+    rw [encodeW]
+    rw [List.take_append_of_le_length (by simp [encode_length]; omega)]
+    rw [List.take_append_of_le_length (by simp [encode_length]; omega)]
+    rw [List.take_append_of_le_length (by simp [encode_length]; omega)]
+    rw [List.take_take, Nat.min_eq_left (by omega)]
+  have h2 : (encodeW p w ++ T).drop (d.val + 1) =
+      ((encode p).drop (d.val + 1)).take (99 - d.val) ++ (w ++ ((encode p).drop 112 ++ T)) := by
+    rw [encodeW]
+    rw [List.drop_append_of_le_length (by simp [encode_length]; omega)]
+    rw [List.drop_append_of_le_length (by simp [encode_length]; omega)]
+    rw [List.drop_append_of_le_length (by simp [encode_length]; omega)]
+    rw [List.drop_take]
+    rw [show 100 - (d.val + 1) = 99 - d.val by omega]
+    simp [List.append_assoc]
+  have ht : (encode { p with board := Position.setSq p.board d v }).take 100 =
+      (encode p).take d.val ++ [pieceByte v] ++ ((encode p).drop (d.val + 1)).take (99 - d.val) := by
+    rw [hcore]
+    exact take_100_append_singleton _ _ _ _ (by rw [List.length_take, encode_length,
+      Nat.min_eq_left (by omega)]) (by omega)
+  have hd : (encode { p with board := Position.setSq p.board d v }).drop 112 = (encode p).drop 112 := by
+    rw [hcore]
+    rw [List.drop_append, List.drop_eq_nil_of_le (by simp; omega), List.nil_append]
+    rw [List.length_append, List.length_take, encode_length, Nat.min_eq_left (by omega)]
+    simp only [List.length_cons, List.length_nil, Nat.zero_add]
+    rw [List.drop_drop]
+    have harith : d.val + 1 + (112 - (d.val + 1)) = 112 := by omega
+    rw [harith]
+  rw [h1, h2, encodeW, ht, hd]
+  simp [List.append_assoc]
+
 end Shogi.C.Proofs
