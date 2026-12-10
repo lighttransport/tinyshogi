@@ -178,14 +178,14 @@ theorem exec_mmT5BoardTypeKing_skip {s : State} {posBlock moveBlock dst cidx : N
 theorem exec_mmT5HistRet_true {s : State} {posBlock hl cidx b r : Nat} {B hashBytes : Block}
     (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
     (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
-    (h3 : s.locals 3 = some (u32 a)) (ha : a ≠ 0) (ha32 : a < 2 ^ 32)
+    (h3 : s.locals 3 = some (u8 a)) (ha : a ≠ 0) (ha32 : a < 256)
     (hl5 : s.locals 5 = some (u32 cidx)) (hcidx : cidx < 256)
     (hload : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
       (.int IntTy.u64 hl))
     (hhl : hl + 1 < 2 ^ 64) (hlt : hl < 4096)
     (hhash : readBytes s.mem posBlock 104 8 = .ok hashBytes)
     (hhlen : hashBytes.length = 8)
-    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    (h2 : s.locals 2 = some (u8 r)) (hr : r ≠ 0) (hr32 : r < 256)
     {sc : State}
     (hcall : ExS Gen.prog (mmT5HistPre s posBlock hl cidx hashBytes)
       (.call (some 43) 21 [(.var 0),

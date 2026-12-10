@@ -116,8 +116,8 @@ theorem exec_mmTail5_success_king {s : State} {c : Color} {q : Piece}
     (hloadSide : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side))
     (hmn : mn + 1 < 2 ^ 32)
     (hloadMn : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn))
-    (h3 : s.locals 3 = some (u32 a)) (ha : a ≠ 0) (ha32 : a < 2 ^ 32)
-    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    (h3 : s.locals 3 = some (u8 a)) (ha : a ≠ 0) (ha32 : a < 256)
+    (h2 : s.locals 2 = some (u8 r)) (hr : r ≠ 0) (hr32 : r < 256)
     (hcidxEq : cidx = c.idx)
     (hhl : hl + 1 < 2 ^ 64) (hlt : hl < 4096)
     (hloadFS : EvE Gen.prog
@@ -298,10 +298,10 @@ theorem exec_mmTail5_success_king {s : State} {c : Color} {q : Piece}
   -- history
   have hl0FS : sFS.locals 0 = some (posPtr' posBlock) := by simp [sFS]; exact hl0MN
   have hroFS : sFS.ro = false := by simp [sFS]; exact hroMN
-  have h3FS : sFS.locals 3 = some (u32 a) := by
+  have h3FS : sFS.locals 3 = some (u8 a) := by
     simp [sFS, sMN, sS, sKK, sK, sB, sH, s1, mmT5P6, mmT5P5, mmT5P4, mmT5P3, mmT5P2, mmT5P1,
       Locals.upd, h3]
-  have h2FS : sFS.locals 2 = some (u32 r) := by
+  have h2FS : sFS.locals 2 = some (u8 r) := by
     simp [sFS, sMN, sS, sKK, sK, sB, sH, s1, mmT5P6, mmT5P5, mmT5P4, mmT5P3, mmT5P2, mmT5P1,
       Locals.upd, h2]
   have h5FS : sFS.locals 5 = some (u32 c.idx) := by
@@ -369,8 +369,8 @@ theorem exec_mmTail5_success_skip {s : State} {c : Color} {q : Piece}
     (hloadSide : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side))
     (hmn : mn + 1 < 2 ^ 32)
     (hloadMn : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn))
-    (h3 : s.locals 3 = some (u32 a)) (ha : a ≠ 0) (ha32 : a < 2 ^ 32)
-    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    (h3 : s.locals 3 = some (u8 a)) (ha : a ≠ 0) (ha32 : a < 256)
+    (h2 : s.locals 2 = some (u8 r)) (hr : r ≠ 0) (hr32 : r < 256)
     (hhl : hl + 1 < 2 ^ 64) (hlt : hl < 4096)
     (hloadFS : EvE Gen.prog
       (mmT5FS' (mmT5P6 s q.type c) posBlock dst side mn nh
@@ -518,10 +518,10 @@ theorem exec_mmTail5_success_skip {s : State} {c : Color} {q : Piece}
   -- history
   have hl0FS : sFS.locals 0 = some (posPtr' posBlock) := by simp [sFS]; exact hl0MN
   have hroFS : sFS.ro = false := by simp [sFS]; exact hroMN
-  have h3FS : sFS.locals 3 = some (u32 a) := by
+  have h3FS : sFS.locals 3 = some (u8 a) := by
     simp [sFS, sMN, sS, sK, sB, sH, s1, mmT5P6, mmT5P5, mmT5P4, mmT5P3, mmT5P2, mmT5P1,
       Locals.upd, h3]
-  have h2FS : sFS.locals 2 = some (u32 r) := by
+  have h2FS : sFS.locals 2 = some (u8 r) := by
     simp [sFS, sMN, sS, sK, sB, sH, s1, mmT5P6, mmT5P5, mmT5P4, mmT5P3, mmT5P2, mmT5P1,
       Locals.upd, h2]
   have h5FS : sFS.locals 5 = some (u32 c.idx) := by
@@ -777,8 +777,8 @@ theorem exec_mmT5Rest_skip {s : State} {c : Color} {q : Piece}
     (hloadSide : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side))
     (hmn : mn + 1 < 2 ^ 32)
     (hloadMn : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn))
-    (h3 : s.locals 3 = some (u32 a)) (ha : a ≠ 0) (ha32 : a < 2 ^ 32)
-    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    (h3 : s.locals 3 = some (u8 a)) (ha : a ≠ 0) (ha32 : a < 256)
+    (h2 : s.locals 2 = some (u8 r)) (hr : r ≠ 0) (hr32 : r < 256)
     (hhl : hl + 1 < 2 ^ 64) (hlt : hl < 4096)
     (hloadFS : EvE Gen.prog
       (mmT5FS' s posBlock dst side mn nh
@@ -924,10 +924,10 @@ theorem exec_mmT5Rest_skip {s : State} {c : Color} {q : Piece}
   -- history
   have hl0FS : sFS.locals 0 = some (posPtr' posBlock) := by simp [sFS]; exact hl0MN
   have hroFS : sFS.ro = false := by simp [sFS]; exact hroMN
-  have h3FS : sFS.locals 3 = some (u32 a) := by
+  have h3FS : sFS.locals 3 = some (u8 a) := by
     simp [sFS, sMN, sS, sK, sB, sH, s1, mmT5P6, mmT5P5, mmT5P4, mmT5P3, mmT5P2, mmT5P1,
       Locals.upd, h3]
-  have h2FS : sFS.locals 2 = some (u32 r) := by
+  have h2FS : sFS.locals 2 = some (u8 r) := by
     simp [sFS, sMN, sS, sK, sB, sH, s1, mmT5P6, mmT5P5, mmT5P4, mmT5P3, mmT5P2, mmT5P1,
       Locals.upd, h2]
   have h5FS : sFS.locals 5 = some (u32 c.idx) := by
@@ -983,8 +983,8 @@ theorem exec_mmT5Rest_store {s : State} {c : Color} {q : Piece}
     (hloadSide : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side))
     (hmn : mn + 1 < 2 ^ 32)
     (hloadMn : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn))
-    (h3 : s.locals 3 = some (u32 a)) (ha : a ≠ 0) (ha32 : a < 2 ^ 32)
-    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    (h3 : s.locals 3 = some (u8 a)) (ha : a ≠ 0) (ha32 : a < 256)
+    (h2 : s.locals 2 = some (u8 r)) (hr : r ≠ 0) (hr32 : r < 256)
     (hcidxEq : cidx = c.idx)
     (hhl : hl + 1 < 2 ^ 64) (hlt : hl < 4096)
     (hloadFS : EvE Gen.prog
@@ -1162,10 +1162,10 @@ theorem exec_mmT5Rest_store {s : State} {c : Color} {q : Piece}
   -- history
   have hl0FS : sFS.locals 0 = some (posPtr' posBlock) := by simp [sFS]; exact hl0MN
   have hroFS : sFS.ro = false := by simp [sFS]; exact hroMN
-  have h3FS : sFS.locals 3 = some (u32 a) := by
+  have h3FS : sFS.locals 3 = some (u8 a) := by
     simp [sFS, sMN, sS, sKK, sK, sB, sH, s1, mmT5P6, mmT5P5, mmT5P4, mmT5P3, mmT5P2, mmT5P1,
       Locals.upd, h3]
-  have h2FS : sFS.locals 2 = some (u32 r) := by
+  have h2FS : sFS.locals 2 = some (u8 r) := by
     simp [sFS, sMN, sS, sKK, sK, sB, sH, s1, mmT5P6, mmT5P5, mmT5P4, mmT5P3, mmT5P2, mmT5P1,
       Locals.upd, h2]
   have h5FS : sFS.locals 5 = some (u32 c.idx) := by

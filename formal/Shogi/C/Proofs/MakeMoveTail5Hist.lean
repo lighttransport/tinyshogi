@@ -124,7 +124,7 @@ theorem exec_mmT5HistPrefix {s : State} {posBlock hl cidx : Nat} {B hashBytes : 
 
 /-- The `history_check` byte when the check call is enabled and returns `b`. -/
 theorem exec_mmT5HistCheckIte_true {s : State} {r b : Nat}
-    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    (h2 : s.locals 2 = some (u8 r)) (hr : r ≠ 0) (hr32 : r < 256)
     {sc : State}
     (hcall : ExS Gen.prog s (.call (some 43) 21 [(.var 0),
         (.load (.int ⟨32, false⟩) (.field (.var 0) 96))]) .normal sc)
@@ -138,8 +138,8 @@ theorem exec_mmT5HistCheckIte_true {s : State} {r b : Nat}
       .normal { sc with locals := sc.locals.upd 44 (boolVal (b != 0)) } := by
   have hleft : EvE Gen.prog s (.cast ⟨32, true⟩ (.var 2)) (.int IntTy.i32 r) := by
     apply EvE.cast (EvE.var h2)
-    simp [evalCast, u32, IntTy.u32, IntTy.i32, IntTy.modulus, IntTy.wrap, IntTy.toInt,
-      Nat.mod_eq_of_lt hr32]
+    simp [evalCast, u8, IntTy.u8, IntTy.i32, IntTy.modulus, IntTy.wrap, IntTy.toInt,
+      Nat.mod_eq_of_lt hr32, Nat.mod_eq_of_lt (by omega : r < 2 ^ 32)]
   apply ExS.ite (vc := .int IntTy.i32 r) (bc := true) hleft (truthy_i32_pos hr)
   simp only [ite_true]
   have hc1 : EvE Gen.prog sc (.const (.int ⟨32, true⟩ 1)) (.int IntTy.i32 1) := EvE.const _
@@ -160,7 +160,7 @@ theorem exec_mmT5HistCheck_full {s : State} {posBlock idx b r : Nat} {B : Block}
     (h41 : s.locals 41 = some (.int IntTy.u64 idx))
     (hro : s.ro = false) (hpos : s.mem posBlock = some B)
     (hfit : 36984 + idx < B.length)
-    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    (h2 : s.locals 2 = some (u8 r)) (hr : r ≠ 0) (hr32 : r < 256)
     {sc : State}
     (hcall : ExS Gen.prog s (.call (some 43) 21 [(.var 0),
         (.load (.int ⟨32, false⟩) (.field (.var 0) 96))]) .normal sc)
@@ -263,7 +263,7 @@ theorem exec_mmT5HistBlock {s : State} {posBlock hl cidx b r : Nat} {B hashBytes
     (hhl : hl + 1 < 2 ^ 64) (hidx : hl < 4096)
     (hhash : readBytes s.mem posBlock 104 8 = .ok hashBytes)
     (hhlen : hashBytes.length = 8)
-    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    (h2 : s.locals 2 = some (u8 r)) (hr : r ≠ 0) (hr32 : r < 256)
     {sc : State}
     (hcall : ExS Gen.prog (mmT5HistPre s posBlock hl cidx hashBytes)
       (.call (some 43) 21 [(.var 0),
@@ -295,7 +295,7 @@ theorem exec_mmT5HistBlock {s : State} {posBlock hl cidx b r : Nat} {B hashBytes
     simp [mmT5HistPre, mmT5HistLenState, Locals.upd]
   have hblkro : (mmT5HistPre s posBlock hl cidx hashBytes).ro = false := by
     simp [mmT5HistPre, mmT5HistLenState, hro]
-  have hblk2 : (mmT5HistPre s posBlock hl cidx hashBytes).locals 2 = some (u32 r) := by
+  have hblk2 : (mmT5HistPre s posBlock hl cidx hashBytes).locals 2 = some (u8 r) := by
     simp [mmT5HistPre, mmT5HistLenState, Locals.upd, h2]
   have hcheck := exec_mmT5HistCheck_full (s := mmT5HistPre s posBlock hl cidx hashBytes)
     (posBlock := posBlock) (idx := hl) (b := b) (r := r) (B := _) hblk0 hblk41 hblkro
@@ -308,7 +308,7 @@ theorem exec_mmT5HistBlock {s : State} {posBlock hl cidx b r : Nat} {B hashBytes
     true. -/
 theorem mmT5HistCond_true {s : State} {posBlock hl : Nat} {B : Block}
     (hl0 : s.locals 0 = some (posPtr' posBlock))
-    (h3 : s.locals 3 = some (u32 a)) (ha : a ≠ 0) (ha32 : a < 2 ^ 32)
+    (h3 : s.locals 3 = some (u8 a)) (ha : a ≠ 0) (ha32 : a < 256)
     (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
     (hload : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
       (.int IntTy.u64 hl))
@@ -316,8 +316,8 @@ theorem mmT5HistCond_true {s : State} {posBlock hl : Nat} {B : Block}
     EvE Gen.prog s mmT5HistCond (boolVal true) := by
   have hleft : EvE Gen.prog s (.cast ⟨32, true⟩ (.var 3)) (.int IntTy.i32 a) := by
     apply EvE.cast (EvE.var h3)
-    simp [evalCast, u32, IntTy.u32, IntTy.i32, IntTy.modulus, IntTy.wrap, IntTy.toInt,
-      Nat.mod_eq_of_lt ha32]
+    simp [evalCast, u8, IntTy.u8, IntTy.i32, IntTy.modulus, IntTy.wrap, IntTy.toInt,
+      Nat.mod_eq_of_lt ha32, Nat.mod_eq_of_lt (by omega : a < 2 ^ 32)]
   have hright : EvE Gen.prog s (.bin .lt (some ⟨64, false⟩)
       (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
       (.cast ⟨64, false⟩ (.const (.int ⟨32, true⟩ 4096)))) (boolVal true) := by
@@ -338,14 +338,14 @@ theorem mmT5HistCond_true {s : State} {posBlock hl : Nat} {B : Block}
 theorem exec_mmT5HistIte_true {s : State} {posBlock hl cidx b r : Nat} {B hashBytes : Block}
     (hl0 : s.locals 0 = some (posPtr' posBlock)) (hro : s.ro = false)
     (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
-    (h3 : s.locals 3 = some (u32 a)) (ha : a ≠ 0) (ha32 : a < 2 ^ 32)
+    (h3 : s.locals 3 = some (u8 a)) (ha : a ≠ 0) (ha32 : a < 256)
     (hl5 : s.locals 5 = some (u32 cidx)) (hcidx : cidx < 256)
     (hload : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 0) 41080))
       (.int IntTy.u64 hl))
     (hhl : hl + 1 < 2 ^ 64) (hlt : hl < 4096)
     (hhash : readBytes s.mem posBlock 104 8 = .ok hashBytes)
     (hhlen : hashBytes.length = 8)
-    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    (h2 : s.locals 2 = some (u8 r)) (hr : r ≠ 0) (hr32 : r < 256)
     {sc : State}
     (hcall : ExS Gen.prog (mmT5HistPre s posBlock hl cidx hashBytes)
       (.call (some 43) 21 [(.var 0),

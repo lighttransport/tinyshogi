@@ -40,8 +40,8 @@ theorem exec_mmTail4_drop {s : State} {posBlock moveBlock : Nat} {Bmove B Bh : B
     (hloadSide : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side))
     (hmn : mn + 1 < 2 ^ 32)
     (hloadMn : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn))
-    (h3 : s.locals 3 = some (u32 a)) (ha : a ≠ 0) (ha32 : a < 2 ^ 32)
-    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    (h3 : s.locals 3 = some (u8 a)) (ha : a ≠ 0) (ha32 : a < 256)
+    (h2 : s.locals 2 = some (u8 r)) (hr : r ≠ 0) (hr32 : r < 256)
     (h64' : nh0 ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
         K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩) < 2 ^ 64)
     (hhl : hl + 1 < 2 ^ 64) (hlt : hl < 4096)
@@ -259,8 +259,8 @@ theorem exec_mmTail3_drop {s : State} {posBlock moveBlock : Nat} {Bmove B Bh : B
     (hloadSide : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 side))
     (hmn : mn + 1 < 2 ^ 32)
     (hloadMn : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (u32 mn))
-    (h3 : s.locals 3 = some (u32 a)) (ha : a ≠ 0) (ha32 : a < 2 ^ 32)
-    (h2 : s.locals 2 = some (u32 r)) (hr : r ≠ 0) (hr32 : r < 2 ^ 32)
+    (h3 : s.locals 3 = some (u8 a)) (ha : a ≠ 0) (ha32 : a < 256)
+    (h2 : s.locals 2 = some (u8 r)) (hr : r ≠ 0) (hr32 : r < 256)
     (h64' : (h ^^^ g) ^^^ (K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb, by omega⟩ ^^^
         K.hand ⟨c.idx, color_idx_lt c⟩ ⟨i.val, i.isLt⟩ ⟨nb - 1, by omega⟩) < 2 ^ 64)
     (hhl : hl + 1 < 2 ^ 64) (hlt : hl < 4096)
