@@ -613,6 +613,10 @@ theorem encodeW_hand {p : Position} {w T : List UInt8} {c : Color} {i : Fin 7} {
   rw [h1, h2, encodeW, ht, hd]
   simp [List.append_assoc]
 
+/-- `encodeW` does not depend on the move number. -/
+theorem encodeW_moveNumber (p : Position) (n : Nat) (w : List UInt8) :
+    encodeW { p with moveNumber := n } w = encodeW p w := rfl
+
 /-- The `encodeW` block after the two board stores and the side store of a
     non-capturing normal move (promoting or not): clearing `src`, setting `dst`
     to the moved piece and flipping the side yields the block of `p.play m`.
@@ -657,12 +661,10 @@ theorem encodeW_play_normal_nocap {p : Position} {w T : List UInt8}
         (encodeW p2 w ++ T).drop 100 = encodeW { p2 with side := p.side.opp } w ++ T :=
     encodeW_side p2 w T (p.side.opp)
   rw [h1, h2, h3]
-  congr 1
   have hpos : ({ p2 with side := p.side.opp } : Position) =
       { p.play (.normal s d pr) with moveNumber := p.moveNumber } := by
     simp only [p1, p2, Position.play, hpc, hnes, movedPiece]
-  rw [hpos]
-  rfl
+  rw [hpos, encodeW_moveNumber]
 
 /-- The branch block of a capturing normal move: the hand byte store followed by
     the `src` clear keep the `encodeW` shape. -/
