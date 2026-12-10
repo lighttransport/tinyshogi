@@ -70,4 +70,38 @@ theorem encodeW_play_normal_cap {p : Position} {w T : List UInt8} {i : Fin 7}
     simp only [p1, p2, Position.play, hpc, hpd, hhand, hn, movedPiece]
   rw [hpos, encodeW_moveNumber]
 
+theorem encodeW_play_normal_king {p : Position} {w T : List UInt8} {s d : Square} {pc : Piece}
+    {pr : Bool} (hS : p.Shaped) (hK : KingsUnique p) (hpc : p.pieceAt s = some pc)
+    (hcol : pc.color = p.side) (hk : pc.type = .king)
+    (hd : ∀ c', p.pieceAt d ≠ some ⟨c', .king⟩) (hnes : p.pieceAt d = none)
+    (hw : w.length = 12) :
+    (wr1 (wr1 (wr1 (encodeW p w ++ T) s.val 0) d.val (pieceByte (some pc)))
+        (112 + pc.color.idx) d.val.toUInt8).take 96 ++
+      le32 (p.side.opp).idx ++
+      (wr1 (wr1 (wr1 (encodeW p w ++ T) s.val 0) d.val (pieceByte (some pc)))
+        (112 + pc.color.idx) d.val.toUInt8).drop 100
+      = encodeW (p.play (.normal s d pr)) w ++ T := by
+  have hmv : movedPiece p.side pc pr = pc := by
+    obtain ⟨c, t⟩ := pc
+    have hc : p.side = c := hcol.symm
+    have ht : t = .king := hk
+    cases pr
+    · simp [movedPiece, hc]
+    · simp [movedPiece, hc, ht, promote_king]
+  let q : Position := { p with board := Position.setSq (Position.setSq p.board s none) d (some pc) }
+  have h1' : wr1 (wr1 (wr1 (encodeW p w ++ T) s.val 0) d.val (pieceByte (some pc)))
+        (112 + pc.color.idx) d.val.toUInt8 = encodeW q w ++ T :=
+    encodeW_play_normal_king_board (p := p) (w := w) (T := T) (s := s) (d := d)
+      (pc := pc) hS hK hpc hcol hk hd hw
+  have h2 : (encodeW q w ++ T).take 96 ++ le32 (p.side.opp).idx ++ (encodeW q w ++ T).drop 100
+      = encodeW { q with side := p.side.opp } w ++ T :=
+    encodeW_side q w T (p.side.opp)
+  rw [h1', h2]
+  have hpos : ({ q with side := p.side.opp } : Position) =
+      { p.play (.normal s d pr) with moveNumber := p.moveNumber } := by
+    simp only [q, Position.play, hpc, hnes]
+    rw [show ({ color := p.side, type := if pr = true then pc.type.promote else pc.type } : Piece) = pc
+      from hmv]
+  rw [hpos, encodeW_moveNumber]
+
 end Shogi.C.Proofs
