@@ -236,4 +236,9 @@ theorem mmFS_ev_histlen {K : Keys} {posBlock moveBlock n src dst mn : Nat} {M : 
       exact h2)
     (h64 := h64) (hread := hreadM)
 
+theorem take5_getD {Bmove : Block} (hBlen : 5 ≤ Bmove.length) {k : Nat} (hk : k < 5) :
+    (Bmove.take 5).getD k 0 = Bmove.getD k 0 := by
+  simp [List.getD_eq_getElem?_getD, List.getElem?_take, hk, show k < Bmove.length by omega,
+    List.getElem?_eq_getElem (show k < Bmove.length by omega)]
+
 end Shogi.C.Proofs
