@@ -432,4 +432,48 @@ theorem readBytes_mmT5HistPre_old_full {s : State} {M : Mem}
   rw [hhist, readBytes_encodeW_above hposFS hw' ho (by rw [hTlen]; omega),
     ← readBytes_encodeW_above hposM hw ho (by rw [hTlen]; omega)]
 
+/-- The three old-entry history read families at the post-call state, from the
+    input `FullRel`. -/
+theorem mmT5HistPre_old_families {s : State} {M : Mem} {K : Keys}
+    {posBlock dst cidx hl side mn nh qc tc : Nat} {p q : Position}
+    {w w' T hashBytes : List UInt8} {g : Game}
+    (hposFS : (mmT5FS' s posBlock dst side mn nh qc tc).mem posBlock =
+      some (encodeW q w' ++ T))
+    (hposM : M posBlock = some (encodeW p w ++ T))
+    (hFull : FullRel M posBlock K g)
+    (hw : w.length = 12) (hw' : w'.length = 12)
+    (hTlen : 114 + T.length = 41088)
+    (hhlen : hashBytes.length = 8) (hlt : hl < 4096) (hglen : g.history.length = hl) :
+    (∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes (mmT5HistPre (mmT5FS' s posBlock dst side mn nh qc tc) posBlock hl cidx
+          hashBytes).mem posBlock (Gen.off_history + 8 * j) 8 =
+        .ok (encodeLE 8 (Position.zobrist K (keyPos (g.history.get ⟨j, hj1⟩).key)))) ∧
+    (∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes (mmT5HistPre (mmT5FS' s posBlock dst side mn nh qc tc) posBlock hl cidx
+          hashBytes).mem posBlock (Gen.off_history_mover + j) 1 =
+        .ok (encodeLE 1 (moverByte (g.history.get ⟨j, hj1⟩).mover))) ∧
+    (∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes (mmT5HistPre (mmT5FS' s posBlock dst side mn nh qc tc) posBlock hl cidx
+          hashBytes).mem posBlock (Gen.off_history_check + j) 1 =
+        .ok (encodeLE 1 (if (g.history.get ⟨j, hj1⟩).check then 1 else 0))) := by
+  have h140 : Gen.off_history = 120 := rfl
+  have hMv : Gen.off_history_mover = 32888 := rfl
+  have hCk : Gen.off_history_check = 36984 := rfl
+  refine ⟨?_, ?_, ?_⟩
+  · intro j hj1 hj2
+    rw [h140]
+    rw [readBytes_mmT5HistPre_old_full hposFS hposM hw hw' hTlen hhlen hlt
+      (by omega) (by omega) (Or.inl (by omega)) (Or.inl (by omega))]
+    exact hFull.2.2.2.2.1 j hj1 hj2
+  · intro j hj1 hj2
+    rw [hMv]
+    rw [readBytes_mmT5HistPre_old_full hposFS hposM hw hw' hTlen hhlen hlt
+      (by omega) (by omega) (Or.inr (by omega)) (Or.inl (by omega))]
+    exact hFull.2.2.2.2.2.1 j hj1 hj2
+  · intro j hj1 hj2
+    rw [hCk]
+    rw [readBytes_mmT5HistPre_old_full hposFS hposM hw hw' hTlen hhlen hlt
+      (by omega) (by omega) (Or.inr (by omega)) (Or.inr (by omega))]
+    exact hFull.2.2.2.2.2.2 j hj1 hj2
+
 end Shogi.C.Proofs
