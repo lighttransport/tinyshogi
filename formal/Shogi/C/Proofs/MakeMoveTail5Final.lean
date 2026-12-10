@@ -550,5 +550,67 @@ theorem encodeW_set_piece {p : Position} {w T : List UInt8} {s : Square} {pc : P
     (fun c' => by intro e; exact hv (congrArg Piece.type (Option.some.inj e)))
     hd
 
+/-- A one-byte hand store at `81 + 7*c.idx + i.val` keeps the `encodeW` shape,
+    updating the spec hand slot `c, i` to `n`. -/
+theorem encode_set_hand (p : Position) (c : Color) (i : Fin 7) (n : Nat)
+    (hS : p.Shaped) (_hn : n < 256) :
+    encode { p with hands := p.hands.set c i n } =
+      (encode p).take (81 + 7 * c.idx + i.val) ++ [n.toUInt8] ++
+        (encode p).drop (81 + 7 * c.idx + i.val + 1) := by
+  have hci : c.idx < 2 := by cases c <;> decide
+  have hi : i.val < 7 := i.isLt
+  let o := 81 + 7 * c.idx + i.val
+  have ho' : o < (encode p).length := by
+    rw [encode_length]; omega
+  have hhand : ({ p with hands := p.hands.set c i n } : Position).hand = hupd p.hand c i n :=
+    hand_set p hS c i n
+  have hgoal : (encode p).take o ++ [n.toUInt8] ++ (encode p).drop (o + 1) =
+      encode { p with hands := p.hands.set c i n } := by
+    change wr1 (encode p) o n.toUInt8 = encode { p with hands := p.hands.set c i n }
+    rw [wr1_eq_set _ _ _ ho', encode_enc, enc_set_hand, encode_enc, hhand]
+    rfl
+  exact hgoal.symm
+
+/-- The same store at the `encodeW p w ++ T` level. -/
+theorem encodeW_hand {p : Position} {w T : List UInt8} {c : Color} {i : Fin 7} {n : Nat}
+    (hS : p.Shaped) (hn : n < 256) :
+    (encodeW p w ++ T).take (81 + 7 * c.idx + i.val) ++ [n.toUInt8] ++
+        (encodeW p w ++ T).drop (81 + 7 * c.idx + i.val + 1)
+      = encodeW { p with hands := p.hands.set c i n } w ++ T := by
+  have hci : c.idx < 2 := by cases c <;> decide
+  have hi : i.val < 7 := i.isLt
+  let o := 81 + 7 * c.idx + i.val
+  have ho100 : o < 100 := by omega
+  have hcore := encode_set_hand p c i n hS hn
+  have h1 : (encodeW p w ++ T).take o = (encode p).take o := by
+    rw [encodeW]
+    rw [List.take_append_of_le_length (by simp [encode_length]; omega)]
+    rw [List.take_append_of_le_length (by simp [encode_length]; omega)]
+    rw [List.take_append_of_le_length (by simp [encode_length]; omega)]
+    rw [List.take_take, Nat.min_eq_left (by omega)]
+  have h2 : (encodeW p w ++ T).drop (o + 1) =
+      ((encode p).drop (o + 1)).take (99 - o) ++ (w ++ ((encode p).drop 112 ++ T)) := by
+    rw [encodeW]
+    rw [List.drop_append_of_le_length (by simp [encode_length]; omega)]
+    rw [List.drop_append_of_le_length (by simp [encode_length]; omega)]
+    rw [List.drop_append_of_le_length (by simp [encode_length]; omega)]
+    rw [List.drop_take]
+    rw [show 100 - (o + 1) = 99 - o by omega]
+    simp [List.append_assoc]
+  have ht : (encode { p with hands := p.hands.set c i n }).take 100 =
+      (encode p).take o ++ [n.toUInt8] ++ ((encode p).drop (o + 1)).take (99 - o) := by
+    rw [hcore]
+    exact take_100_append_singleton _ _ _ _ (by rw [List.length_take, encode_length,
+      Nat.min_eq_left (by omega)]) (by omega)
+  have hd : (encode { p with hands := p.hands.set c i n }).drop 112 = (encode p).drop 112 := by
+    rw [hcore]
+    rw [List.drop_append, List.drop_eq_nil_of_le (by simp; omega), List.nil_append]
+    rw [List.length_append, List.length_take, encode_length, Nat.min_eq_left (by omega)]
+    simp only [List.length_cons, List.length_nil, Nat.zero_add]
+    rw [List.drop_drop]
+    have harith : o + 1 + (112 - (o + 1)) = 112 := by omega
+    rw [harith]
+  rw [h1, h2, encodeW, ht, hd]
+  simp [List.append_assoc]
 
 end Shogi.C.Proofs
