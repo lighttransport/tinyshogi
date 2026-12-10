@@ -496,4 +496,11 @@ theorem fullRel_readM {M : Mem} {posBlock : Nat} {K : Keys} {g : Game}
     rw [maxHistory]; omega] at h
   exact h
 
+/-- The Zobrist delta of a non-capturing, non-promoting normal move. -/
+theorem zobristDelta_nocap {K : Keys} {p : Position} {s d : Square} {pc : Piece}
+    (hpc : p.pieceAt s = some pc) (hd : p.pieceAt d = none) :
+    Position.zobristDelta K p (.normal s d false) =
+      Position.pieceKey K s (some pc) ^^^ Position.pieceKey K d (some ⟨p.side, pc.type⟩) ^^^ K.side := by
+  simp [Position.zobristDelta, hpc, hd]
+
 end Shogi.C.Proofs
