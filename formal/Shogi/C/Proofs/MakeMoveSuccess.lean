@@ -407,4 +407,24 @@ theorem mmPostHash_zobristIn {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Blo
     exact ⟨hn8197, hn8198, hn8199⟩
   exact ZobristIn.write_at h2 ⟨hn8197, hn8198, hn8199⟩
 
+/-- The allocator at the post-hash state hands out `n + 1` (the prologue
+    consumed `n`). -/
+theorem mmPostHash_allocAt {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {sv h g : Nat} (hfresh : Fresh M n) (h64n : n + 1 < 2 ^ 64) :
+    AllocAt (mmPostHash posBlock moveBlock n M Bmove sv h g).mem (n + 1) := by
+  have hn0 : n ≠ 0 := hfresh.2.1
+  have hmem : (mmPostHash posBlock moveBlock n M Bmove sv h g).mem =
+      (((M.upd 0 (encodeLE 8 (n + 1))).upd n (List.replicate 5 (0 : UInt8))).write n 0
+        (Bmove.take 5)) := by
+    simp [mmPostHash, mmTailStart2, mmTailStart, mmPrologueEnd, mmEntry]
+  have hn1 : n + 1 ≠ 0 := by omega
+  have hfree1 : M (n + 1) = none := hfresh.2.2 (n + 1) (by omega)
+  refine ⟨?_, hn1, h64n, ?_⟩
+  · rw [hmem]
+    rw [Mem.write_ne (x := 0) (Ne.symm hn0)]
+    simp [Mem.upd_ne (by omega : 0 ≠ n), Mem.upd_eq]
+  · rw [hmem]
+    rw [Mem.write_ne (x := n + 1) (by omega)]
+    simp [Mem.upd_ne (by omega : n + 1 ≠ 0), Mem.upd_ne (by omega : n + 1 ≠ n), hfree1]
+
 end Shogi.C.Proofs
