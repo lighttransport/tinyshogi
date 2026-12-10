@@ -407,4 +407,29 @@ theorem readBytes_wr1_above {m1 M : Mem} {b o n src : Nat} {B : List UInt8}
   simp only
   rw [wr1_length' hlen, if_pos hfit, if_pos hfit, wr1_drop_above hlen ho]
 
+/-- Old history entries read the same at the post-call state as in the input
+    memory (the counters block and the input block share the tail `T`). -/
+theorem readBytes_mmT5HistPre_old_full {s : State} {M : Mem}
+    {posBlock dst cidx hl side mn nh qc tc : Nat} {p q : Position}
+    {w w' T hashBytes : List UInt8} {o n : Nat}
+    (hposFS : (mmT5FS' s posBlock dst side mn nh qc tc).mem posBlock =
+      some (encodeW q w' ++ T))
+    (hposM : M posBlock = some (encodeW p w ++ T))
+    (hw : w.length = 12) (hw' : w'.length = 12)
+    (hTlen : 114 + T.length = 41088)
+    (hhlen : hashBytes.length = 8) (hlt : hl < 4096)
+    (ho : 114 ≤ o) (h1 : o + n ≤ 41080)
+    (h2 : o + n ≤ 120 + hl * 8 ∨ 120 + hl * 8 + 8 ≤ o)
+    (h3 : o + n ≤ 32888 + hl ∨ 32888 + hl + 1 ≤ o) :
+    readBytes (mmT5HistPre (mmT5FS' s posBlock dst side mn nh qc tc) posBlock hl cidx
+        hashBytes).mem posBlock o n = readBytes M posBlock o n := by
+  have hBlenFS : 41088 ≤ (encodeW q w' ++ T).length := by
+    rw [List.length_append, encodeW_length q hw']; omega
+  have hhist : readBytes (mmT5HistPre (mmT5FS' s posBlock dst side mn nh qc tc) posBlock hl
+        cidx hashBytes).mem posBlock o n
+      = readBytes (mmT5FS' s posBlock dst side mn nh qc tc).mem posBlock o n :=
+    readBytes_mmT5HistPre_disjoint hposFS hBlenFS hhlen hlt (Or.inl h1) h2 h3
+  rw [hhist, readBytes_encodeW_above hposFS hw' ho (by rw [hTlen]; omega),
+    ← readBytes_encodeW_above hposM hw ho (by rw [hTlen]; omega)]
+
 end Shogi.C.Proofs
