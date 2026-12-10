@@ -360,4 +360,24 @@ theorem fid41_nocap_nopromote_game {K : Keys} {M : Mem} {posBlock moveBlock n : 
     hmn' hh' hglen hlen hhist hmover hcheck hhist_new hmover_new hcheck_new hlt
   exact ⟨sF, hex, by rw [hg'']; exact hrel⟩
 
+/-- All the history-prefix facts the final `FullRel` packaging needs, from the
+    counters block with the *same* tail. -/
+theorem mmT5HistPre_facts {s : State} {posBlock hl cidx : Nat} {q' : Position}
+    {w' T : List UInt8} {nhR : Nat}
+    (hpos : s.mem posBlock = some (encodeW q' w' ++ T)) (hw' : w'.length = 12)
+    (hTlen : 114 + T.length = 41088) (hlt : hl < 4096) :
+    readBytes (mmT5HistPre s posBlock hl cidx (encodeLE 8 nhR)).mem posBlock 41080 8 =
+        .ok (encodeLE 8 (hl + 1)) ∧
+      readBytes (mmT5HistPre s posBlock hl cidx (encodeLE 8 nhR)).mem posBlock
+          (120 + hl * 8) 8 = .ok (encodeLE 8 nhR) ∧
+      readBytes (mmT5HistPre s posBlock hl cidx (encodeLE 8 nhR)).mem posBlock
+          (32888 + hl) 1 = .ok (encodeLE (IntTy.u8).bytes cidx) := by
+  have hhlen : (encodeLE 8 nhR).length = 8 := by simp [encodeLE]
+  have hBlen : 41088 ≤ (encodeW q' w' ++ T).length := by
+    rw [List.length_append, encodeW_length q' hw']; omega
+  refine ⟨?_, ?_, ?_⟩
+  · exact readBytes_mmT5HistPre_histlen hpos hBlen hhlen hlt
+  · exact readBytes_mmT5HistPre_hash_new hpos hBlen hhlen hlt
+  · exact readBytes_mmT5HistPre_mover_new hpos hBlen hhlen hlt
+
 end Shogi.C.Proofs
