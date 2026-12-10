@@ -380,4 +380,31 @@ theorem mmT5HistPre_facts {s : State} {posBlock hl cidx : Nat} {q' : Position}
   · exact readBytes_mmT5HistPre_hash_new hpos hBlen hhlen hlt
   · exact readBytes_mmT5HistPre_mover_new hpos hBlen hhlen hlt
 
+theorem wr1_length' {B : List UInt8} {src : Nat} {b : UInt8} (h : src < B.length) :
+    (wr1 B src b).length = B.length := by
+  unfold wr1
+  rw [List.length_append, List.length_append, List.length_singleton,
+    List.length_take, List.length_drop, Nat.min_eq_left (by omega)]
+  omega
+
+theorem wr1_drop_above {B : List UInt8} {src o : Nat} (h : src < B.length) (ho : src + 1 ≤ o) :
+    (wr1 B src (0 : UInt8)).drop o = B.drop o := by
+  unfold wr1
+  have hX : (B.take src ++ [(0 : UInt8)]).length = src + 1 := by
+    rw [List.length_append, List.length_take, Nat.min_eq_left (by omega)]
+    simp
+  rw [List.drop_append, List.drop_eq_nil_of_le (by rw [hX]; exact ho)]
+  rw [List.nil_append, List.drop_drop]
+  congr 1
+  omega
+
+/-- A read above the `wr1` origin byte is the same as on the unmodified block. -/
+theorem readBytes_wr1_above {m1 M : Mem} {b o n src : Nat} {B : List UInt8}
+    (h1 : m1 b = some (wr1 B src (0 : UInt8))) (hM : M b = some B)
+    (hlen : src < B.length) (ho : src + 1 ≤ o) (hfit : o + n ≤ B.length) :
+    readBytes m1 b o n = readBytes M b o n := by
+  rw [MiniC.readBytes.eq_def, h1, MiniC.readBytes.eq_def, hM]
+  simp only
+  rw [wr1_length' hlen, if_pos hfit, if_pos hfit, wr1_drop_above hlen ho]
+
 end Shogi.C.Proofs
