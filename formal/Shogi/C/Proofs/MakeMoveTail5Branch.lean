@@ -226,4 +226,21 @@ theorem ev_load_mn_branch2 {s sB : State} {posBlock hand src : Nat} {p : Positio
     EvE Gen.prog sB (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (.int IntTy.u32 p.moveNumber) :=
   ev_load_u32_branch2 hBmem hl0 handb srcb hpos hTlen (by omega) (by omega) hread hmn32
 
+/-- The whole `mmTail`: side read, `is_drop`, `next_hash`, then the branch. -/
+theorem exec_mmTail_all {s : State} {sv : Nat} {moveBlock : Nat} {Bmove : Block}
+    {r : Outcome} {sF : State}
+    (hside : EvE Gen.prog s (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 sv))
+    (hl1 : s.locals 1 = some (posPtr' moveBlock))
+    (hmove : s.mem moveBlock = some Bmove) (hlen : 1 ≤ Bmove.length)
+    (hrest : ExS Gen.prog
+      { { s with locals := s.locals.upd 5 (u32 sv) } with
+        locals := ({ s with locals := s.locals.upd 5 (u32 sv) }).locals.upd 6
+          (u8 (if (Bmove.getD 0 0).toNat = 255 then 1 else 0)) } mmTail3 r sF) :
+    ExS Gen.prog s mmTail r sF := by
+  apply exec_mmTail_side (sv := sv) hside
+  apply exec_mmTail2 (moveBlock := moveBlock) (Bmove := Bmove) (hlen := hlen)
+  · simp [Locals.upd]; exact hl1
+  · simpa using hmove
+  · simpa using hrest
+
 end Shogi.C.Proofs
