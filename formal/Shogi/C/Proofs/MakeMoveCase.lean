@@ -503,4 +503,16 @@ theorem zobristDelta_nocap {K : Keys} {p : Position} {s d : Square} {pc : Piece}
       Position.pieceKey K s (some pc) ^^^ Position.pieceKey K d (some ⟨p.side, pc.type⟩) ^^^ K.side := by
   simp [Position.zobristDelta, hpc, hd]
 
+theorem zobrist_play_nocap {K : Keys} {p : Position} {s d : Square} {pc : Piece}
+    (hS : p.Shaped) (hmat : p.materialOk = true)
+    (hpc : p.pieceAt s = some pc) (hcol : pc.color = p.side) (hd : p.pieceAt d = none)
+    (hnsd : s ≠ d) :
+    Position.zobrist K (p.play (.normal s d false)) =
+      Position.zobrist K p ^^^ Position.pieceKey K s (some pc) ^^^
+        Position.pieceKey K d (some ⟨p.side, pc.type⟩) ^^^ K.side := by
+  rw [Position.zobrist_play_normal K p hS hmat hpc hcol hnsd
+    (fun hq _ => by rw [hd] at hq; cases hq),
+    zobristDelta_nocap hpc hd]
+  simp only [Nat.xor_assoc]
+
 end Shogi.C.Proofs
