@@ -14,3 +14,4 @@ import Shogi.C.Proofs.MakeMoveTail5Tail3
 import Shogi.C.Proofs.MakeMoveTail5Final
 import Shogi.C.Proofs.MakeMoveTail5King
 import Shogi.C.Proofs.MakeMoveTail5Blocks
+import Shogi.C.Proofs.MakeMoveTail5Call
