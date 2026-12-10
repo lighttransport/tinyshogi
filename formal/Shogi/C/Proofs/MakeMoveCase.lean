@@ -262,4 +262,50 @@ theorem mmT5HistPre_length {s : State} {posBlock hl cidx : Nat} {hashBytes B : B
     exact write_some2 posBlock (32888 + hl) (encodeLE (IntTy.u8).bytes cidx) hb2
   · rw [hlen2 hfit3, hlenB2, hlenB1]
 
+/-- The nocap-nopromote fid 41 capstone, given the history facts at the
+    post-call state. -/
+theorem fid41_nocap_nopromote_of_hist {K : Keys} {M : Mem} {posBlock moveBlock n : Nat}
+    {Bmove : Block} {q' : Position} {w' T : List UInt8} {g : Game} {e : Entry}
+    {hl b sv : Nat} {sc : State}
+    (hFull : FullRel M posBlock K g)
+    (hposM : M posBlock = some (encodeW q' w' ++ T))
+    (hmove : M moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hmove0 : moveBlock ≠ 0) (hpos0 : posBlock ≠ 0) (hpn : posBlock ≠ n)
+    (hfresh : Fresh M n) (h64 : n < 2 ^ 64)
+    (hcond : EvE Gen.prog (mmPrologueEnd posBlock moveBlock n M Bmove) makeMoveEarlyCond
+      (boolVal false))
+    (hside : EvE Gen.prog (mmPrologueEnd posBlock moveBlock n M Bmove)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 sv))
+    (htail : ExS Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove sv) mmTail3
+      (.ret (some true8)) (mmT5Final sc posBlock hl b))
+    (hpos : sc.mem posBlock = some (encodeW q' w' ++ T))
+    (hBl : (encodeW q' w' ++ T).length = 41088)
+    (hw' : w'.length = 12)
+    (hwdef : w' = encodeLE 4 q'.moveNumber ++ encodeLE 8 (Position.zobrist K q'))
+    (hmn' : q'.moveNumber < 2 ^ 32) (hh' : Position.zobrist K q' < 2 ^ 64)
+    (hglen : g.history.length = hl)
+    (hlen : readBytes sc.mem posBlock Gen.off_history_length 8 = .ok (encodeLE 8 (hl + 1)))
+    (hhist : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sc.mem posBlock (Gen.off_history + 8 * j) 8 =
+        .ok (encodeLE 8 (Position.zobrist K (keyPos (g.history.get ⟨j, hj1⟩).key))))
+    (hmover : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sc.mem posBlock (Gen.off_history_mover + j) 1 =
+        .ok (encodeLE 1 (moverByte (g.history.get ⟨j, hj1⟩).mover)))
+    (hcheck : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sc.mem posBlock (Gen.off_history_check + j) 1 =
+        .ok (encodeLE 1 (if (g.history.get ⟨j, hj1⟩).check then 1 else 0)))
+    (hhist_new : readBytes sc.mem posBlock (Gen.off_history + 8 * hl) 8 =
+        .ok (encodeLE 8 (Position.zobrist K (keyPos e.key))))
+    (hmover_new : readBytes sc.mem posBlock (Gen.off_history_mover + hl) 1 =
+        .ok (encodeLE 1 (moverByte e.mover)))
+    (hcheck_new : e.check = (b != 0)) (hlt : hl < 4096) :
+    ∃ sF, ExS Gen.prog (mmEntry posBlock moveBlock M) Gen.shogi_make_move_internal.body
+      (.ret (some (u8 1))) sF ∧ FullRel sF.mem posBlock K ⟨q', g.history ++ [e]⟩ := by
+  exact make_move_success_of_tail (K := K)
+    (B := encodeW q' w' ++ T) (p := q') (w := w') (T := T)
+    (sc := sc) (hl := hl) (b := b) (sv := sv) (g := g) (e := e)
+    hmove hBlen hmove0 hpos0 hpn hfresh h64 hcond hside htail
+    hpos hBl rfl hw' hwdef hmn' hh' hglen hlen hhist hmover hcheck hhist_new hmover_new
+    hcheck_new hlt
+
 end Shogi.C.Proofs
