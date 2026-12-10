@@ -273,4 +273,103 @@ theorem mmT5FS'_encodeW_cap {s : State} {posBlock dst cidx side mn nh qc tc : Na
   change ((M2.write posBlock 100 (encodeLE 4 (mn + 1))).write posBlock 104 (encodeLE 8 nh)) posBlock = _
   rw [h5, htake]
 
+theorem mmT5FS'_encodeW_nocap {s : State} {posBlock dst cidx side mn nh qc tc : Nat}
+    {p : Position} {w T : List UInt8}
+    {src d : Square} {pc : Piece} {pr : Bool}
+    (hblk : s.mem posBlock = some (wr1 (encodeW p w ++ T) src.val 0))
+    (hS : p.Shaped) (hpc : p.pieceAt src = some pc) (hne : p.pieceAt d = none)
+    (hk : (movedPiece p.side pc pr).type ≠ .king)
+    (hdk : ∀ c', p.pieceAt d ≠ some ⟨c', .king⟩) (hnsd : src ≠ d)
+    (hqc : qc = (pieceByte (some (movedPiece p.side pc pr))).toNat)
+    (hdst : dst = d.val) (hside : side = p.side.idx) (hw : w.length = 12) :
+    ∃ T', (mmT5FS' s posBlock dst side mn nh qc tc).mem posBlock =
+      some (encodeW (p.play (.normal src d pr))
+        (encodeLE 4 (mn + 1) ++ encodeLE 8 nh) ++ T') := by
+  let B : List UInt8 := encodeW p w ++ T
+  let pb : UInt8 := pieceByte (some (movedPiece p.side pc pr))
+  have hqc' : qc = pb.toNat := hqc
+  let M1 : Mem := s.mem.write posBlock dst (encodeLE 1 qc)
+  let M2 : Mem := M1.write posBlock 96 (encodeLE 4 (side ^^^ 1))
+  have h1 : M1 posBlock = some (wr1 (wr1 B src.val 0) d.val pb) := by
+    change (s.mem.write posBlock dst (encodeLE 1 qc)) posBlock = _
+    rw [write_some2 posBlock dst _ hblk, hqc', encodeLE_one_u8, hdst]
+    rfl
+  have hside' : side ^^^ 1 = p.side.opp.idx := by
+    rw [hside, side_opp_idx]
+  have h2 : M2 posBlock = some ((wr1 (wr1 B src.val 0) d.val pb).take 96 ++
+      le32 (p.side.opp).idx ++ (wr1 (wr1 B src.val 0) d.val pb).drop 100) := by
+    change (M1.write posBlock 96 (encodeLE 4 (side ^^^ 1))) posBlock = _
+    rw [write_some2 posBlock 96 _ h1, encodeLE_len4]
+    rw [show (96 + 4 : Nat) = 100 by rfl, hside', le32_eq_encodeLE]
+  have h3 : M2 posBlock = some (encodeW (p.play (.normal src d pr)) w ++ T) := by
+    rw [h2]
+    exact congrArg some (encodeW_play_normal_nocap (p := p) (w := w) (T := T) (s := src) (d := d)
+      (pc := pc) (pr := pr) hS.1 hpc hk hne hdk hnsd)
+  obtain ⟨T1, h4⟩ := write_encodeW_mn (M := M2) h3 hw (mn + 1)
+  have hw1 : (encodeLE 4 (mn + 1) ++ w.drop 4).length = 12 := by
+    rw [List.length_append, encodeLE_len4, List.length_drop, hw]
+  obtain ⟨T2, h5⟩ := write_encodeW_hash (M := M2.write posBlock 100 (encodeLE 4 (mn + 1))) h4 hw1 nh
+  have htake : (encodeLE 4 (mn + 1) ++ w.drop 4).take 4 = encodeLE 4 (mn + 1) := by
+    rw [List.take_append_of_le_length (l₁ := encodeLE 4 (mn + 1)) (i := 4)
+      (by simp [encodeLE_len4])]
+    exact List.take_of_length_le (by simp [encodeLE_len4])
+  refine ⟨T2, ?_⟩
+  change ((M2.write posBlock 100 (encodeLE 4 (mn + 1))).write posBlock 104 (encodeLE 8 nh)) posBlock = _
+  rw [h5, htake]
+
+theorem mmT5FS_encodeW_king {s : State} {posBlock dst cidx side mn nh qc tc : Nat}
+    {p : Position} {w T : List UInt8}
+    {src d : Square} {pc : Piece} {pr : Bool}
+    (hblk : s.mem posBlock = some (wr1 (encodeW p w ++ T) src.val 0))
+    (hS : p.Shaped) (hK : KingsUnique p) (hpc : p.pieceAt src = some pc) (hne : p.pieceAt d = none)
+    (hcol : pc.color = p.side) (hk : pc.type = .king)
+    (hdk : ∀ c', p.pieceAt d ≠ some ⟨c', .king⟩)
+    (hqc : qc = (pieceByte (some pc)).toNat)
+    (hdst : dst = d.val) (hcidx : cidx = pc.color.idx) (hside : side = p.side.idx)
+    (hw : w.length = 12) :
+    ∃ T', (mmT5FS s posBlock dst cidx side mn nh qc tc).mem posBlock =
+      some (encodeW (p.play (.normal src d pr))
+        (encodeLE 4 (mn + 1) ++ encodeLE 8 nh) ++ T') := by
+  let B : List UInt8 := encodeW p w ++ T
+  let pb : UInt8 := pieceByte (some pc)
+  have hqc' : qc = pb.toNat := hqc
+  let M1 : Mem := s.mem.write posBlock dst (encodeLE 1 qc)
+  let M2 : Mem := M1.write posBlock (112 + cidx) (encodeLE 1 dst)
+  let M3 : Mem := M2.write posBlock 96 (encodeLE 4 (side ^^^ 1))
+  have h1 : M1 posBlock = some (wr1 (wr1 B src.val 0) d.val pb) := by
+    change (s.mem.write posBlock dst (encodeLE 1 qc)) posBlock = _
+    rw [write_some2 posBlock dst _ hblk, hqc', encodeLE_one_u8, hdst]
+    rfl
+  have h2 : M2 posBlock = some (wr1 (wr1 (wr1 B src.val 0) d.val pb)
+      (112 + pc.color.idx) d.val.toUInt8) := by
+    change (M1.write posBlock (112 + cidx) (encodeLE 1 dst)) posBlock = _
+    rw [write_some2 posBlock (112 + cidx) _ h1, hcidx, hdst]
+    have hlen1 : (encodeLE 1 d.val).length = 1 := by simp [encodeLE]
+    rw [hlen1, encodeLE_one_toUInt8 _ (by omega)]
+    rfl
+  have hside' : side ^^^ 1 = p.side.opp.idx := by
+    rw [hside, side_opp_idx]
+  have h3 : M3 posBlock = some
+      ((wr1 (wr1 (wr1 B src.val 0) d.val pb) (112 + pc.color.idx) d.val.toUInt8).take 96 ++
+        le32 (p.side.opp).idx ++
+        (wr1 (wr1 (wr1 B src.val 0) d.val pb) (112 + pc.color.idx) d.val.toUInt8).drop 100) := by
+    change (M2.write posBlock 96 (encodeLE 4 (side ^^^ 1))) posBlock = _
+    rw [write_some2 posBlock 96 _ h2, encodeLE_len4]
+    rw [show (96 + 4 : Nat) = 100 by rfl, hside', le32_eq_encodeLE]
+  have h4 : M3 posBlock = some (encodeW (p.play (.normal src d pr)) w ++ T) := by
+    rw [h3]
+    exact congrArg some (encodeW_play_normal_king (p := p) (w := w) (T := T) (s := src) (d := d)
+      (pc := pc) (pr := pr) hS hK hpc hcol hk hdk hne hw)
+  obtain ⟨T1, h5⟩ := write_encodeW_mn (M := M3) h4 hw (mn + 1)
+  have hw1 : (encodeLE 4 (mn + 1) ++ w.drop 4).length = 12 := by
+    rw [List.length_append, encodeLE_len4, List.length_drop, hw]
+  obtain ⟨T2, h6⟩ := write_encodeW_hash (M := M3.write posBlock 100 (encodeLE 4 (mn + 1))) h5 hw1 nh
+  have htake : (encodeLE 4 (mn + 1) ++ w.drop 4).take 4 = encodeLE 4 (mn + 1) := by
+    rw [List.take_append_of_le_length (l₁ := encodeLE 4 (mn + 1)) (i := 4)
+      (by simp [encodeLE_len4])]
+    exact List.take_of_length_le (by simp [encodeLE_len4])
+  refine ⟨T2, ?_⟩
+  change ((M3.write posBlock 100 (encodeLE 4 (mn + 1))).write posBlock 104 (encodeLE 8 nh)) posBlock = _
+  rw [h6, htake]
+
 end Shogi.C.Proofs
