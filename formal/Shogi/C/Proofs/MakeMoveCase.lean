@@ -225,4 +225,41 @@ theorem exec_mmTail3_nocap_nopromote_call {K : Keys} {M : Mem}
     hhashS hglobS hhS hgS hcall hmem hl0c h41c hroc h43 (by split <;> omega)
   exact ⟨sc, Tp, htail, by rw [hmem]; exact hposPre⟩
 
+/-- The history prefix preserves the live block's length. -/
+theorem mmT5HistPre_length {s : State} {posBlock hl cidx : Nat} {hashBytes B : Block}
+    (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
+    (hhlen : hashBytes.length = 8) (hlt : hl < 4096) :
+    ∃ B', (mmT5HistPre s posBlock hl cidx hashBytes).mem posBlock = some B' ∧
+      B'.length = B.length := by
+  have hlen8 : (encodeLE 8 (hl + 1)).length = 8 := by simp [encodeLE]
+  have hlenm : (encodeLE (IntTy.u8).bytes cidx).length = 1 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u8]
+  let B1 : Block := B.take 41080 ++ encodeLE 8 (hl + 1) ++
+    B.drop (41080 + (encodeLE 8 (hl + 1)).length)
+  let B2 : Block := B1.take (120 + hl * 8) ++ hashBytes ++
+    B1.drop (120 + hl * 8 + hashBytes.length)
+  have hb1 : (mmT5HistLenState s posBlock hl).mem posBlock = some B1 := by
+    show (s.mem.write posBlock 41080 (encodeLE 8 (hl + 1))) posBlock = some B1
+    rw [write_some2 posBlock 41080 (encodeLE 8 (hl + 1)) hpos]
+  have hlenB1 : B1.length = B.length := by
+    rw [show B1 = B.take 41080 ++ encodeLE 8 (hl + 1) ++
+      B.drop (41080 + (encodeLE 8 (hl + 1)).length) from rfl]
+    exact hlen2 (by rw [hlen8]; omega)
+  have hfit2 : 120 + hl * 8 + hashBytes.length ≤ B1.length := by rw [hlenB1]; omega
+  have hb2 : ((mmT5HistLenState s posBlock hl).mem.write posBlock (120 + hl * 8) hashBytes)
+      posBlock = some B2 := by
+    rw [write_some2 posBlock (120 + hl * 8) hashBytes hb1]
+  have hlenB2 : B2.length = B1.length := by
+    rw [show B2 = B1.take (120 + hl * 8) ++ hashBytes ++
+      B1.drop (120 + hl * 8 + hashBytes.length) from rfl]
+    exact hlen2 hfit2
+  have hfit3 : 32888 + hl + (encodeLE (IntTy.u8).bytes cidx).length ≤ B2.length := by
+    rw [hlenm, hlenB2, hlenB1]; omega
+  refine ⟨B2.take (32888 + hl) ++ (encodeLE (IntTy.u8).bytes cidx) ++
+      B2.drop (32888 + hl + (encodeLE (IntTy.u8).bytes cidx).length), ?_, ?_⟩
+  · show (((mmT5HistLenState s posBlock hl).mem.write posBlock (120 + hl * 8) hashBytes).write
+      posBlock (32888 + hl) (encodeLE (IntTy.u8).bytes cidx)) posBlock = _
+    exact write_some2 posBlock (32888 + hl) (encodeLE (IntTy.u8).bytes cidx) hb2
+  · rw [hlen2 hfit3, hlenB2, hlenB1]
+
 end Shogi.C.Proofs
