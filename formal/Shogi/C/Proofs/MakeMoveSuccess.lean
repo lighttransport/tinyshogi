@@ -427,4 +427,66 @@ theorem mmPostHash_allocAt {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block
     rw [Mem.write_ne (x := n + 1) (by omega)]
     simp [Mem.upd_ne (by omega : n + 1 ≠ 0), Mem.upd_ne (by omega : n + 1 ≠ n), hfree1]
 
+/-- Reads outside the three history-prefix stores are unchanged. -/
+theorem readBytes_mmT5HistPre_disjoint {s : State} {posBlock hl cidx : Nat}
+    {hashBytes B : Block} {o n : Nat}
+    (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
+    (hhlen : hashBytes.length = 8) (hlt : hl < 4096)
+    (h1 : o + n ≤ 41080 ∨ 41088 ≤ o)
+    (h2 : o + n ≤ 120 + hl * 8 ∨ 120 + hl * 8 + 8 ≤ o)
+    (h3 : o + n ≤ 32888 + hl ∨ 32888 + hl + 1 ≤ o) :
+    readBytes (mmT5HistPre s posBlock hl cidx hashBytes).mem posBlock o n =
+      readBytes s.mem posBlock o n := by
+  have hlen8 : (encodeLE 8 (hl + 1)).length = 8 := by simp [encodeLE]
+  have hlenm : (encodeLE (IntTy.u8).bytes cidx).length = 1 := by
+    simp [encodeLE, IntTy.bytes, IntTy.u8]
+  have h1' : o + n ≤ 41080 ∨ 41080 + (encodeLE 8 (hl + 1)).length ≤ o := by
+    rcases h1 with h | h
+    · exact Or.inl h
+    · exact Or.inr (by rw [hlen8]; exact h)
+  have h2' : o + n ≤ 120 + hl * 8 ∨ 120 + hl * 8 + hashBytes.length ≤ o := by
+    rcases h2 with h | h
+    · exact Or.inl h
+    · exact Or.inr (by rw [hhlen]; exact h)
+  have h3' : o + n ≤ 32888 + hl ∨ 32888 + hl + (encodeLE (IntTy.u8).bytes cidx).length ≤ o := by
+    rcases h3 with h | h
+    · exact Or.inl h
+    · exact Or.inr (by rw [hlenm]; exact h)
+  let B1 : Block := B.take 41080 ++ encodeLE 8 (hl + 1) ++
+    B.drop (41080 + (encodeLE 8 (hl + 1)).length)
+  let B2 : Block := B1.take (120 + hl * 8) ++ hashBytes ++
+    B1.drop (120 + hl * 8 + hashBytes.length)
+  have hb1 : (mmT5HistLenState s posBlock hl).mem posBlock = some B1 := by
+    show (s.mem.write posBlock 41080 (encodeLE 8 (hl + 1))) posBlock = some B1
+    rw [write_some2 posBlock 41080 (encodeLE 8 (hl + 1)) hpos]
+  have hlenB1 : B1.length = B.length := by
+    rw [show B1 = B.take 41080 ++ encodeLE 8 (hl + 1) ++
+      B.drop (41080 + (encodeLE 8 (hl + 1)).length) from rfl]
+    exact hlen2 (by simp [encodeLE, IntTy.bytes, IntTy.u64]; omega)
+  have hfit2 : 120 + hl * 8 + hashBytes.length ≤ B1.length := by rw [hlenB1]; omega
+  have hb2 : ((mmT5HistLenState s posBlock hl).mem.write posBlock (120 + hl * 8) hashBytes)
+      posBlock = some B2 := by
+    rw [write_some2 posBlock (120 + hl * 8) hashBytes hb1]
+  have hlenB2 : B2.length = B1.length := by
+    rw [show B2 = B1.take (120 + hl * 8) ++ hashBytes ++
+      B1.drop (120 + hl * 8 + hashBytes.length) from rfl]
+    exact hlen2 hfit2
+  have hfit3 : 32888 + hl + (encodeLE (IntTy.u8).bytes cidx).length ≤ B2.length := by
+    rw [hlenm, hlenB2, hlenB1]; omega
+  have step3 : readBytes (((mmT5HistLenState s posBlock hl).mem.write posBlock (120 + hl * 8)
+        hashBytes).write posBlock (32888 + hl) (encodeLE (IntTy.u8).bytes cidx)) posBlock o n
+      = readBytes ((mmT5HistLenState s posBlock hl).mem.write posBlock (120 + hl * 8)
+        hashBytes) posBlock o n :=
+    readBytes_write_disjoint (hb := hb2) hfit3 h3'
+  have step2 : readBytes ((mmT5HistLenState s posBlock hl).mem.write posBlock (120 + hl * 8)
+        hashBytes) posBlock o n = readBytes (mmT5HistLenState s posBlock hl).mem posBlock o n :=
+    readBytes_write_disjoint (hb := hb1) hfit2 h2'
+  have step1 : readBytes (mmT5HistLenState s posBlock hl).mem posBlock o n
+      = readBytes s.mem posBlock o n :=
+    readBytes_write_disjoint (hb := hpos) (by simp [encodeLE, IntTy.bytes, IntTy.u64]; omega) h1'
+  show readBytes (((mmT5HistLenState s posBlock hl).mem.write posBlock (120 + hl * 8)
+        hashBytes).write posBlock (32888 + hl) (encodeLE (IntTy.u8).bytes cidx)) posBlock o n
+      = readBytes s.mem posBlock o n
+  rw [step3, step2, step1]
+
 end Shogi.C.Proofs
