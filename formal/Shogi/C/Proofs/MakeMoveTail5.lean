@@ -7867,4 +7867,23 @@ theorem encodeW_board_of_ne_king {p : Position} {w T : List UInt8} {d : Square}
   encodeW_board hS (kingByte_setSq hS (hv .black) (hd .black))
     (kingByte_setSq hS (hv .white) (hd .white))
 
+/-- Clearing a square that does not hold a king keeps the `encodeW` shape. -/
+theorem encodeW_clear {p : Position} {w T : List UInt8} {s : Square}
+    (hS : p.board.length = 81) (hd : ∀ c', p.pieceAt s ≠ some ⟨c', .king⟩) :
+    (encodeW p w ++ T).take s.val ++ [0] ++ (encodeW p w ++ T).drop (s.val + 1)
+      = encodeW { p with board := Position.setSq p.board s none } w ++ T := by
+  have h := encodeW_board_of_ne_king (p := p) (w := w) (T := T) (d := s) (v := none) hS
+    (fun c' => by simp) hd
+  simpa [pieceByte] using h
+
+/-- Setting a square to a non-king piece keeps the `encodeW` shape. -/
+theorem encodeW_set_piece {p : Position} {w T : List UInt8} {s : Square} {pc : Piece}
+    (hS : p.board.length = 81) (hv : pc.type ≠ .king)
+    (hd : ∀ c', p.pieceAt s ≠ some ⟨c', .king⟩) :
+    (encodeW p w ++ T).take s.val ++ [pieceByte (some pc)] ++ (encodeW p w ++ T).drop (s.val + 1)
+      = encodeW { p with board := Position.setSq p.board s (some pc) } w ++ T :=
+  encodeW_board_of_ne_king hS
+    (fun c' => by intro e; exact hv (congrArg Piece.type (Option.some.inj e)))
+    hd
+
 end Shogi.C.Proofs
