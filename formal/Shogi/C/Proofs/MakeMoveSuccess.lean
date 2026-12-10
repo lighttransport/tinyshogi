@@ -647,4 +647,32 @@ theorem readBytes_mmT5HistPre_old_of {s : State} {M : Mem} {posBlock dst cidx hl
   rw [readBytes_encodeW_above hposS hw ho (by omega),
     readBytes_encodeW_above hposM hw ho (by omega)]
 
+/-- Destruct a successful `Game.play`. -/
+theorem game_play_some {g g' : Game} {m : Move} (h : g.play m = some g') :
+    g.pos.moveNumber < Sfen.uintMax ∧ m ∈ g.pos.legalMoves ∧
+    g' = ⟨g.pos.play m, if g.history.length < maxHistory then
+      g.history ++ [⟨(g.pos.play m).key, some g.pos.side,
+        (g.pos.play m).inCheck (g.pos.play m).side⟩] else g.history⟩ := by
+  unfold Game.play at h
+  split at h
+  · cases h
+  · rename_i hcond
+    have hcf : (decide (g.pos.moveNumber ≥ Sfen.uintMax) ||
+        !g.pos.legalMoves.contains m) = false := by
+      cases hb : (decide (g.pos.moveNumber ≥ Sfen.uintMax) || !g.pos.legalMoves.contains m)
+      · rfl
+      · exact absurd hb hcond
+    rw [Bool.or_eq_false_iff] at hcf
+    have hmn : g.pos.moveNumber < Sfen.uintMax := by
+      have h1 : ¬ decide (g.pos.moveNumber ≥ Sfen.uintMax) = true := by
+        rw [hcf.1]; simp
+      rw [decide_eq_false_iff_not] at hcf
+      omega
+    have hmem : m ∈ g.pos.legalMoves := by
+      have h2 : g.pos.legalMoves.contains m = true := by
+        have : (!g.pos.legalMoves.contains m) = false := hcf.2
+        simpa using this
+      simpa using h2
+    exact ⟨hmn, hmem, (Option.some.inj h).symm⟩
+
 end Shogi.C.Proofs
