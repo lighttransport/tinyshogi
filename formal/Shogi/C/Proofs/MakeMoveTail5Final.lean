@@ -576,7 +576,7 @@ theorem encodeW_hand {p : Position} {w T : List UInt8} {c : Color} {i : Fin 7} {
     (hS : p.Shaped) (hn : n < 256) :
     (encodeW p w ++ T).take (81 + 7 * c.idx + i.val) ++ [n.toUInt8] ++
         (encodeW p w ++ T).drop (81 + 7 * c.idx + i.val + 1)
-      = encodeW { p with hands := p.hands.set c i n } w ++ T := by
+      = encodeW ({ p with hands := p.hands.set c i n } : Position) w ++ T := by
   have hci : c.idx < 2 := by cases c <;> decide
   have hi : i.val < 7 := i.isLt
   let o := 81 + 7 * c.idx + i.val
@@ -664,5 +664,31 @@ theorem encodeW_play_normal_nocap_nopromote {p : Position} {w T : List UInt8}
     simp only [p1, p2, Position.play, hpc, hnes, movedPiece]
   rw [hpos]
   rfl
+
+/-- The branch block of a capturing normal move: the hand byte store followed by
+    the `src` clear keep the `encodeW` shape. -/
+theorem encodeW_hand_clear {p : Position} {w T : List UInt8} {c : Color} {i : Fin 7}
+    {n : Nat} {s : Square}
+    (hS : p.Shaped) (hn : n < 256) (hs : ∀ c', p.pieceAt s ≠ some ⟨c', .king⟩) :
+    wr1 (wr1 (encodeW p w ++ T) (81 + 7 * c.idx + i.val) n.toUInt8) s.val 0
+      = encodeW ({ p with hands := p.hands.set c i n, board := Position.setSq p.board s none }
+          : Position) w ++ T := by
+  have h1 : wr1 (encodeW p w ++ T) (81 + 7 * c.idx + i.val) n.toUInt8
+      = encodeW ({ p with hands := p.hands.set c i n } : Position) w ++ T := by
+    simpa [wr1] using
+      encodeW_hand (p := p) (w := w) (T := T) (c := c) (i := i) (n := n) hS hn
+  have hS' : ({ p with hands := p.hands.set c i n } : Position).board.length = 81 := by
+    simpa using hS.1
+  have hs' : ∀ c', ({ p with hands := p.hands.set c i n } : Position).pieceAt s
+      ≠ some ⟨c', .king⟩ := by
+    intro c' h
+    exact hs c' (by simpa [Position.pieceAt] using h)
+  have h2 : wr1 (encodeW { p with hands := p.hands.set c i n } w ++ T) s.val 0
+      = encodeW ({ p with hands := p.hands.set c i n, board := Position.setSq p.board s none }
+          : Position) w ++ T := by
+    simpa [wr1] using
+      encodeW_clear (p := { p with hands := p.hands.set c i n }) (w := w) (T := T)
+        (s := s) hS' hs'
+  rw [h1, h2]
 
 end Shogi.C.Proofs
