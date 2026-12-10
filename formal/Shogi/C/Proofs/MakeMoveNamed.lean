@@ -100,4 +100,140 @@ theorem mmFS_encodeW_nocap {K : Keys} {posBlock moveBlock n src dst mn : Nat} {M
     (by simpa [movedPiece] using hnking)
     (fun c' e => by rw [hpd] at e; cases e) hnsd hqc rfl (by rw [hcol]) hw
 
+/-- The move-number store keeps the *same* tail. -/
+theorem write_encodeW_mn_T {M : Mem} {posBlock : Nat} {p : Position} {w T : List UInt8}
+    (h : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12) (mn : Nat) :
+    (M.write posBlock 100 (encodeLE 4 mn)) posBlock =
+      some (encodeW p (encodeLE 4 mn ++ w.drop 4) ++ T) := by
+  rw [write_some2 posBlock 100 _ h, encodeLE_len4]
+  simp [encodeW, encode_length, hw, List.drop_append, List.length_take, List.length_drop,
+    List.append_assoc]
+
+/-- The hash store keeps the *same* tail. -/
+theorem write_encodeW_hash_T {M : Mem} {posBlock : Nat} {p : Position} {w T : List UInt8}
+    (h : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12) (hash : Nat) :
+    (M.write posBlock 104 (encodeLE 8 hash)) posBlock =
+      some (encodeW p (w.take 4 ++ encodeLE 8 hash) ++ T) := by
+  rw [write_some2 posBlock 104 _ h, encodeLE_len8]
+  have hA : ((encode p).take 100).length = 100 := by
+    rw [List.length_take, encode_length, Nat.min_eq_left (by omega)]
+  have hB : (encodeW p w ++ T) = ((encode p).take 100 ++ w) ++ ((encode p).drop 112 ++ T) := by
+    rw [encodeW, List.append_assoc]
+  rw [hB]
+  rw [take_mid (A := (encode p).take 100) (w := w) (D := (encode p).drop 112 ++ T) 100 104
+    hA (by omega) (by omega)]
+  rw [drop_mid (A := (encode p).take 100) (w := w) (D := (encode p).drop 112 ++ T) 100 112
+    hA (by omega) (by omega)]
+  rw [show 104 - 100 = 4 by omega, show 112 - 100 = 12 by omega,
+    show 12 = w.length by omega, List.drop_length, List.nil_append]
+  simp only [encodeW, List.append_assoc]
+
+/-- `mmFS` block after the non-capturing, non-promoting branch, with the same
+    tail `T`. -/
+theorem mmFS_encodeW_nocap_T {K : Keys} {posBlock moveBlock n src dst mn : Nat} {M : Mem}
+    {Bmove : Block} {p : Position} {w T : List UInt8} {sv nh h g : Nat} {q : Piece}
+    (hposM : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12)
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hS : p.Shaped) (hpc : p.pieceAt ⟨src, hsrc81⟩ = some q)
+    (hpd : p.pieceAt ⟨dst, hdst81⟩ = none)
+    (hcol : q.color = p.side) (hnking : q.type ≠ .king)
+    (hnsd : (⟨src, hsrc81⟩ : Square) ≠ ⟨dst, hdst81⟩)
+    (hqc : q.code = (pieceByte (some (movedPiece p.side q false))).toNat)
+    (hfresh : Fresh M n) (hBmove : M moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length) :
+    (mmFS posBlock moveBlock n src dst mn M Bmove (q.color.idx)
+        ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+          K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩) q h g).mem posBlock =
+      some (encodeW (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
+        (encodeLE 4 (mn + 1) ++ encodeLE 8
+          ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+            K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)) ++ T) := by
+  have hposSP : (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g).mem posBlock =
+      some (encodeW p w ++ T) := by
+    rw [mmPostHash_mem]
+    have hpos0 := mmPrologueEnd_posBlock_ne_zero hfresh hposM hw
+    have hpn := mmPrologueEnd_posBlock_ne_n hfresh hposM
+    rw [mmPrologueEnd_mem_pos hpos0 hpn]; exact hposM
+  let B : List UInt8 := encodeW p w ++ T
+  let pb : UInt8 := pieceByte (some (movedPiece p.side q false))
+  have hqc' : q.code = pb.toNat := hqc
+  let M1 : Mem := (mmBranch posBlock moveBlock n src M Bmove (q.color.idx) q h g).mem.write
+    posBlock dst (encodeLE 1 q.code)
+  let M2 : Mem := M1.write posBlock 96 (encodeLE 4 ((q.color.idx) ^^^ 1))
+  have h1 : M1 posBlock = some (wr1 (wr1 B src 0) dst pb) := by
+    show ((mmBranch posBlock moveBlock n src M Bmove (q.color.idx) q h g).mem.write posBlock dst
+      (encodeLE 1 q.code)) posBlock = _
+    rw [write_some2 posBlock dst _ (mmBranch_mem_posBlock hposSP), hqc', encodeLE_one_u8]
+    rfl
+  have hside' : (q.color.idx) ^^^ 1 = p.side.opp.idx := by
+    rw [show q.color.idx = p.side.idx by rw [hcol], side_opp_idx]
+  have h2 : M2 posBlock = some ((wr1 (wr1 B src 0) dst pb).take 96 ++
+      le32 (p.side.opp).idx ++ (wr1 (wr1 B src 0) dst pb).drop 100) := by
+    change (M1.write posBlock 96 (encodeLE 4 ((q.color.idx) ^^^ 1))) posBlock = _
+    rw [write_some2 posBlock 96 _ h1, encodeLE_len4]
+    rw [show (96 + 4 : Nat) = 100 by rfl, hside', le32_eq_encodeLE]
+  have h3 : M2 posBlock = some (encodeW (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
+      w ++ T) := by
+    rw [h2]
+    exact congrArg some (encodeW_play_normal_nocap (p := p) (w := w) (T := T)
+      (s := ⟨src, hsrc81⟩) (d := ⟨dst, hdst81⟩) (pc := q) (pr := false) hS.1 hpc
+      (by simpa [movedPiece] using hnking) hpd
+      (fun c' e => by rw [hpd] at e; cases e) hnsd)
+  have h4 := write_encodeW_mn_T (M := M2) h3 hw (mn + 1)
+  have hw1 : (encodeLE 4 (mn + 1) ++ w.drop 4).length = 12 := by
+    rw [List.length_append, encodeLE_len4, List.length_drop, hw]
+  have h5 := write_encodeW_hash_T (M := M2.write posBlock 100 (encodeLE 4 (mn + 1))) h4 hw1
+    (((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+      K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩))
+  have htake : (encodeLE 4 (mn + 1) ++ w.drop 4).take 4 = encodeLE 4 (mn + 1) := by
+    rw [List.take_append_of_le_length (l₁ := encodeLE 4 (mn + 1)) (i := 4)
+      (by simp [encodeLE_len4])]
+    exact List.take_of_length_le (by simp [encodeLE_len4])
+  show (mmT5FS' (mmBranch posBlock moveBlock n src M Bmove (q.color.idx) q h g) posBlock dst
+      (q.color.idx) mn _ q.code q.type.code).mem posBlock = _
+  change ((M2.write posBlock 100 (encodeLE 4 (mn + 1))).write posBlock 104
+    (encodeLE 8 (((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+      K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)))) posBlock = _
+  rw [h5, htake]
+
+
+/-- The history-length load at 41080 after the non-capturing branch + counters. -/
+theorem mmFS_ev_histlen {K : Keys} {posBlock moveBlock n src dst mn : Nat} {M : Mem}
+    {Bmove : Block} {p : Position} {w T : List UInt8} {sv nh h g hl : Nat} {q : Piece}
+    (hposM : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12)
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hS : p.Shaped) (hpc : p.pieceAt ⟨src, hsrc81⟩ = some q)
+    (hpd : p.pieceAt ⟨dst, hdst81⟩ = none)
+    (hcol : q.color = p.side) (hnking : q.type ≠ .king)
+    (hnsd : (⟨src, hsrc81⟩ : Square) ≠ ⟨dst, hdst81⟩)
+    (hqc : q.code = (pieceByte (some (movedPiece p.side q false))).toNat)
+    (hfresh : Fresh M n) (hBmove : M moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hreadM : readBytes M posBlock 41080 8 = .ok (encodeLE 8 hl)) (h64 : hl < 2 ^ 64) :
+    EvE Gen.prog (mmFS posBlock moveBlock n src dst mn M Bmove (q.color.idx)
+        ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+          K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩) q h g)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 41080)) (.int IntTy.u64 hl) := by
+  have hposFS := mmFS_encodeW_nocap_T (K := K) (mn := mn) (sv := q.color.idx)
+    (nh := (h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+      K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩) (h := h) (g := g)
+    hposM hw hTlen hsrc81 hdst81 hS hpc hpd hcol hnking hnsd hqc hfresh hBmove hBlen
+  exact ev_load_histlen_mmT5FS'_of (s := mmBranch posBlock moveBlock n src M Bmove (q.color.idx) q h g)
+    (sE := mmEntry posBlock moveBlock M)
+    (dst := dst) (cidx := 0) (side := q.color.idx) (mn := mn)
+    (nh := (h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+      K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)
+    (qc := q.code) (tc := q.type.code) (hl := hl)
+    (p := p) (q := p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
+    (w := w) (w' := encodeLE 4 (mn + 1) ++ encodeLE 8
+      ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+        K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩))
+    (T := T) (hl0 := mmFS_locals0) (hro := mmFS_ro) (hposE := hposM) (hposFS := hposFS)
+    (hw := hw) (hw' := by simp [encodeLE])
+    (hTlen := by
+      have h2 := hTlen
+      rw [List.length_append, encodeW_length p hw] at h2
+      exact h2)
+    (h64 := h64) (hread := hreadM)
+
 end Shogi.C.Proofs
