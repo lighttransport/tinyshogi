@@ -76,4 +76,53 @@ theorem ev_load_histlen_mmT5FS {s : State} {posBlock dst cidx side mn nh qc tc h
       rw [List.length_append, encodeW_length q hw']]; exact hTlen)
     h64 hreadFS
 
+/-- The history-length load after the counters path, with the entry block and
+    the counters block sharing the tail `T`. -/
+theorem ev_load_histlen_mmT5FS'_of {s sE : State} {posBlock dst cidx side mn nh qc tc hl : Nat}
+    {p q : Position} {w w' T : List UInt8}
+    (hl0 : (mmT5FS' s posBlock dst side mn nh qc tc).locals 0 = some (posPtr' posBlock))
+    (hro : (mmT5FS' s posBlock dst side mn nh qc tc).ro = false)
+    (hposE : sE.mem posBlock = some (encodeW p w ++ T))
+    (hposFS : (mmT5FS' s posBlock dst side mn nh qc tc).mem posBlock =
+      some (encodeW q w' ++ T))
+    (hw : w.length = 12) (hw' : w'.length = 12)
+    (hTlen : 114 + T.length = 41088) (h64 : hl < 2 ^ 64)
+    (hread : readBytes sE.mem posBlock 41080 8 = .ok (encodeLE 8 hl)) :
+    EvE Gen.prog (mmT5FS' s posBlock dst side mn nh qc tc)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 41080)) (.int IntTy.u64 hl) := by
+  have hsame : readBytes (mmT5FS' s posBlock dst side mn nh qc tc).mem posBlock 41080 8
+      = readBytes sE.mem posBlock 41080 8 :=
+    readBytes_eq_of_encodeW hposFS hposE hw' hw (by omega) (by rw [hTlen]; omega)
+  have hreadFS : readBytes (mmT5FS' s posBlock dst side mn nh qc tc).mem posBlock 41080 8
+      = .ok (encodeLE 8 hl) := by
+    rw [hsame]; exact hread
+  exact ev_load_histlen_encodeW hl0 hro hposFS hw'
+    (by rw [show (encodeW q w' ++ T).length = 114 + T.length by
+      rw [List.length_append, encodeW_length q hw']]; exact hTlen)
+    h64 hreadFS
+
+/-- The history-length load after the counters path (king variant). -/
+theorem ev_load_histlen_mmT5FS_of {s sE : State} {posBlock dst cidx side mn nh qc tc hl : Nat}
+    {p q : Position} {w w' T : List UInt8}
+    (hl0 : (mmT5FS s posBlock dst cidx side mn nh qc tc).locals 0 = some (posPtr' posBlock))
+    (hro : (mmT5FS s posBlock dst cidx side mn nh qc tc).ro = false)
+    (hposE : sE.mem posBlock = some (encodeW p w ++ T))
+    (hposFS : (mmT5FS s posBlock dst cidx side mn nh qc tc).mem posBlock =
+      some (encodeW q w' ++ T))
+    (hw : w.length = 12) (hw' : w'.length = 12)
+    (hTlen : 114 + T.length = 41088) (h64 : hl < 2 ^ 64)
+    (hread : readBytes sE.mem posBlock 41080 8 = .ok (encodeLE 8 hl)) :
+    EvE Gen.prog (mmT5FS s posBlock dst cidx side mn nh qc tc)
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 41080)) (.int IntTy.u64 hl) := by
+  have hsame : readBytes (mmT5FS s posBlock dst cidx side mn nh qc tc).mem posBlock 41080 8
+      = readBytes sE.mem posBlock 41080 8 :=
+    readBytes_eq_of_encodeW hposFS hposE hw' hw (by omega) (by rw [hTlen]; omega)
+  have hreadFS : readBytes (mmT5FS s posBlock dst cidx side mn nh qc tc).mem posBlock 41080 8
+      = .ok (encodeLE 8 hl) := by
+    rw [hsame]; exact hread
+  exact ev_load_histlen_encodeW hl0 hro hposFS hw'
+    (by rw [show (encodeW q w' ++ T).length = 114 + T.length by
+      rw [List.length_append, encodeW_length q hw']]; exact hTlen)
+    h64 hreadFS
+
 end Shogi.C.Proofs
