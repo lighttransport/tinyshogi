@@ -241,4 +241,11 @@ theorem take5_getD {Bmove : Block} (hBlen : 5 ≤ Bmove.length) {k : Nat} (hk : 
   simp [List.getD_eq_getElem?_getD, List.getElem?_take, hk, show k < Bmove.length by omega,
     List.getElem?_eq_getElem (show k < Bmove.length by omega)]
 
+/-- `mmPostHash.mem` agrees with `M` on the live block. -/
+theorem mmPostHash_mem_block {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {sv h g : Nat} (hpos0 : posBlock ≠ 0) (hpn : posBlock ≠ n) :
+    (mmPostHash posBlock moveBlock n M Bmove sv h g).mem posBlock = M posBlock := by
+  rw [mmPostHash_mem]
+  exact mmPrologueEnd_mem_pos hpos0 hpn
+
 end Shogi.C.Proofs
