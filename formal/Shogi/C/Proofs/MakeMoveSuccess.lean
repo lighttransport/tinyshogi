@@ -248,4 +248,99 @@ theorem ev_load_side_prologue {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Bl
   exact ev_load_side mmPrologueEnd_locals0 hpos (by rw [hTlen]; omega)
     (readBytes_side hpos rfl hw)
 
+/-- State after the tail's `set 8` (`next_hash = h ^^^ g`), starting from the
+    canonical prologue/tail-start state. -/
+def mmPostHash (posBlock moveBlock n : Nat) (M : Mem) (Bmove : Block) (sv h g : Nat) : State :=
+  { mmTailStart2 posBlock moveBlock n M Bmove sv with
+    locals := (mmTailStart2 posBlock moveBlock n M Bmove sv).locals.upd 8
+      (.int IntTy.u64 (h ^^^ g)) }
+
+theorem mmPostHash_locals0 {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {sv h g : Nat} :
+    (mmPostHash posBlock moveBlock n M Bmove sv h g).locals 0 = some (posPtr' posBlock) := by
+  have hidx0 : List.findIdx? (fun x => x == (0 : Nat)) [0, 1, 2, 3] = some 0 := by decide
+  simp [mmPostHash, mmTailStart2, mmTailStart, mmPrologueEnd, mmEntry, frameLocals,
+    Gen.shogi_make_move_internal, Locals.upd, List.idxOf?, hidx0]
+
+theorem mmPostHash_locals1 {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {sv h g : Nat} :
+    (mmPostHash posBlock moveBlock n M Bmove sv h g).locals 1 = some (posPtr' n) := by
+  simp [mmPostHash, mmTailStart2, mmTailStart, mmPrologueEnd, Locals.upd]
+
+theorem mmPostHash_locals2 {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {sv h g : Nat} :
+    (mmPostHash posBlock moveBlock n M Bmove sv h g).locals 2 = some (u8 1) := by
+  have hidx2 : List.findIdx? (fun x => x == (2 : Nat)) [0, 1, 2, 3] = some 2 := by decide
+  simp [mmPostHash, mmTailStart2, mmTailStart, mmPrologueEnd, mmEntry, frameLocals,
+    Gen.shogi_make_move_internal, Locals.upd, List.idxOf?, hidx2]
+
+theorem mmPostHash_locals3 {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {sv h g : Nat} :
+    (mmPostHash posBlock moveBlock n M Bmove sv h g).locals 3 = some (u8 1) := by
+  have hidx3 : List.findIdx? (fun x => x == (3 : Nat)) [0, 1, 2, 3] = some 3 := by decide
+  simp [mmPostHash, mmTailStart2, mmTailStart, mmPrologueEnd, mmEntry, frameLocals,
+    Gen.shogi_make_move_internal, Locals.upd, List.idxOf?, hidx3]
+
+theorem mmPostHash_locals5 {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {sv h g : Nat} :
+    (mmPostHash posBlock moveBlock n M Bmove sv h g).locals 5 = some (u32 sv) := by
+  simp [mmPostHash, mmTailStart2, mmTailStart, Locals.upd]
+
+theorem mmPostHash_locals6 {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {sv h g : Nat} :
+    (mmPostHash posBlock moveBlock n M Bmove sv h g).locals 6 =
+      some (u8 (if (Bmove.getD 0 0).toNat = 255 then 1 else 0)) := by
+  simp [mmPostHash, mmTailStart2, Locals.upd]
+
+theorem mmPostHash_locals8 {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {sv h g : Nat} :
+    (mmPostHash posBlock moveBlock n M Bmove sv h g).locals 8 =
+      some (.int IntTy.u64 (h ^^^ g)) := by
+  simp [mmPostHash, Locals.upd]
+
+theorem mmPostHash_mem {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {sv h g : Nat} :
+    (mmPostHash posBlock moveBlock n M Bmove sv h g).mem =
+      (mmPrologueEnd posBlock moveBlock n M Bmove).mem := by
+  simp [mmPostHash, mmTailStart2, mmTailStart]
+
+theorem mmPostHash_ro {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {sv h g : Nat} :
+    (mmPostHash posBlock moveBlock n M Bmove sv h g).ro = false := rfl
+
+/-- The side load at 96 at the post-hash state. -/
+theorem mmPostHash_ev_side {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {p : Position} {w T : List UInt8} {h g sv : Nat} (hfresh : Fresh M n)
+    (hBenc : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12)
+    (hTlen : (encodeW p w ++ T).length = 41088) :
+    EvE Gen.prog (mmPostHash posBlock moveBlock n M Bmove sv h g)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (.int IntTy.u32 p.side.idx) :=
+  EvE_load_field_congr (s := mmPrologueEnd posBlock moveBlock n M Bmove)
+    (s' := mmPostHash posBlock moveBlock n M Bmove sv h g) (k := 0)
+    (by simp [mmPostHash, mmTailStart2, mmTailStart])
+    (by simp [mmPostHash, mmTailStart2, mmTailStart, mmPrologueEnd, mmEntry, frameLocals,
+      Gen.shogi_make_move_internal, Locals.upd, List.idxOf?])
+    (ev_load_side_prologue hfresh hBenc hw hTlen)
+
+/-- The move-number load at 100 at the post-hash state. -/
+theorem mmPostHash_ev_mn {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {p : Position} {w T : List UInt8} {K : Keys} {h g sv : Nat} (hfresh : Fresh M n)
+    (hBenc : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12)
+    (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
+    (hTlen : (encodeW p w ++ T).length = 41088) (hmn : p.moveNumber < 2 ^ 32) :
+    EvE Gen.prog (mmPostHash posBlock moveBlock n M Bmove sv h g)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (.int IntTy.u32 p.moveNumber) := by
+  have hpos0 := mmPrologueEnd_posBlock_ne_zero hfresh hBenc hw
+  have hpn := mmPrologueEnd_posBlock_ne_n hfresh hBenc
+  have hpos : (mmPrologueEnd posBlock moveBlock n M Bmove).mem posBlock =
+      some (encodeW p w ++ T) := by
+    rw [mmPrologueEnd_mem_pos hpos0 hpn]; exact hBenc
+  exact EvE_load_field_congr (s := mmPrologueEnd posBlock moveBlock n M Bmove)
+    (s' := mmPostHash posBlock moveBlock n M Bmove sv h g) (k := 0)
+    (by simp [mmPostHash, mmTailStart2, mmTailStart])
+    (by simp [mmPostHash, mmTailStart2, mmTailStart, mmPrologueEnd, mmEntry, frameLocals,
+      Gen.shogi_make_move_internal, Locals.upd, List.idxOf?])
+    (ev_moveNumber (K := K) (s := mmPrologueEnd posBlock moveBlock n M Bmove)
+      (p := p) (w := w) (T := T) hw hwdef hmn mmPrologueEnd_locals0 hTlen hpos)
+
 end Shogi.C.Proofs
