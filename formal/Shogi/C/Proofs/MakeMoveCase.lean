@@ -1,0 +1,134 @@
+/-
+  R5 fid 41: the `mmTail3` execution for the non-capturing, non-promoting
+  normal move at the canonical tail-start state.
+-/
+import Shogi.C.Proofs.MakeMoveNamed
+import Shogi.C.Proofs.MakeMoveTail5Call
+set_option maxRecDepth 1000000
+set_option maxHeartbeats 800000
+open MiniC Shogi Shogi.C Shogi.C.Proofs
+
+namespace Shogi.C.Proofs
+
+theorem exec_mmTail3_nocap_nopromote_at {K : Keys} {M : Mem} {posBlock moveBlock n src dst : Nat}
+    {Bmove B Bh Bz : Block} {p : Position} {w T : List UInt8} {q : Piece}
+    {h g hl b : Nat} {sc : State}
+    (hposM : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12)
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hS : p.Shaped) (hpc : p.pieceAt ⟨src, hsrc81⟩ = some q)
+    (hpd : p.pieceAt ⟨dst, hdst81⟩ = none)
+    (hcol : q.color = p.side) (hnking : q.type ≠ .king)
+    (hnsd : (⟨src, hsrc81⟩ : Square) ≠ ⟨dst, hdst81⟩)
+    (hqc : q.code = (pieceByte (some (movedPiece p.side q false))).toNat)
+    (hfresh : Fresh M n) (hBmove : M moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hsrc : (Bmove.getD 0 0).toNat = src) (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece : (Bmove.getD 2 0).toNat = q.code)
+    (hpromote : (Bmove.getD 3 0).toNat = 0) (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hreadM : readBytes M posBlock 41080 8 = .ok (encodeLE 8 hl))
+    (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
+    (hhl : hl + 1 < 2 ^ 64) (hlt : hl < 4096) (hmn : p.moveNumber + 1 < 2 ^ 32)
+    (hZ : ZobristIn M K) (hglob : posBlock ≠ 8197 ∧ posBlock ≠ 8198 ∧ posBlock ≠ 8199)
+    (hBz : M 8197 = some Bz) (hBzl : 81 * 256 ≤ Bz.length)
+    (hTables : TablesIn M)
+    (hhashS : EvE Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx))
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 104)) (.int IntTy.u64 h))
+    (hglobS : EvE Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx))
+      (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))) (.int IntTy.u64 g))
+    (hhS : h < 2 ^ 64) (hgS : g < 2 ^ 64)
+    (hcall : ExS Gen.prog
+      (mmT5HistPre (mmFS posBlock moveBlock n src (((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩)) dst (p.moveNumber) M Bmove (q.color.idx)
+        ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+          K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩) q h g) posBlock hl (q.color.idx)
+        (encodeLE 8 ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+          K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)))
+      (.call (some 43) 21 [(.var 0),
+        (.load (.int ⟨32, false⟩) (.field (.var 0) 96))]) .normal sc)
+    (hmem : sc.mem posBlock = (mmT5HistPre (mmFS posBlock moveBlock n src (((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩)) dst (p.moveNumber) M Bmove
+        (q.color.idx) ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+          K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩) q h g) posBlock hl (q.color.idx)
+        (encodeLE 8 ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+          K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩))).mem posBlock)
+    (hl0c : sc.locals 0 = (mmT5HistPre (mmFS posBlock moveBlock n src (((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩)) dst (p.moveNumber) M Bmove
+        (q.color.idx) ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+          K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩) q h g) posBlock hl (q.color.idx)
+        (encodeLE 8 ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+          K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩))).locals 0)
+    (h41c : sc.locals 41 = (mmT5HistPre (mmFS posBlock moveBlock n src (((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩)) dst (p.moveNumber) M Bmove
+        (q.color.idx) ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+          K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩) q h g) posBlock hl (q.color.idx)
+        (encodeLE 8 ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+          K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩))).locals 41)
+    (hroc : sc.ro = false)
+    (h43 : sc.locals 43 = some (u8 b)) (hb : b < 256) :
+    ExS Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx)) mmTail3
+      (.ret (some true8)) (mmT5Final sc posBlock hl b) := by
+  have hpos0 := mmPrologueEnd_posBlock_ne_zero hfresh hposM hw
+  have hposSP : (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g).mem posBlock =
+      some (encodeW p w ++ T) :=
+    (mmPostHash_mem_block (moveBlock := moveBlock) (Bmove := Bmove) (sv := (q.color.idx))
+      (h := h) (g := g) hpos0 (mmPrologueEnd_posBlock_ne_n hfresh hposM)).trans hposM
+  have hposSPn : (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g).mem n =
+      some (Bmove.take 5) := by
+    rw [mmPostHash_mem]
+    exact mmPrologueEnd_mem hBlen
+  have hposSM : (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g).mem posBlock =
+      M posBlock := mmPostHash_mem_block
+      (mmPrologueEnd_posBlock_ne_zero hfresh hposM hw)
+      (mmPrologueEnd_posBlock_ne_n hfresh hposM)
+  have hZ' : ZobristIn (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g).mem K :=
+    mmPostHash_zobristIn hZ hfresh
+  obtain ⟨Bz', hBz', hBzl'⟩ := hZ'.2.2.2.1
+  have hne : posBlock ≠ n := mmPrologueEnd_posBlock_ne_n hfresh hposM
+  have hcap0 : (pieceByte (p.pieceAt ⟨dst, hdst81⟩)).toNat = 0 := by rw [hpd]; rfl
+  have hq0 : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code := by
+    rw [hpc]
+    simpa using pieceByte_toNat (some q)
+  have hside1 : EvE Gen.prog (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (.int IntTy.u32 (q.color.idx)) := by
+    have h := mmPostHash_ev_side (moveBlock := moveBlock) (Bmove := Bmove) (sv := (q.color.idx)) (h := h) (g := g) hfresh hposM hw hTlen
+    simpa [hcol] using h
+  have hloadMn' : EvE Gen.prog (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (.int IntTy.u32 (p.moveNumber)) :=
+    mmPostHash_ev_mn (moveBlock := moveBlock) (Bmove := Bmove) (sv := (q.color.idx)) (h := h) (g := g) hfresh hposM hw hwdef hTlen
+      (by omega)
+  have hloadFS0 := mmFS_ev_histlen (K := K) (sv := (q.color.idx)) (bh := (((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩))) (mn := p.moveNumber)
+    (nh := (h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+      K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩) (h := h) (g := g)
+    hposM hw hTlen hsrc81 hdst81 hS hpc hpd hcol hnking hnsd hqc hfresh hBmove hBlen hreadM
+    (by omega)
+  have hne255 : ¬ ((Bmove[0]?.getD 0).toNat = 255) := by
+    have h : (Bmove[0]?.getD 0).toNat = src := by
+      show (Bmove.getD 0 0).toNat = src
+      exact hsrc
+    omega
+  have hs6 : (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g).locals 6 = some (u8 0) := by
+    simpa [hne255, List.getD_eq_getElem?_getD] using (mmPostHash_locals6 (posBlock := posBlock) (moveBlock := moveBlock)
+      (n := n) (M := M) (Bmove := Bmove) (sv := (q.color.idx)) (h := h) (g := g))
+  exact exec_mmTail3_nocap_nopromote_full
+    (s0 := mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx))
+    (nh0 := h ^^^ g) (mn := p.moveNumber) (side := q.color.idx) (r := 1) (a := 1)
+    (nhRest := (h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+      K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)
+    (B := Bz') (Bz := Bz')
+    (hw := hw) (h6 := hs6) (hl0 := mmPostHash_locals0) (hl1 := mmPostHash_locals1)
+    (hl5 := mmPostHash_locals5) (hl8 := by simp [Locals.upd])
+    (hro := mmPostHash_ro) (hpos := hposSP) (hTlen := hTlen) (hmove := hposSPn)
+    (hBlen := by rw [List.length_take]; omega)
+    (hsrc := by rw [take5_getD hBlen (by omega)]; exact hsrc)
+    (hdst := by rw [take5_getD hBlen (by omega)]; exact hdst)
+    (hpiece0 := by rw [take5_getD hBlen (by omega)]; exact hpiece)
+    (hpromote := by rw [take5_getD hBlen (by omega)]; exact hpromote)
+    (hdrop := by rw [take5_getD hBlen (by omega)]; exact hdrop)
+    (hsrc81 := hsrc81) (hdst81 := hdst81) (hq := hq0) (hcap := hcap0)
+    (hZ := hZ') (hglob := hglob) (hB := hBz') (hBl := hBzl')
+    (h8 := Nat.xor_lt_two_pow hhS hgS) (hne := hne) (hnking := hnking)
+    (hside := by rw [hcol]; exact side_idx_lt p) (hside' := by rw [hcol]; exact side_idx_xor_lt p) (hloadSide := hside1)
+    (hmn := hmn) (hloadMn := hloadMn')
+    (h3 := mmPostHash_locals3) (ha := by decide) (ha32 := by decide)
+    (h2 := mmPostHash_locals2) (hr := by decide) (hr32 := by decide)
+    (hhl := hhl) (hlt := hlt) (hnhRest := rfl) (hloadFS := hloadFS0)
+    (hcall := hcall) (hmem := hmem) (hl0c := hl0c) (h41c := h41c) (hroc := hroc)
+    (h43 := h43) (hb := hb) (hhashS := hhashS) (hglobS := hglobS) (hhS := hhS) (hgS := hgS)
+
+end Shogi.C.Proofs
