@@ -12,3 +12,4 @@ import Shogi.C.Proofs.MakeMoveTail5Cases
 import Shogi.C.Proofs.MakeMoveTail5Hash
 import Shogi.C.Proofs.MakeMoveTail5Tail3
 import Shogi.C.Proofs.MakeMoveTail5Final
+import Shogi.C.Proofs.MakeMoveTail5King
