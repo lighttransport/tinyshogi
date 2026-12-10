@@ -159,11 +159,13 @@ theorem exec_mmTail3_nocap_nopromote_call {K : Keys} {M : Mem}
     (hglobS : EvE Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx))
       (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))) (.int IntTy.u64 g))
     (hhS : h < 2 ^ 64) (hgS : g < 2 ^ 64) :
-    ∃ sc, ExS Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx)) mmTail3
+    ∃ sc T', ExS Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx)) mmTail3
       (.ret (some true8))
       (mmT5Final sc posBlock hl
         (if (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).inCheck
-          (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).side then 1 else 0)) := by
+          (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).side then 1 else 0)) ∧
+      sc.mem posBlock = some (encodeW (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
+        (encodeLE 4 (p.moveNumber + 1) ++ encodeLE 8 ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^ K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)) ++ T') := by
   let bh : Nat := (h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩
   let nhR : Nat := bh ^^^ K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩
   have hpos0 : posBlock ≠ 0 := mmPrologueEnd_posBlock_ne_zero hfresh hposM hw
@@ -214,20 +216,13 @@ theorem exec_mmTail3_nocap_nopromote_call {K : Keys} {M : Mem}
       (by rw [mmT5HistPre_ro]; exact mmFS_ro)
       hposPre (by simp [encodeLE])
       hTpre hApre
-  refine ⟨sc, exec_mmTail3_nocap_nopromote_at (K := K) (src := src) (dst := dst)
-    (B := Bz) (Bh := Bz)
-    (h := h) (g := g) (hl := hl)
+  have htail := exec_mmTail3_nocap_nopromote_at (K := K) (src := src) (dst := dst)
+    (B := Bz) (Bh := Bz) (h := h) (g := g) (hl := hl)
     (b := (if (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).inCheck
       (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).side then 1 else 0))
     hposM hw hTlen hsrc81 hdst81 hS hpc hpd hcol hnking hnsd hqc hfresh hBmove hBlen
     hsrc hdst hpiece hpromote hdrop hreadM hwdef hhl hlt hmn hZ hglob hBz hBzl hTables
-    hhashS hglobS hhS hgS ?_ ?_ ?_ ?_ ?_ ?_ ?_⟩
-  · simpa only [] using hcall
-  · exact hmem
-  · exact hl0c
-  · exact h41c
-  · exact hroc
-  · exact h43
-  · split <;> omega
+    hhashS hglobS hhS hgS hcall hmem hl0c h41c hroc h43 (by split <;> omega)
+  exact ⟨sc, Tp, htail, by rw [hmem]; exact hposPre⟩
 
 end Shogi.C.Proofs
