@@ -267,8 +267,6 @@ theorem mmT5HistPre_length {s : State} {posBlock hl cidx : Nat} {hashBytes B : B
 theorem fid41_nocap_nopromote_of_hist {K : Keys} {M : Mem} {posBlock moveBlock n : Nat}
     {Bmove : Block} {q' : Position} {w' T : List UInt8} {g : Game} {e : Entry}
     {hl b sv : Nat} {sc : State}
-    (hFull : FullRel M posBlock K g)
-    (hposM : M posBlock = some (encodeW q' w' ++ T))
     (hmove : M moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
     (hmove0 : moveBlock ≠ 0) (hpos0 : posBlock ≠ 0) (hpn : posBlock ≠ n)
     (hfresh : Fresh M n) (h64 : n < 2 ^ 64)
@@ -307,5 +305,59 @@ theorem fid41_nocap_nopromote_of_hist {K : Keys} {M : Mem} {posBlock moveBlock n
     hmove hBlen hmove0 hpos0 hpn hfresh h64 hcond hside htail
     hpos hBl rfl hw' hwdef hmn' hh' hglen hlen hhist hmover hcheck hhist_new hmover_new
     hcheck_new hlt
+
+/-- fid 41 for a nocap-nopromote normal move, connected to `Game.play`. -/
+theorem fid41_nocap_nopromote_game {K : Keys} {M : Mem} {posBlock moveBlock n : Nat}
+    {Bmove : Block} {p q' : Position} {w' T : List UInt8} {q : Piece}
+    {g g' : Game} {e : Entry} {hl b sv : Nat} {sc : State} {src dst : Nat}
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hplay : g.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false) = some g')
+    (hgpos : g.pos = p)
+    (hq' : q' = p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
+    (hmove : M moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hmove0 : moveBlock ≠ 0) (hpos0 : posBlock ≠ 0) (hpn : posBlock ≠ n)
+    (hfresh : Fresh M n) (h64 : n < 2 ^ 64)
+    (hcond : EvE Gen.prog (mmPrologueEnd posBlock moveBlock n M Bmove) makeMoveEarlyCond
+      (boolVal false))
+    (hside : EvE Gen.prog (mmPrologueEnd posBlock moveBlock n M Bmove)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 sv))
+    (htail : ExS Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove sv) mmTail3
+      (.ret (some true8)) (mmT5Final sc posBlock hl b))
+    (hpos : sc.mem posBlock = some (encodeW q' w' ++ T))
+    (hBl : (encodeW q' w' ++ T).length = 41088)
+    (hw' : w'.length = 12)
+    (hwdef : w' = encodeLE 4 q'.moveNumber ++ encodeLE 8 (Position.zobrist K q'))
+    (hmn' : q'.moveNumber < 2 ^ 32) (hh' : Position.zobrist K q' < 2 ^ 64)
+    (hglen : g.history.length = hl)
+    (hlen : readBytes sc.mem posBlock Gen.off_history_length 8 = .ok (encodeLE 8 (hl + 1)))
+    (hhist : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sc.mem posBlock (Gen.off_history + 8 * j) 8 =
+        .ok (encodeLE 8 (Position.zobrist K (keyPos (g.history.get ⟨j, hj1⟩).key))))
+    (hmover : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sc.mem posBlock (Gen.off_history_mover + j) 1 =
+        .ok (encodeLE 1 (moverByte (g.history.get ⟨j, hj1⟩).mover)))
+    (hcheck : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sc.mem posBlock (Gen.off_history_check + j) 1 =
+        .ok (encodeLE 1 (if (g.history.get ⟨j, hj1⟩).check then 1 else 0)))
+    (hhist_new : readBytes sc.mem posBlock (Gen.off_history + 8 * hl) 8 =
+        .ok (encodeLE 8 (Position.zobrist K (keyPos e.key))))
+    (hmover_new : readBytes sc.mem posBlock (Gen.off_history_mover + hl) 1 =
+        .ok (encodeLE 1 (moverByte e.mover)))
+    (he : e = ⟨q'.key, some p.side, q'.inCheck q'.side⟩)
+    (hcheck_new : e.check = (b != 0)) (hlt : hl < 4096) :
+    ∃ sF, ExS Gen.prog (mmEntry posBlock moveBlock M) Gen.shogi_make_move_internal.body
+      (.ret (some (u8 1))) sF ∧ FullRel sF.mem posBlock K g' := by
+  obtain ⟨-, -, hg'⟩ := game_play_some hplay
+  have hglen' : g.history.length < maxHistory := by rw [hglen, maxHistory]; omega
+  have hg'' : g' = ⟨q', g.history ++ [e]⟩ := by
+    rw [hg', hgpos, he, if_pos hglen']
+    rw [hq']
+  obtain ⟨sF, hex, hrel⟩ := fid41_nocap_nopromote_of_hist (K := K) (M := M)
+    (posBlock := posBlock) (moveBlock := moveBlock) (n := n) (Bmove := Bmove)
+    (q' := q') (w' := w') (T := T) (g := g) (e := e)
+    (hl := hl) (b := b) (sv := sv) (sc := sc)
+    hmove hBlen hmove0 hpos0 hpn hfresh h64 hcond hside htail hpos hBl hw' hwdef
+    hmn' hh' hglen hlen hhist hmover hcheck hhist_new hmover_new hcheck_new hlt
+  exact ⟨sF, hex, by rw [hg'']; exact hrel⟩
 
 end Shogi.C.Proofs
