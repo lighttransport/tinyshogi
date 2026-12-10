@@ -628,4 +628,23 @@ theorem readBytes_mmT5HistPre_mover_new {s : State} {posBlock hl cidx : Nat} {B 
       posBlock (32888 + hl) (encodeLE (IntTy.u8).bytes cidx) from rfl]
   exact readBytes_write_self hb2 hfit3
 
+/-- Old history entries read the same at `sc` as in the input `FullRel` memory. -/
+theorem readBytes_mmT5HistPre_old_of {s : State} {M : Mem} {posBlock dst cidx hl side mn nh qc tc : Nat}
+    {p q : Position} {w w' T hashBytes : List UInt8} {o n : Nat}
+    (hposS : s.mem posBlock = some (encodeW p w ++ T))
+    (hposM : M posBlock = some (encodeW p w ++ T))
+    (hposFS : (mmT5FS' s posBlock dst side mn nh qc tc).mem posBlock =
+      some (encodeW q w' ++ T))
+    (hw : w.length = 12) (hw' : w'.length = 12)
+    (hTlen : 114 + T.length = 41088)
+    (hhlen : hashBytes.length = 8) (hlt : hl < 4096)
+    (ho : 114 ≤ o) (h1 : o + n ≤ 41080)
+    (h2 : o + n ≤ 120 + hl * 8 ∨ 120 + hl * 8 + 8 ≤ o)
+    (h3 : o + n ≤ 32888 + hl ∨ 32888 + hl + 1 ≤ o) :
+    readBytes (mmT5HistPre (mmT5FS' s posBlock dst side mn nh qc tc) posBlock hl cidx
+        hashBytes).mem posBlock o n = readBytes M posBlock o n := by
+  rw [readBytes_mmT5HistPre_old hposS hposFS hw hw' hTlen hhlen hlt ho h1 h2 h3]
+  rw [readBytes_encodeW_above hposS hw ho (by omega),
+    readBytes_encodeW_above hposM hw ho (by omega)]
+
 end Shogi.C.Proofs
