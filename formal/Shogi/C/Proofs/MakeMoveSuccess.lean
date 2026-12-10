@@ -343,4 +343,68 @@ theorem mmPostHash_ev_mn {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
     (ev_moveNumber (K := K) (s := mmPrologueEnd posBlock moveBlock n M Bmove)
       (p := p) (w := w) (T := T) hw hwdef hmn mmPrologueEnd_locals0 hTlen hpos)
 
+theorem fresh_ne_of_some {m : Mem} {n b : Nat} (hfresh : Fresh m n) (h : m b ≠ none) : n ≠ b := by
+  rintro rfl
+  exact h (hfresh.2.2 n (Nat.le_refl n))
+
+theorem TablesIn.write_at {m : Mem} (h : TablesIn m) {b o : Nat} {bs : List UInt8}
+    (hb : b ≠ 8192 ∧ b ≠ 8193 ∧ b ≠ 8194 ∧ b ≠ 8195 ∧ b ≠ 8196) :
+    TablesIn (m.write b o bs) := by
+  unfold Mem.write
+  cases hm : m b with
+  | none => simpa [hm] using h
+  | some blk =>
+    simpa [hm] using TablesIn.upd_not (blk := List.take o blk ++ bs ++ List.drop (o + bs.length) blk) h hb
+
+theorem ZobristIn.write_at {m : Mem} {K : Keys} (h : ZobristIn m K) {b o : Nat} {bs : List UInt8}
+    (hb : b ≠ 8197 ∧ b ≠ 8198 ∧ b ≠ 8199) : ZobristIn (m.write b o bs) K := by
+  unfold Mem.write
+  cases hm : m b with
+  | none => simpa [hm] using h
+  | some blk =>
+    simpa [hm] using ZobristIn.upd_ne (blk := List.take o blk ++ bs ++ List.drop (o + bs.length) blk) h hb
+
+/-- `TablesIn` survives the prologue. -/
+theorem mmPostHash_tablesIn {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {sv h g : Nat} (hT : TablesIn M) (hfresh : Fresh M n) :
+    TablesIn (mmPostHash posBlock moveBlock n M Bmove sv h g).mem := by
+  have hn0 : n ≠ 0 := hfresh.2.1
+  have hn8192 : n ≠ 8192 := fresh_ne_of_some hfresh (by rw [hT.g1]; simp)
+  have hn8193 : n ≠ 8193 := fresh_ne_of_some hfresh (by rw [hT.g2]; simp)
+  have hn8194 : n ≠ 8194 := fresh_ne_of_some hfresh (by rw [hT.g3]; simp)
+  have hn8195 : n ≠ 8195 := fresh_ne_of_some hfresh (by rw [hT.g4]; simp)
+  have hn8196 : n ≠ 8196 := fresh_ne_of_some hfresh (by rw [hT.g5]; simp)
+  have hmem : (mmPostHash posBlock moveBlock n M Bmove sv h g).mem =
+      (((M.upd 0 (encodeLE 8 (n + 1))).upd n (List.replicate 5 (0 : UInt8))).write n 0
+        (Bmove.take 5)) := by
+    simp [mmPostHash, mmTailStart2, mmTailStart, mmPrologueEnd, mmEntry]
+  rw [hmem]
+  have h1 : TablesIn (M.upd 0 (encodeLE 8 (n + 1))) := by
+    apply TablesIn.upd_not hT
+    exact ⟨by decide, by decide, by decide, by decide, by decide⟩
+  have h2 : TablesIn ((M.upd 0 (encodeLE 8 (n + 1))).upd n (List.replicate 5 (0 : UInt8))) := by
+    apply TablesIn.upd h1
+    simp [Mem.upd_ne hn0, hfresh.2.2 n (Nat.le_refl n)]
+  apply TablesIn.write_at h2
+  exact ⟨hn8192, hn8193, hn8194, hn8195, hn8196⟩
+
+/-- `ZobristIn` survives the prologue. -/
+theorem mmPostHash_zobristIn {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {K : Keys} {sv h g : Nat} (hZ : ZobristIn M K) (hfresh : Fresh M n) :
+    ZobristIn (mmPostHash posBlock moveBlock n M Bmove sv h g).mem K := by
+  have hn0 : n ≠ 0 := hfresh.2.1
+  have hn8197 : n ≠ 8197 := fresh_ne_of_some hfresh (by rcases hZ.2.2.2.1 with ⟨B, hB, _⟩; rw [hB]; simp)
+  have hn8198 : n ≠ 8198 := fresh_ne_of_some hfresh (by rcases hZ.2.2.2.2.1 with ⟨B, hB, _⟩; rw [hB]; simp)
+  have hn8199 : n ≠ 8199 := fresh_ne_of_some hfresh (by rcases hZ.2.2.2.2.2.1 with ⟨B, hB, _⟩; rw [hB]; simp)
+  have hmem : (mmPostHash posBlock moveBlock n M Bmove sv h g).mem =
+      (((M.upd 0 (encodeLE 8 (n + 1))).upd n (List.replicate 5 (0 : UInt8))).write n 0
+        (Bmove.take 5)) := by
+    simp [mmPostHash, mmTailStart2, mmTailStart, mmPrologueEnd, mmEntry]
+  rw [hmem]
+  have h1 : ZobristIn (M.upd 0 (encodeLE 8 (n + 1))) K := ZobristIn.upd0 hZ _
+  have h2 : ZobristIn ((M.upd 0 (encodeLE 8 (n + 1))).upd n (List.replicate 5 (0 : UInt8))) K := by
+    apply ZobristIn.upd_ne h1 _
+    exact ⟨hn8197, hn8198, hn8199⟩
+  exact ZobristIn.write_at h2 ⟨hn8197, hn8198, hn8199⟩
+
 end Shogi.C.Proofs
