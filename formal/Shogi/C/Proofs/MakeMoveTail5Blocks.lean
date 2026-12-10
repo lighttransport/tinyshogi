@@ -372,4 +372,18 @@ theorem mmT5FS_encodeW_king {s : State} {posBlock dst cidx side mn nh qc tc : Na
   change ((M3.write posBlock 100 (encodeLE 4 (mn + 1))).write posBlock 104 (encodeLE 8 nh)) posBlock = _
   rw [h6, htake]
 
+theorem mmT5HistPre_encodeW {s : State} {posBlock hl cidx : Nat} {p : Position}
+    {w T hashBytes : List UInt8}
+    (hpos : s.mem posBlock = some (encodeW p w ++ T)) (hw : w.length = 12) :
+    ∃ T', (mmT5HistPre s posBlock hl cidx hashBytes).mem posBlock =
+      some (encodeW p w ++ T') := by
+  obtain ⟨T1, h1⟩ := write_above_encodeW (M := s.mem) (o := 41080)
+    (bytes := encodeLE (IntTy.u64).bytes (hl + 1)) hpos hw (by omega)
+  obtain ⟨T2, h2⟩ := write_above_encodeW (M := (mmT5HistLenState s posBlock hl).mem)
+    (o := 120 + hl * 8) (bytes := hashBytes) h1 hw (by omega)
+  obtain ⟨T3, h3⟩ := write_above_encodeW
+    (M := (mmT5HistLenState s posBlock hl).mem.write posBlock (120 + hl * 8) hashBytes)
+    (o := 32888 + hl) (bytes := encodeLE (IntTy.u8).bytes cidx) h2 hw (by omega)
+  exact ⟨T3, by simpa [mmT5HistPre] using h3⟩
+
 end Shogi.C.Proofs
