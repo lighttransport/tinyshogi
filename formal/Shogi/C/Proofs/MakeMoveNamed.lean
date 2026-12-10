@@ -248,4 +248,12 @@ theorem mmPostHash_mem_block {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Blo
   rw [mmPostHash_mem]
   exact mmPrologueEnd_mem_pos hpos0 hpn
 
+/-- `mmFS` is the tail lemma's counters state. -/
+theorem mmFS_eq {posBlock moveBlock n src dst mn : Nat} {M : Mem} {Bmove : Block}
+    {sv nh h g : Nat} {q : Piece} :
+    mmFS posBlock moveBlock n src dst mn M Bmove sv nh q h g =
+      mmT5FS' (bNormalS8 (mmTailStart2 posBlock moveBlock n M Bmove sv) q.code q (h ^^^ g)
+        ((mmTailStart2 posBlock moveBlock n M Bmove sv).mem.write posBlock src (encodeLE 1 0)))
+        posBlock dst sv mn nh q.code q.type.code := rfl
+
 end Shogi.C.Proofs
