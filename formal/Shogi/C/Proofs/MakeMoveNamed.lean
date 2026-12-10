@@ -17,7 +17,7 @@ namespace Shogi.C.Proofs
     clear is written). -/
 def mmBranch (posBlock moveBlock n src : Nat) (M : Mem) (Bmove : Block) (sv : Nat)
     (q : Piece) (h g : Nat) : State :=
-  bNormalS8 (mmTailStart2 posBlock moveBlock n M Bmove sv) q.code q (h ^^^ g)
+  bNormalS8 (mmPostHash posBlock moveBlock n M Bmove sv h g) q.code q (h ^^^ g)
     ((mmPostHash posBlock moveBlock n M Bmove sv h g).mem.write posBlock src (encodeLE 1 0))
 
 /-- The counters state (`mmT5FS'`) of the non-capturing branch. -/
@@ -30,8 +30,8 @@ theorem mmBranch_locals0 {posBlock moveBlock n src : Nat} {M : Mem} {Bmove : Blo
     {sv h g : Nat} {q : Piece} :
     (mmBranch posBlock moveBlock n src M Bmove sv q h g).locals 0 = some (posPtr' posBlock) := by
   have hidx0 : List.findIdx? (fun x => x == (0 : Nat)) [0, 1, 2, 3] = some 0 := by decide
-  simp [mmBranch, bNormalS8, bNormalS7, bNormalS6, bNormalS5, bNormalS4, bNormalS3, bNormalS2,
-    bNormalS1, mmTailStart2, mmTailStart, mmPrologueEnd, mmEntry, frameLocals,
+  simp [mmBranch, mmPostHash, bNormalS8, bNormalS7, bNormalS6, bNormalS5, bNormalS4, bNormalS3,
+    bNormalS2, bNormalS1, mmTailStart2, mmTailStart, mmPrologueEnd, mmEntry, frameLocals,
     Gen.shogi_make_move_internal, Locals.upd, List.idxOf?, hidx0]
 
 theorem mmBranch_ro {posBlock moveBlock n src : Nat} {M : Mem} {Bmove : Block}
@@ -252,8 +252,8 @@ theorem mmPostHash_mem_block {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Blo
 theorem mmFS_eq {posBlock moveBlock n src dst mn : Nat} {M : Mem} {Bmove : Block}
     {sv nh h g : Nat} {q : Piece} :
     mmFS posBlock moveBlock n src dst mn M Bmove sv nh q h g =
-      mmT5FS' (bNormalS8 (mmTailStart2 posBlock moveBlock n M Bmove sv) q.code q (h ^^^ g)
-        ((mmTailStart2 posBlock moveBlock n M Bmove sv).mem.write posBlock src (encodeLE 1 0)))
+      mmT5FS' (bNormalS8 (mmPostHash posBlock moveBlock n M Bmove sv h g) q.code q (h ^^^ g)
+        ((mmPostHash posBlock moveBlock n M Bmove sv h g).mem.write posBlock src (encodeLE 1 0)))
         posBlock dst sv mn nh q.code q.type.code := rfl
 
 end Shogi.C.Proofs
