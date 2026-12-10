@@ -15,58 +15,58 @@ namespace Shogi.C.Proofs
 /-- The branch state after `bNormal`'s `src` clear, at the canonical
     prologue/tail-start state (normal, non-capturing move: only the `src`
     clear is written). -/
-def mmBranch (posBlock moveBlock n src : Nat) (M : Mem) (Bmove : Block) (sv : Nat)
+def mmBranch (posBlock moveBlock n src bh : Nat) (M : Mem) (Bmove : Block) (sv : Nat)
     (q : Piece) (h g : Nat) : State :=
-  bNormalS8 (mmPostHash posBlock moveBlock n M Bmove sv h g) q.code q (h ^^^ g)
+  bNormalS8 (mmPostHash posBlock moveBlock n M Bmove sv h g) q.code q bh
     ((mmPostHash posBlock moveBlock n M Bmove sv h g).mem.write posBlock src (encodeLE 1 0))
 
 /-- The counters state (`mmT5FS'`) of the non-capturing branch. -/
-def mmFS (posBlock moveBlock n src dst mn : Nat) (M : Mem) (Bmove : Block) (sv nh : Nat)
+def mmFS (posBlock moveBlock n src bh dst mn : Nat) (M : Mem) (Bmove : Block) (sv nh : Nat)
     (q : Piece) (h g : Nat) : State :=
-  mmT5FS' (mmBranch posBlock moveBlock n src M Bmove sv q h g) posBlock dst sv mn nh q.code
+  mmT5FS' (mmBranch posBlock moveBlock n src bh M Bmove sv q h g) posBlock dst sv mn nh q.code
     q.type.code
 
-theorem mmBranch_locals0 {posBlock moveBlock n src : Nat} {M : Mem} {Bmove : Block}
+theorem mmBranch_locals0 {posBlock moveBlock n src bh : Nat} {M : Mem} {Bmove : Block}
     {sv h g : Nat} {q : Piece} :
-    (mmBranch posBlock moveBlock n src M Bmove sv q h g).locals 0 = some (posPtr' posBlock) := by
+    (mmBranch posBlock moveBlock n src bh M Bmove sv q h g).locals 0 = some (posPtr' posBlock) := by
   have hidx0 : List.findIdx? (fun x => x == (0 : Nat)) [0, 1, 2, 3] = some 0 := by decide
   simp [mmBranch, mmPostHash, bNormalS8, bNormalS7, bNormalS6, bNormalS5, bNormalS4, bNormalS3,
     bNormalS2, bNormalS1, mmTailStart2, mmTailStart, mmPrologueEnd, mmEntry, frameLocals,
     Gen.shogi_make_move_internal, Locals.upd, List.idxOf?, hidx0]
 
-theorem mmBranch_ro {posBlock moveBlock n src : Nat} {M : Mem} {Bmove : Block}
+theorem mmBranch_ro {posBlock moveBlock n src bh : Nat} {M : Mem} {Bmove : Block}
     {sv h g : Nat} {q : Piece} :
-    (mmBranch posBlock moveBlock n src M Bmove sv q h g).ro = false := rfl
+    (mmBranch posBlock moveBlock n src bh M Bmove sv q h g).ro = false := rfl
 
-theorem mmBranch_mem {posBlock moveBlock n src : Nat} {M : Mem} {Bmove : Block}
+theorem mmBranch_mem {posBlock moveBlock n src bh : Nat} {M : Mem} {Bmove : Block}
     {sv h g : Nat} {q : Piece} :
-    (mmBranch posBlock moveBlock n src M Bmove sv q h g).mem =
+    (mmBranch posBlock moveBlock n src bh M Bmove sv q h g).mem =
       (mmPostHash posBlock moveBlock n M Bmove sv h g).mem.write posBlock src (encodeLE 1 0) := rfl
 
-theorem mmFS_locals0 {posBlock moveBlock n src dst mn : Nat} {M : Mem} {Bmove : Block}
+theorem mmFS_locals0 {posBlock moveBlock n src bh dst mn : Nat} {M : Mem} {Bmove : Block}
     {sv nh : Nat} {q : Piece} {h g : Nat} :
-    (mmFS posBlock moveBlock n src dst mn M Bmove sv nh q h g).locals 0 =
+    (mmFS posBlock moveBlock n src bh dst mn M Bmove sv nh q h g).locals 0 =
       some (posPtr' posBlock) := by
   simp [mmFS, mmT5FS', Locals.upd]
   exact mmBranch_locals0
 
-theorem mmFS_ro {posBlock moveBlock n src dst mn : Nat} {M : Mem} {Bmove : Block}
+theorem mmFS_ro {posBlock moveBlock n src bh dst mn : Nat} {M : Mem} {Bmove : Block}
     {sv nh : Nat} {q : Piece} {h g : Nat} :
-    (mmFS posBlock moveBlock n src dst mn M Bmove sv nh q h g).ro = false := rfl
+    (mmFS posBlock moveBlock n src bh dst mn M Bmove sv nh q h g).ro = false := rfl
 
 
-theorem mmBranch_mem_posBlock {posBlock moveBlock n src : Nat} {M : Mem} {Bmove : Block}
+theorem mmBranch_mem_posBlock {posBlock moveBlock n src bh : Nat} {M : Mem} {Bmove : Block}
     {sv h g : Nat} {q : Piece}
     (hpos : (mmPostHash posBlock moveBlock n M Bmove sv h g).mem posBlock =
       some (encodeW p w ++ T)) :
-    (mmBranch posBlock moveBlock n src M Bmove sv q h g).mem posBlock =
+    (mmBranch posBlock moveBlock n src bh M Bmove sv q h g).mem posBlock =
       some (wr1 (encodeW p w ++ T) src 0) := by
   rw [mmBranch_mem]
   rw [write_some2 posBlock src (encodeLE 1 0) hpos]
   rfl
 
 /-- The `mmFS` block after the non-capturing, non-promoting branch. -/
-theorem mmFS_encodeW_nocap {K : Keys} {posBlock moveBlock n src dst mn : Nat} {M : Mem}
+theorem mmFS_encodeW_nocap {K : Keys} {posBlock moveBlock n src bh dst mn : Nat} {M : Mem}
     {Bmove : Block} {p : Position} {w T : List UInt8} {sv nh h g : Nat} {q : Piece}
     (hposM : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12)
     (hTlen : (encodeW p w ++ T).length = 41088)
@@ -77,7 +77,7 @@ theorem mmFS_encodeW_nocap {K : Keys} {posBlock moveBlock n src dst mn : Nat} {M
     (hnsd : (⟨src, hsrc81⟩ : Square) ≠ ⟨dst, hdst81⟩)
     (hqc : q.code = (pieceByte (some (movedPiece p.side q false))).toNat)
     (hfresh : Fresh M n) (hBmove : M moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length) :
-    ∃ T', (mmFS posBlock moveBlock n src dst mn M Bmove (q.color.idx)
+    ∃ T', (mmFS posBlock moveBlock n src bh dst mn M Bmove (q.color.idx)
         ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
           K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩) q h g).mem posBlock =
       some (encodeW (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
@@ -90,7 +90,7 @@ theorem mmFS_encodeW_nocap {K : Keys} {posBlock moveBlock n src dst mn : Nat} {M
     have hpos0 := mmPrologueEnd_posBlock_ne_zero hfresh hposM hw
     have hpn := mmPrologueEnd_posBlock_ne_n hfresh hposM
     rw [mmPrologueEnd_mem_pos hpos0 hpn]; exact hposM
-  exact mmT5FS'_encodeW_nocap (s := mmBranch posBlock moveBlock n src M Bmove (q.color.idx) q h g)
+  exact mmT5FS'_encodeW_nocap (s := mmBranch posBlock moveBlock n src bh M Bmove (q.color.idx) q h g)
     (posBlock := posBlock) (dst := dst) (cidx := q.color.idx) (side := q.color.idx) (mn := mn)
     (nh := (h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
       K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)
@@ -130,7 +130,7 @@ theorem write_encodeW_hash_T {M : Mem} {posBlock : Nat} {p : Position} {w T : Li
 
 /-- `mmFS` block after the non-capturing, non-promoting branch, with the same
     tail `T`. -/
-theorem mmFS_encodeW_nocap_T {K : Keys} {posBlock moveBlock n src dst mn : Nat} {M : Mem}
+theorem mmFS_encodeW_nocap_T {K : Keys} {posBlock moveBlock n src bh dst mn : Nat} {M : Mem}
     {Bmove : Block} {p : Position} {w T : List UInt8} {sv nh h g : Nat} {q : Piece}
     (hposM : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12)
     (hTlen : (encodeW p w ++ T).length = 41088)
@@ -141,7 +141,7 @@ theorem mmFS_encodeW_nocap_T {K : Keys} {posBlock moveBlock n src dst mn : Nat} 
     (hnsd : (⟨src, hsrc81⟩ : Square) ≠ ⟨dst, hdst81⟩)
     (hqc : q.code = (pieceByte (some (movedPiece p.side q false))).toNat)
     (hfresh : Fresh M n) (hBmove : M moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length) :
-    (mmFS posBlock moveBlock n src dst mn M Bmove (q.color.idx)
+    (mmFS posBlock moveBlock n src bh dst mn M Bmove (q.color.idx)
         ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
           K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩) q h g).mem posBlock =
       some (encodeW (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
@@ -157,11 +157,11 @@ theorem mmFS_encodeW_nocap_T {K : Keys} {posBlock moveBlock n src dst mn : Nat} 
   let B : List UInt8 := encodeW p w ++ T
   let pb : UInt8 := pieceByte (some (movedPiece p.side q false))
   have hqc' : q.code = pb.toNat := hqc
-  let M1 : Mem := (mmBranch posBlock moveBlock n src M Bmove (q.color.idx) q h g).mem.write
+  let M1 : Mem := (mmBranch posBlock moveBlock n src bh M Bmove (q.color.idx) q h g).mem.write
     posBlock dst (encodeLE 1 q.code)
   let M2 : Mem := M1.write posBlock 96 (encodeLE 4 ((q.color.idx) ^^^ 1))
   have h1 : M1 posBlock = some (wr1 (wr1 B src 0) dst pb) := by
-    show ((mmBranch posBlock moveBlock n src M Bmove (q.color.idx) q h g).mem.write posBlock dst
+    show ((mmBranch posBlock moveBlock n src bh M Bmove (q.color.idx) q h g).mem.write posBlock dst
       (encodeLE 1 q.code)) posBlock = _
     rw [write_some2 posBlock dst _ (mmBranch_mem_posBlock hposSP), hqc', encodeLE_one_u8]
     rfl
@@ -189,7 +189,7 @@ theorem mmFS_encodeW_nocap_T {K : Keys} {posBlock moveBlock n src dst mn : Nat} 
     rw [List.take_append_of_le_length (l₁ := encodeLE 4 (mn + 1)) (i := 4)
       (by simp [encodeLE_len4])]
     exact List.take_of_length_le (by simp [encodeLE_len4])
-  show (mmT5FS' (mmBranch posBlock moveBlock n src M Bmove (q.color.idx) q h g) posBlock dst
+  show (mmT5FS' (mmBranch posBlock moveBlock n src bh M Bmove (q.color.idx) q h g) posBlock dst
       (q.color.idx) mn _ q.code q.type.code).mem posBlock = _
   change ((M2.write posBlock 100 (encodeLE 4 (mn + 1))).write posBlock 104
     (encodeLE 8 (((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
@@ -198,7 +198,7 @@ theorem mmFS_encodeW_nocap_T {K : Keys} {posBlock moveBlock n src dst mn : Nat} 
 
 
 /-- The history-length load at 41080 after the non-capturing branch + counters. -/
-theorem mmFS_ev_histlen {K : Keys} {posBlock moveBlock n src dst mn : Nat} {M : Mem}
+theorem mmFS_ev_histlen {K : Keys} {posBlock moveBlock n src bh dst mn : Nat} {M : Mem}
     {Bmove : Block} {p : Position} {w T : List UInt8} {sv nh h g hl : Nat} {q : Piece}
     (hposM : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12)
     (hTlen : (encodeW p w ++ T).length = 41088)
@@ -210,15 +210,15 @@ theorem mmFS_ev_histlen {K : Keys} {posBlock moveBlock n src dst mn : Nat} {M : 
     (hqc : q.code = (pieceByte (some (movedPiece p.side q false))).toNat)
     (hfresh : Fresh M n) (hBmove : M moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
     (hreadM : readBytes M posBlock 41080 8 = .ok (encodeLE 8 hl)) (h64 : hl < 2 ^ 64) :
-    EvE Gen.prog (mmFS posBlock moveBlock n src dst mn M Bmove (q.color.idx)
+    EvE Gen.prog (mmFS posBlock moveBlock n src bh dst mn M Bmove (q.color.idx)
         ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
           K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩) q h g)
       (.load (.int ⟨64, false⟩) (.field (.var 0) 41080)) (.int IntTy.u64 hl) := by
-  have hposFS := mmFS_encodeW_nocap_T (K := K) (mn := mn) (sv := q.color.idx)
+  have hposFS := mmFS_encodeW_nocap_T (K := K) (mn := mn) (sv := q.color.idx) (bh := bh)
     (nh := (h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
       K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩) (h := h) (g := g)
     hposM hw hTlen hsrc81 hdst81 hS hpc hpd hcol hnking hnsd hqc hfresh hBmove hBlen
-  exact ev_load_histlen_mmT5FS'_of (s := mmBranch posBlock moveBlock n src M Bmove (q.color.idx) q h g)
+  exact ev_load_histlen_mmT5FS'_of (s := mmBranch posBlock moveBlock n src bh M Bmove (q.color.idx) q h g)
     (sE := mmEntry posBlock moveBlock M)
     (dst := dst) (cidx := 0) (side := q.color.idx) (mn := mn)
     (nh := (h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
@@ -249,10 +249,10 @@ theorem mmPostHash_mem_block {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Blo
   exact mmPrologueEnd_mem_pos hpos0 hpn
 
 /-- `mmFS` is the tail lemma's counters state. -/
-theorem mmFS_eq {posBlock moveBlock n src dst mn : Nat} {M : Mem} {Bmove : Block}
+theorem mmFS_eq {posBlock moveBlock n src bh dst mn : Nat} {M : Mem} {Bmove : Block}
     {sv nh h g : Nat} {q : Piece} :
-    mmFS posBlock moveBlock n src dst mn M Bmove sv nh q h g =
-      mmT5FS' (bNormalS8 (mmPostHash posBlock moveBlock n M Bmove sv h g) q.code q (h ^^^ g)
+    mmFS posBlock moveBlock n src bh dst mn M Bmove sv nh q h g =
+      mmT5FS' (bNormalS8 (mmPostHash posBlock moveBlock n M Bmove sv h g) q.code q bh
         ((mmPostHash posBlock moveBlock n M Bmove sv h g).mem.write posBlock src (encodeLE 1 0)))
         posBlock dst sv mn nh q.code q.type.code := rfl
 
