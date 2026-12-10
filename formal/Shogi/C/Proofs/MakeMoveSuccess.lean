@@ -1,0 +1,170 @@
+/-
+  R5 fid 41: the successful `shogi_make_move_internal` path (prologue +
+  early-ite skip + a supplied `mmTail3` execution), packaged as `FullRel`.
+-/
+import Shogi.C.Proofs.MakeMoveTail5Branch
+set_option maxRecDepth 1000000
+set_option maxHeartbeats 800000
+open MiniC Shogi Shogi.C Shogi.C.Proofs
+
+namespace Shogi.C.Proofs
+
+/-- Canonical entry state of `shogi_make_move_internal`. -/
+def mmEntry (posBlock moveBlock : Nat) (M : Mem) : State :=
+  ⟨frameLocals Gen.shogi_make_move_internal.params
+    [posPtr' posBlock, posPtr' moveBlock, u8 1, u8 1], M, false⟩
+
+/-- State after the prologue: the undo block is `n` (local 1) and holds a copy
+    of the move bytes; local 4 keeps the original move pointer. -/
+def mmPrologueEnd (posBlock moveBlock n : Nat) (M : Mem) (Bmove : Block) : State :=
+  { mmEntry posBlock moveBlock M with
+    locals := ((mmEntry posBlock moveBlock M).locals.upd 4 (posPtr' moveBlock)).upd 1
+      (posPtr' n),
+    mem := (((M.upd 0 (encodeLE 8 (n + 1))).upd n (List.replicate 5 0)).write n 0
+      (Bmove.take 5)) }
+
+/-- State after the tail's `set 5` (side read). -/
+def mmTailStart (posBlock moveBlock n : Nat) (M : Mem) (Bmove : Block) (sv : Nat) : State :=
+  { mmPrologueEnd posBlock moveBlock n M Bmove with
+    locals := (mmPrologueEnd posBlock moveBlock n M Bmove).locals.upd 5 (u32 sv) }
+
+/-- State after the tail's `set 6` (`is_drop`). -/
+def mmTailStart2 (posBlock moveBlock n : Nat) (M : Mem) (Bmove : Block) (sv : Nat) : State :=
+  { mmTailStart posBlock moveBlock n M Bmove sv with
+    locals := (mmTailStart posBlock moveBlock n M Bmove sv).locals.upd 6
+      (u8 (if (Bmove.getD 0 0).toNat = 255 then 1 else 0)) }
+
+theorem mmPrologueEnd_locals0 {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block} :
+    (mmPrologueEnd posBlock moveBlock n M Bmove).locals 0 = some (posPtr' posBlock) := by
+  have hidx0 : List.findIdx? (fun x => x == (0 : Nat)) [0, 1, 2, 3] = some 0 := by decide
+  simp [mmPrologueEnd, mmEntry, frameLocals, Gen.shogi_make_move_internal, Locals.upd, List.idxOf?, hidx0]
+
+theorem mmPrologueEnd_locals1 {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block} :
+    (mmPrologueEnd posBlock moveBlock n M Bmove).locals 1 = some (posPtr' n) := by
+  simp [mmPrologueEnd, Locals.upd]
+
+theorem mmPrologueEnd_mem {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    (hBlen : 5 ≤ Bmove.length) :
+    (mmPrologueEnd posBlock moveBlock n M Bmove).mem n = some (Bmove.take 5) := by
+  have hnew : ((M.upd 0 (encodeLE 8 (n + 1))).upd n (List.replicate 5 0)) n =
+      some (List.replicate 5 0) := by simp [Mem.upd_eq]
+  show (((M.upd 0 (encodeLE 8 (n + 1))).upd n (List.replicate 5 0)).write n 0
+    (Bmove.take 5)) n = _
+  rw [Mem.write_eq hnew]
+  have hlen : (Bmove.take 5).length = 5 := by simp [hBlen]
+  rw [show (List.replicate 5 (0 : UInt8)).take 0 ++ Bmove.take 5 ++
+      (List.replicate 5 (0 : UInt8)).drop (0 + (Bmove.take 5).length) = Bmove.take 5 by
+    rw [hlen]; simp]
+
+theorem mmPrologueEnd_ro {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block} :
+    (mmPrologueEnd posBlock moveBlock n M Bmove).ro = false := rfl
+
+theorem mmPrologueEnd_mem_pos {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    (hpos0 : posBlock ≠ 0) (hpn : posBlock ≠ n) :
+    (mmPrologueEnd posBlock moveBlock n M Bmove).mem posBlock = M posBlock := by
+  simp [mmPrologueEnd, mmEntry, Mem.write_ne hpn, Mem.upd_ne hpos0, Mem.upd_ne hpn]
+
+/-- The prologue of `shogi_make_move_internal`, from the canonical entry state
+    to `mmPrologueEnd`. -/
+theorem exec_mmPrologue_c {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {c : Stmt} {r : Outcome} {sF : State}
+    (hmove : M moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hmove0 : moveBlock ≠ 0) (hpos0 : posBlock ≠ 0)
+    (hfresh : Fresh M n) (h64 : n < 2 ^ 64)
+    (hcont : ExS Gen.prog (mmPrologueEnd posBlock moveBlock n M Bmove) c r sF) :
+    ExS Gen.prog (mmEntry posBlock moveBlock M)
+      (.seq (.set 4 (.var 1))
+        (.seq (.alloc 1 5)
+          (.seq (.memcpy (.var 1) (.var 4) (.const (.int ⟨64, false⟩ 5))) c))) r sF := by
+  let s0 : State := mmEntry posBlock moveBlock M
+  have hl1 : s0.locals 1 = some (posPtr' moveBlock) := by
+    have hidx1 : List.findIdx? (fun x => x == (1 : Nat)) [0, 1, 2, 3] = some 1 := by decide
+    simp [s0, mmEntry, frameLocals, Gen.shogi_make_move_internal, List.idxOf?, hidx1]
+  let s1 : State := { s0 with locals := s0.locals.upd 4 (posPtr' moveBlock) }
+  have hset4 : ExS Gen.prog s0 (.set 4 (.var 1)) .normal s1 := ExS.set (EvE.var hl1)
+  have hfresh1 : Fresh s1.mem n := by simpa [s1, s0, mmEntry] using hfresh
+  let s2 : State := { s1 with
+    mem := (s1.mem.upd 0 (encodeLE 8 (n + 1))).upd n (List.replicate 5 (0 : UInt8)),
+    locals := s1.locals.upd 1 (posPtr' n) }
+  have halloc : ExS Gen.prog s1 (.alloc 1 5) .normal s2 := by
+    simpa [s2, s1, posPtr'] using (exec_alloc (s := s1) (Fresh.allocAt hfresh1 h64) 1 5)
+  have hl1s2 : s2.locals 1 = some (posPtr' n) := by simp [s2, Locals.upd]
+  have hl4s2 : s2.locals 4 = some (posPtr' moveBlock) := by simp [s2, s1, Locals.upd]
+  have hnew : s2.mem n = some (List.replicate 5 (0 : UInt8)) := by
+    simp [s2, Mem.upd_eq, hfresh.2.1]
+  have hposB : s2.mem moveBlock = some Bmove := by
+    have hlt : moveBlock < n := Fresh.lt hfresh (by rw [hmove]; simp)
+    simp [s2, s1, s0, mmEntry, Mem.upd_ne hmove0, Mem.upd_ne (by omega : moveBlock ≠ n), hmove]
+  let m3 : Mem := s2.mem.write n 0 (Bmove.take 5)
+  have hmemcpy : ExS Gen.prog s2 (.memcpy (.var 1) (.var 4)
+      (.const (.int ⟨64, false⟩ 5))) .normal { s2 with mem := m3 } := by
+    apply ExS.memcpy (hd := EvE.var hl1s2) (hs := EvE.var hl4s2)
+      (hn := EvE.const (.int ⟨64, false⟩ 5)) (by simp [s2, s1, s0, mmEntry])
+    · have hlt : moveBlock < n := Fresh.lt hfresh (by rw [hmove]; simp)
+      have hne : ¬ n = moveBlock := by omega
+      simp [posPtr', hne]
+    · have hr : readBytes s2.mem moveBlock 0 5 = .ok (Bmove.take 5) := by
+        simp [readBytes, hposB, hBlen]
+      exact hr
+    · have hwfit : 0 + (Bmove.take 5).length ≤ (List.replicate 5 (0 : UInt8)).length := by
+        have hm := Nat.min_le_left 5 Bmove.length
+        simpa [List.length_take] using hm
+      simp [writeBytes, hnew, hwfit, Mem.write, m3]
+      exact Nat.min_le_left 5 Bmove.length
+  have hstate : ({ s2 with mem := m3 } : State) = mmPrologueEnd posBlock moveBlock n M Bmove := by
+    simp [mmPrologueEnd, mmEntry, s0, s1, s2, m3]
+  have hmain := ExS.seq hset4 (ExS.seq halloc (ExS.seq hmemcpy hcont))
+  simpa [mmPrologueEnd, mmEntry, s0, s1, s2, m3] using hmain
+
+/-- The successful `shogi_make_move_internal` body: prologue, early-ite skip and
+    a supplied `mmTail3` execution, packaged as `FullRel`. -/
+theorem make_move_success_of_tail {K : Keys} {M : Mem} {posBlock moveBlock n : Nat}
+    {Bmove B : Block} {sc : State} {hl b : Nat} {p : Position} {w T : List UInt8}
+    {g : Game} {e : Entry} {sv : Nat}
+    (hmove : M moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hmove0 : moveBlock ≠ 0) (hpos0 : posBlock ≠ 0) (hpn : posBlock ≠ n)
+    (hfresh : Fresh M n) (h64 : n < 2 ^ 64)
+    (hcond : EvE Gen.prog (mmPrologueEnd posBlock moveBlock n M Bmove) makeMoveEarlyCond
+      (boolVal false))
+    (hside : EvE Gen.prog (mmPrologueEnd posBlock moveBlock n M Bmove)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 sv))
+    (htail : ExS Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove sv) mmTail3
+      (.ret (some true8)) (mmT5Final sc posBlock hl b))
+    (hpos : sc.mem posBlock = some B) (hB : B.length = 41088)
+    (hBenc : B = encodeW p w ++ T) (hw : w.length = 12)
+    (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
+    (hmn : p.moveNumber < 2 ^ 32) (hh : Position.zobrist K p < 2 ^ 64)
+    (hglen : g.history.length = hl)
+    (hlen : readBytes sc.mem posBlock Gen.off_history_length 8 = .ok (encodeLE 8 (hl + 1)))
+    (hhist : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sc.mem posBlock (Gen.off_history + 8 * j) 8 =
+        .ok (encodeLE 8 (Position.zobrist K (keyPos (g.history.get ⟨j, hj1⟩).key))))
+    (hmover : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sc.mem posBlock (Gen.off_history_mover + j) 1 =
+        .ok (encodeLE 1 (moverByte (g.history.get ⟨j, hj1⟩).mover)))
+    (hcheck : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sc.mem posBlock (Gen.off_history_check + j) 1 =
+        .ok (encodeLE 1 (if (g.history.get ⟨j, hj1⟩).check then 1 else 0)))
+    (hhist_new : readBytes sc.mem posBlock (Gen.off_history + 8 * hl) 8 =
+        .ok (encodeLE 8 (Position.zobrist K (keyPos e.key))))
+    (hmover_new : readBytes sc.mem posBlock (Gen.off_history_mover + hl) 1 =
+        .ok (encodeLE 1 (moverByte e.mover)))
+    (hcheck_new : e.check = (b != 0))
+    (hlt : hl < 4096) :
+    ∃ sF, ExS Gen.prog (mmEntry posBlock moveBlock M) Gen.shogi_make_move_internal.body
+      (.ret (some (u8 1))) sF ∧ FullRel sF.mem posBlock K ⟨p, g.history ++ [e]⟩ := by
+  have hearly : ExS Gen.prog (mmPrologueEnd posBlock moveBlock n M Bmove) makeMoveEarlyIte
+      .normal (mmPrologueEnd posBlock moveBlock n M Bmove) :=
+    makeMoveEarlyIte_skip hcond
+  have htailall : ExS Gen.prog (mmPrologueEnd posBlock moveBlock n M Bmove) mmTail
+      (.ret (some true8)) (mmT5Final sc posBlock hl b) :=
+    exec_mmTail_all (sv := sv) hside (hl1 := mmPrologueEnd_locals1)
+      (hmove := mmPrologueEnd_mem hBlen) (hlen := by rw [List.length_take]; omega)
+      (hrest := by simpa [mmTailStart2, mmTailStart] using htail)
+  refine ⟨mmT5Final sc posBlock hl b, ?_, ?_⟩
+  · rw [mm_body_decomp]
+    exact exec_mmPrologue_c hmove hBlen hmove0 hpos0 hfresh h64 (ExS.seq hearly htailall)
+  exact fid41_fullRel_of_mmT5Final K hpos hB hBenc hw hwdef hmn hh hglen hlen hhist hmover
+    hcheck hhist_new hmover_new hcheck_new hlt
+
+end Shogi.C.Proofs

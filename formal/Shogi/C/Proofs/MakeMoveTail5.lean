@@ -17,3 +17,4 @@ import Shogi.C.Proofs.MakeMoveTail5Blocks
 import Shogi.C.Proofs.MakeMoveTail5Call
 import Shogi.C.Proofs.MakeMoveTail5Load
 import Shogi.C.Proofs.MakeMoveTail5Branch
+import Shogi.C.Proofs.MakeMoveSuccess
