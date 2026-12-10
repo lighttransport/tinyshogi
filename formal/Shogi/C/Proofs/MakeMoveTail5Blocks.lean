@@ -164,4 +164,63 @@ theorem write_encW_king {M : Mem} {posBlock : Nat} {pa : Square → Option Piece
   rw [List.set_append_left _ _ (by rw [encW_length pa h sd kb kw hw]; omega)]
   rw [encW_set_king pa h sd kb kw hw c b]
 
+
+/-- The 4-byte move-number store at 100 rewrites the first four of the twelve
+    implementation bytes. -/
+theorem write_encodeW_mn {M : Mem} {posBlock : Nat} {p : Position} {w T : List UInt8}
+    (h : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12) (mn : Nat) :
+    ∃ T', (M.write posBlock 100 (encodeLE 4 mn)) posBlock =
+      some (encodeW p (encodeLE 4 mn ++ w.drop 4) ++ T') := by
+  refine ⟨T, ?_⟩
+  rw [write_some2 posBlock 100 _ h, encodeLE_len4]
+  simp [encodeW, encode_length, hw, List.drop_append, List.length_take, List.length_drop,
+    List.append_assoc]
+
+/-- Taking `m` bytes of `(A ++ w) ++ D` when `m` falls inside `w`. -/
+theorem take_mid (A w D : Block) (o m : Nat) (hA : A.length = o)
+    (hm1 : o ≤ m) (hm2 : m ≤ o + w.length) :
+    ((A ++ w) ++ D).take m = A ++ w.take (m - o) := by
+  rw [List.take_append]
+  rw [show (A ++ w).take m = A ++ w.take (m - A.length) by
+    rw [List.take_append]
+    have hAm : A.take m = A := List.take_of_length_le (by omega)
+    rw [hAm]]
+  rw [show m - A.length = m - o by rw [hA]]
+  rw [show D.take (m - (A ++ w).length) = [] by
+    rw [show m - (A ++ w).length = 0 by simp [hA]; omega]; simp]
+  simp
+
+/-- Dropping `m` bytes of `(A ++ w) ++ D` when `m` falls inside `w`. -/
+theorem drop_mid (A w D : Block) (o m : Nat) (hA : A.length = o)
+    (hm1 : o ≤ m) (hm2 : m ≤ o + w.length) :
+    ((A ++ w) ++ D).drop m = w.drop (m - o) ++ D := by
+  rw [List.drop_append]
+  rw [show (A ++ w).drop m = w.drop (m - A.length) by
+    rw [List.drop_append]
+    rw [show A.drop m = [] by rw [List.drop_eq_nil_of_le]; omega]
+    simp]
+  rw [show m - A.length = m - o by rw [hA]]
+  rw [show m - (A ++ w).length = 0 by simp [hA]; omega, List.drop_zero]
+
+/-- The 8-byte hash store at 104 rewrites the last eight of the twelve
+    implementation bytes. -/
+theorem write_encodeW_hash {M : Mem} {posBlock : Nat} {p : Position} {w T : List UInt8}
+    (h : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12) (hash : Nat) :
+    ∃ T', (M.write posBlock 104 (encodeLE 8 hash)) posBlock =
+      some (encodeW p (w.take 4 ++ encodeLE 8 hash) ++ T') := by
+  refine ⟨T, ?_⟩
+  rw [write_some2 posBlock 104 _ h, encodeLE_len8]
+  have hA : ((encode p).take 100).length = 100 := by
+    rw [List.length_take, encode_length, Nat.min_eq_left (by omega)]
+  have hB : (encodeW p w ++ T) = ((encode p).take 100 ++ w) ++ ((encode p).drop 112 ++ T) := by
+    rw [encodeW, List.append_assoc]
+  rw [hB]
+  rw [take_mid (A := (encode p).take 100) (w := w) (D := (encode p).drop 112 ++ T) 100 104
+    hA (by omega) (by omega)]
+  rw [drop_mid (A := (encode p).take 100) (w := w) (D := (encode p).drop 112 ++ T) 100 112
+    hA (by omega) (by omega)]
+  rw [show 104 - 100 = 4 by omega, show 112 - 100 = 12 by omega,
+    show 12 = w.length by omega, List.drop_length, List.nil_append]
+  simp only [encodeW, List.append_assoc]
+
 end Shogi.C.Proofs
