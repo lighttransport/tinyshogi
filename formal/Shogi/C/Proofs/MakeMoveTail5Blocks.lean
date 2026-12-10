@@ -104,4 +104,64 @@ theorem encodeW_play_normal_king {p : Position} {w T : List UInt8} {s d : Square
       from hmv]
   rw [hpos, encodeW_moveNumber]
 
+theorem encodeLE_one_toUInt8 (n : Nat) (h : n < 256) : encodeLE 1 n = [n.toUInt8] := by
+  simp [encodeLE, Nat.mod_eq_of_lt h]
+
+theorem encodeLE_one_u8 (b : UInt8) : encodeLE 1 b.toNat = [b] := by
+  rw [encodeLE_one_toUInt8 _ b.toNat_lt]
+  simp
+
+theorem encodeLE_len4 (n : Nat) : (encodeLE 4 n).length = 4 := by simp [encodeLE]
+theorem encodeLE_len8 (n : Nat) : (encodeLE 8 n).length = 8 := by simp [encodeLE]
+
+/-- A one-byte board store keeps the `encodeW` shape. -/
+theorem write_encodeW_board {M : Mem} {posBlock : Nat} {p : Position} {w T : List UInt8}
+    {d : Square} {v : Option Piece}
+    (h : M posBlock = some (encodeW p w ++ T)) (hS : p.board.length = 81)
+    (hkb : kingByte { p with board := Position.setSq p.board d v } .black = kingByte p .black)
+    (hkw : kingByte { p with board := Position.setSq p.board d v } .white = kingByte p .white) :
+    ∃ T', (M.write posBlock d.val (encodeLE 1 (pieceByte v).toNat)) posBlock =
+      some (encodeW { p with board := Position.setSq p.board d v } w ++ T') := by
+  refine ⟨T, ?_⟩
+  rw [write_some2 posBlock d.val _ h, encodeLE_one_u8]
+  simp only [List.length_cons, List.length_nil]
+  exact congrArg some (encodeW_board (p := p) (w := w) (T := T) (d := d) (v := v) hS hkb hkw)
+
+/-- The 4-byte side store keeps the `encodeW` shape. -/
+theorem write_encodeW_side {M : Mem} {posBlock : Nat} {p : Position} {w T : List UInt8}
+    (h : M posBlock = some (encodeW p w ++ T)) (c : Color) :
+    ∃ T', (M.write posBlock 96 (encodeLE 4 c.idx)) posBlock =
+      some (encodeW { p with side := c } w ++ T') := by
+  refine ⟨T, ?_⟩
+  rw [write_some2 posBlock 96 _ h, encodeLE_len4]
+  rw [show (96 + 4 : Nat) = 100 by rfl]
+  rw [← le32_eq_encodeLE]
+  exact congrArg some (encodeW_side p w T c)
+
+/-- The 12-byte move-number/hash store keeps the `encodeW` shape. -/
+theorem write_encodeW_mn_hash {M : Mem} {posBlock : Nat} {p : Position} {w T : List UInt8}
+    (h : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12) (mn hash : Nat) :
+    ∃ T', (M.write posBlock 100 (encodeLE 4 mn ++ encodeLE 8 hash)) posBlock =
+      some (encodeW p (encodeLE 4 mn ++ encodeLE 8 hash) ++ T') := by
+  refine ⟨T, ?_⟩
+  rw [write_some2 posBlock 100 _ h, List.length_append, encodeLE_len4, encodeLE_len8]
+  rw [← List.append_assoc]
+  exact congrArg some (encodeW_mn_hash p w T hw mn hash)
+
+/-- The 1-byte king-square store at `112 + c.idx` keeps the `encW` shape. -/
+theorem write_encW_king {M : Mem} {posBlock : Nat} {pa : Square → Option Piece}
+    {h : Color → Fin 7 → Nat} {sd : Color} {kb kw : UInt8} {w T : List UInt8}
+    (hpos : M posBlock = some (encW pa h sd kb kw w ++ T)) (hw : w.length = 12)
+    (c : Color) (b : UInt8) :
+    (M.write posBlock (112 + c.idx) (encodeLE 1 b.toNat)) posBlock =
+      some (encW pa h sd (if c = .black then b else kb) (if c = .white then b else kw) w ++ T) := by
+  rw [write_some2 posBlock (112 + c.idx) _ hpos, encodeLE_one_u8]
+  simp only [List.length_cons, List.length_nil]
+  show some (wr1 (encW pa h sd kb kw w ++ T) (112 + c.idx) b) =
+    some (encW pa h sd (if c = .black then b else kb) (if c = .white then b else kw) w ++ T)
+  have hc : c.idx < 2 := by cases c <;> decide
+  rw [wr1_eq_set _ _ _ (by rw [List.length_append, encW_length pa h sd kb kw hw]; omega)]
+  rw [List.set_append_left _ _ (by rw [encW_length pa h sd kb kw hw]; omega)]
+  rw [encW_set_king pa h sd kb kw hw c b]
+
 end Shogi.C.Proofs
