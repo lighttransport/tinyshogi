@@ -18,3 +18,4 @@ import Shogi.C.Proofs.MakeMoveTail5Call
 import Shogi.C.Proofs.MakeMoveTail5Load
 import Shogi.C.Proofs.MakeMoveTail5Branch
 import Shogi.C.Proofs.MakeMoveSuccess
+import Shogi.C.Proofs.MakeMoveNamed
