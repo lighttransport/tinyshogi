@@ -476,4 +476,24 @@ theorem mmT5HistPre_old_families {s : State} {M : Mem} {K : Keys}
       (by omega) (by omega) (Or.inr (by omega)) (Or.inr (by omega))]
     exact hFull.2.2.2.2.2.2 j hj1 hj2
 
+/-- The live block of a `FullRel` game, in the `encodeW` shape with the
+    implementation bytes written out. -/
+theorem fullRel_block {M : Mem} {posBlock : Nat} {K : Keys} {g : Game} {p : Position}
+    (hFull : FullRel M posBlock K g) (hgpos : g.pos = p) :
+    ∃ T, M posBlock = some (encodeW p
+      (encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p)) ++ T) := by
+  obtain ⟨T, hT⟩ := hFull.2.2.1
+  exact ⟨T, by rw [← hgpos]; exact hT⟩
+
+/-- The history-length read of a `FullRel` game, when the history is not full. -/
+theorem fullRel_readM {M : Mem} {posBlock : Nat} {K : Keys} {g : Game}
+    (hFull : FullRel M posBlock K g) (hlt : g.history.length < maxHistory) :
+    readBytes M posBlock 41080 8 = .ok (encodeLE 8 g.history.length) := by
+  have h := hFull.2.2.2.1
+  simp only [Gen.off_history_length] at h
+  rw [maxHistory] at hlt
+  rw [show min g.history.length maxHistory = g.history.length by
+    rw [maxHistory]; omega] at h
+  exact h
+
 end Shogi.C.Proofs
