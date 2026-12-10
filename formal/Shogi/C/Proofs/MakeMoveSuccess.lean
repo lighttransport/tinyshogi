@@ -167,4 +167,52 @@ theorem make_move_success_of_tail {K : Keys} {M : Mem} {posBlock moveBlock n : N
   exact fid41_fullRel_of_mmT5Final K hpos hB hBenc hw hwdef hmn hh hglen hlen hhist hmover
     hcheck hhist_new hmover_new hcheck_new hlt
 
+theorem readBytes_congr_block {m m' : Mem} {b o n : Nat} (h : m b = m' b) :
+    readBytes m b o n = readBytes m' b o n := by
+  simp only [MiniC.readBytes.eq_def, h]
+
+theorem take5_getD1 {Bmove : Block} (hBlen : 5 ≤ Bmove.length) :
+    (Bmove.take 5).getD 1 0 = Bmove.getD 1 0 := by
+  simp [List.getD_eq_getElem?_getD, List.getElem?_take, show 1 < 5 by omega, hBlen,
+    List.getElem?_eq_getElem (by omega : 1 < Bmove.length)]
+
+theorem makeMoveEarlyIte_skip_prologue {K : Keys} {M : Mem} {posBlock moveBlock n : Nat}
+    {Bmove : Block} {p : Position} {w T : List UInt8} {g : Game}
+    (hFull : FullRel M posBlock K g) (hfresh : Fresh M n)
+    (hmove : M moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hBenc : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12)
+    (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hto : (Bmove.getD 1 0).toNat < 81)
+    (hmn : p.moveNumber + 1 < 2 ^ 32) :
+    ExS Gen.prog (mmPrologueEnd posBlock moveBlock n M Bmove) makeMoveEarlyIte
+      .normal (mmPrologueEnd posBlock moveBlock n M Bmove) := by
+  have hpos0 : posBlock ≠ 0 := by
+    intro e
+    rw [e, hfresh.1] at hBenc
+    have h := congrArg List.length (Option.some.inj hBenc)
+    rw [List.length_append, encodeW_length p hw] at h
+    have h8 : (encodeLE 8 n).length = 8 := by simp [encodeLE]
+    omega
+  have hpn : posBlock ≠ n := by
+    intro e
+    rw [e, hfresh.2.2 n (Nat.le_refl n)] at hBenc
+    cases hBenc
+  have hmem : (mmPrologueEnd posBlock moveBlock n M Bmove).mem posBlock = M posBlock :=
+    mmPrologueEnd_mem_pos hpos0 hpn
+  have hpos : (mmPrologueEnd posBlock moveBlock n M Bmove).mem posBlock =
+      some (encodeW p w ++ T) := by
+    rw [hmem]; exact hBenc
+  have hrlen : readBytes (mmPrologueEnd posBlock moveBlock n M Bmove).mem posBlock 41080 8 =
+      .ok (encodeLE 8 (min g.history.length maxHistory)) := by
+    rw [readBytes_congr_block hmem]
+    exact hFull.2.2.2.1
+  have hbyte : ((Bmove.take 5).getD 1 0).toNat = (Bmove.getD 1 0).toNat := by
+    rw [take5_getD1 hBlen]
+  exact makeMoveEarlyIte_skip_of_blocks (s := mmPrologueEnd posBlock moveBlock n M Bmove)
+    (hl := min g.history.length maxHistory) (to := (Bmove.getD 1 0).toNat)
+    hw hwdef mmPrologueEnd_locals0 mmPrologueEnd_locals1 hTlen hpos
+    (mmPrologueEnd_mem hBlen) (by rw [List.length_take]; omega) hbyte hto
+    hrlen (by rw [maxHistory]; exact Nat.min_le_right _ _) hmn
+
 end Shogi.C.Proofs
