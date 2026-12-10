@@ -7859,4 +7859,12 @@ theorem encodeW_board {p : Position} {w T : List UInt8} {d : Square} {v : Option
   rw [h1, h2, encodeW, ht, hd]
   simp [List.append_assoc]
 
+theorem encodeW_board_of_ne_king {p : Position} {w T : List UInt8} {d : Square}
+    {v : Option Piece} (hS : p.board.length = 81)
+    (hv : ∀ c', v ≠ some ⟨c', .king⟩) (hd : ∀ c', p.pieceAt d ≠ some ⟨c', .king⟩) :
+    (encodeW p w ++ T).take d.val ++ [pieceByte v] ++ (encodeW p w ++ T).drop (d.val + 1)
+      = encodeW { p with board := Position.setSq p.board d v } w ++ T :=
+  encodeW_board hS (kingByte_setSq hS (hv .black) (hd .black))
+    (kingByte_setSq hS (hv .white) (hd .white))
+
 end Shogi.C.Proofs
