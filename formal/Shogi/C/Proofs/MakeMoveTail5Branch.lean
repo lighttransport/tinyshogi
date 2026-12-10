@@ -129,4 +129,101 @@ theorem readBytes_mn_encodeW {m : Mem} {posBlock : Nat} {p : Position} {w T : Li
   rw [if_pos (by omega), hd]
   rw [List.take_append_of_le_length (by rw [hw]; omega)]
 
+/-- A `u32` field load at `o ≥ 96` on a state whose block is the entry block
+    (no board writes, e.g. a drop move). -/
+theorem ev_load_u32_same {s sB : State} {posBlock o v : Nat} {p : Position} {w T : List UInt8}
+    (hBmem : sB.mem = s.mem) (hl0 : sB.locals 0 = some (posPtr' posBlock))
+    (hpos : s.mem posBlock = some (encodeW p w ++ T)) (hTlen : (encodeW p w ++ T).length = 41088)
+    (hoB : o + 4 ≤ 41088)
+    (hread : readBytes s.mem posBlock o 4 = .ok (encodeLE 4 v)) (hv : v < 2 ^ 32) :
+    EvE Gen.prog sB (.load (.int ⟨32, false⟩) (.field (.var 0) o)) (.int IntTy.u32 v) := by
+  have hreadB : readBytes sB.mem posBlock o 4 = .ok (encodeLE 4 v) := by
+    rw [hBmem]; exact hread
+  refine ev_load0_of_load_null (B := encodeW p w ++ T) hl0 ?_ (by rw [hTlen]; omega) ?_
+  · rw [hBmem]; exact hpos
+  · simp only [load, Ty.size, IntTy.bytes, IntTy.u32]
+    rw [hreadB]
+    simp only [Res.bind_eq, Res.bind_ok, Res.pure_eq]
+    rw [decodeLE_encodeLE_4 hv]
+
+/-- A `u32` field load at `o ≥ 96` after one store below 96 (e.g. the `src`
+    clear of a non-capturing move). -/
+theorem ev_load_u32_branch1 {s sB : State} {posBlock o v src : Nat} {p : Position}
+    {w T : List UInt8} {bs : List UInt8}
+    (hBmem : sB.mem = s.mem.write posBlock src bs) (hl0 : sB.locals 0 = some (posPtr' posBlock))
+    (srcb : src + bs.length ≤ 96)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T)) (hTlen : (encodeW p w ++ T).length = 41088)
+    (ho : 96 ≤ o) (hoB : o + 4 ≤ 41088)
+    (hread : readBytes s.mem posBlock o 4 = .ok (encodeLE 4 v)) (hv : v < 2 ^ 32) :
+    EvE Gen.prog sB (.load (.int ⟨32, false⟩) (.field (.var 0) o)) (.int IntTy.u32 v) := by
+  have hfit : src + bs.length ≤ (encodeW p w ++ T).length := by rw [hTlen]; omega
+  have hreadB : readBytes sB.mem posBlock o 4 = .ok (encodeLE 4 v) := by
+    rw [hBmem]
+    rw [readBytes_write_disjoint (hb := hpos) hfit (Or.inr (by omega))]
+    exact hread
+  refine ev_load0_of_load_null (B := (encodeW p w ++ T).take src ++ bs ++
+    (encodeW p w ++ T).drop (src + bs.length)) hl0 ?_ (by
+      rw [show ((encodeW p w ++ T).take src ++ bs ++
+        (encodeW p w ++ T).drop (src + bs.length)).length = (encodeW p w ++ T).length by
+          exact hlen2 hfit, hTlen]; omega) ?_
+  · rw [hBmem]; exact write_some2 posBlock src bs hpos
+  · simp only [load, Ty.size, IntTy.bytes, IntTy.u32]
+    rw [hreadB]
+    simp only [Res.bind_eq, Res.bind_ok, Res.pure_eq]
+    rw [decodeLE_encodeLE_4 hv]
+
+/-- A `u32` field load at `o ≥ 96` after the two capturing-branch stores. -/
+theorem ev_load_u32_branch2 {s sB : State} {posBlock o v hand src : Nat} {p : Position}
+    {w T : List UInt8} {bs1 bs2 : List UInt8}
+    (hBmem : sB.mem = (s.mem.write posBlock hand bs1).write posBlock src bs2)
+    (hl0 : sB.locals 0 = some (posPtr' posBlock))
+    (handb : hand + bs1.length ≤ 96) (srcb : src + bs2.length ≤ 96)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T)) (hTlen : (encodeW p w ++ T).length = 41088)
+    (ho : 96 ≤ o) (hoB : o + 4 ≤ 41088)
+    (hread : readBytes s.mem posBlock o 4 = .ok (encodeLE 4 v)) (hv : v < 2 ^ 32) :
+    EvE Gen.prog sB (.load (.int ⟨32, false⟩) (.field (.var 0) o)) (.int IntTy.u32 v) := by
+  have hfit1 : hand + bs1.length ≤ (encodeW p w ++ T).length := by rw [hTlen]; omega
+  have hfit2 : src + bs2.length ≤ (encodeW p w ++ T).length := by rw [hTlen]; omega
+  obtain ⟨B2, hb2, hlenB2⟩ := branchCap_block (m := s.mem) (posBlock := posBlock)
+    (hand := hand) (src := src) (bs1 := bs1) (bs2 := bs2)
+    (B := encodeW p w ++ T) hpos hfit1 hfit2
+  have hreadB : readBytes sB.mem posBlock o 4 = .ok (encodeLE 4 v) := by
+    rw [hBmem]
+    rw [readBytes_write_two (m := s.mem) (posBlock := posBlock) (o' := o) (n' := 4)
+      (hand := hand) (src := src) (bs1 := bs1) (bs2 := bs2) (B := encodeW p w ++ T)
+      hpos hfit1 (Or.inr (by omega))
+      (by rw [hlen2 hfit1]; exact hfit2) (Or.inr (by omega))]
+    exact hread
+  have hB2 : B2.length = 41088 := by rw [hlenB2, hTlen]
+  refine ev_load0_of_load_null (B := B2) hl0 ?_ (by omega) ?_
+  · rw [hBmem]; exact hb2
+  · simp only [load, Ty.size, IntTy.bytes, IntTy.u32]
+    rw [hreadB]
+    simp only [Res.bind_eq, Res.bind_ok, Res.pure_eq]
+    rw [decodeLE_encodeLE_4 hv]
+
+/-- The side load at 96 on any branch state with the two capturing stores. -/
+theorem ev_load_side_branch2 {s sB : State} {posBlock hand src : Nat} {p : Position}
+    {w T : List UInt8} {bs1 bs2 : List UInt8}
+    (hBmem : sB.mem = (s.mem.write posBlock hand bs1).write posBlock src bs2)
+    (hl0 : sB.locals 0 = some (posPtr' posBlock))
+    (handb : hand + bs1.length ≤ 96) (srcb : src + bs2.length ≤ 96)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T)) (hTlen : (encodeW p w ++ T).length = 41088)
+    (hread : readBytes s.mem posBlock 96 4 = .ok (encodeLE 4 p.side.idx)) :
+    EvE Gen.prog sB (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (.int IntTy.u32 p.side.idx) :=
+  ev_load_u32_branch2 hBmem hl0 handb srcb hpos hTlen (by omega) (by omega) hread (side_idx_lt p)
+
+/-- The move-number load at 100 on any branch state with the two capturing
+    stores. -/
+theorem ev_load_mn_branch2 {s sB : State} {posBlock hand src : Nat} {p : Position}
+    {w T : List UInt8} {bs1 bs2 : List UInt8}
+    (hBmem : sB.mem = (s.mem.write posBlock hand bs1).write posBlock src bs2)
+    (hl0 : sB.locals 0 = some (posPtr' posBlock))
+    (handb : hand + bs1.length ≤ 96) (srcb : src + bs2.length ≤ 96)
+    (hpos : s.mem posBlock = some (encodeW p w ++ T)) (hTlen : (encodeW p w ++ T).length = 41088)
+    (hread : readBytes s.mem posBlock 100 4 = .ok (encodeLE 4 p.moveNumber))
+    (hmn32 : p.moveNumber < 2 ^ 32) :
+    EvE Gen.prog sB (.load (.int ⟨32, false⟩) (.field (.var 0) 100)) (.int IntTy.u32 p.moveNumber) :=
+  ev_load_u32_branch2 hBmem hl0 handb srcb hpos hTlen (by omega) (by omega) hread hmn32
+
 end Shogi.C.Proofs
