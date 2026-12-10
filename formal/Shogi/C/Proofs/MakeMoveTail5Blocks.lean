@@ -386,4 +386,57 @@ theorem mmT5HistPre_encodeW {s : State} {posBlock hl cidx : Nat} {p : Position}
     (o := 32888 + hl) (bytes := encodeLE (IntTy.u8).bytes cidx) h2 hw (by omega)
   exact ⟨T3, by simpa [mmT5HistPre] using h3⟩
 
+/-- A 41088-byte position block is never one of the Zobrist table blocks. -/
+theorem posBlock_ne_tableW {posBlock : Nat} {w T : List UInt8} (hw : w.length = 12) {m : Mem}
+    {p : Position} {b : Nat} {blk : Block} (hm : m posBlock = some (encodeW p w ++ T))
+    (hb : m b = some blk) (hlen : blk.length ≠ 114 + T.length) : posBlock ≠ b := by
+  intro e
+  rw [e, hb] at hm
+  exact hlen (by rw [Option.some.inj hm, List.length_append, encodeW_length p hw])
+
+theorem TablesIn.write {m : Mem} (h : TablesIn m) {b o : Nat} {bs : List UInt8}
+    (hb : b ≠ 8192 ∧ b ≠ 8193 ∧ b ≠ 8194 ∧ b ≠ 8195 ∧ b ≠ 8196) :
+    TablesIn (m.write b o bs) := by
+  unfold Mem.write
+  cases hm : m b with
+  | none => simpa [hm] using h
+  | some blk =>
+    simpa [hm] using TablesIn.upd_not (blk := List.take o blk ++ bs ++ List.drop (o + bs.length) blk) h hb
+
+/-- Writing the live position block keeps the Zobrist tables. -/
+theorem TablesIn.write_posBlockW {m : Mem} (h : TablesIn m) {posBlock o : Nat}
+    {bs w T : List UInt8} {p : Position} (hw : w.length = 12)
+    (hTlen : 114 + T.length = 41088) (hm : m posBlock = some (encodeW p w ++ T)) :
+    TablesIn (m.write posBlock o bs) := by
+  apply TablesIn.write h
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> intro e
+  · exact posBlock_ne_tableW (T := T) hw hm h.g1 (by rw [hTlen]; decide) e
+  · exact posBlock_ne_tableW (T := T) hw hm h.g2 (by rw [hTlen]; decide) e
+  · exact posBlock_ne_tableW (T := T) hw hm h.g3 (by rw [hTlen]; decide) e
+  · exact posBlock_ne_tableW (T := T) hw hm h.g4 (by rw [hTlen]; decide) e
+  · exact posBlock_ne_tableW (T := T) hw hm h.g5 (by rw [hTlen]; decide) e
+
+theorem AllocAt.write {m : Mem} {n : Nat} (h : AllocAt m n) {b o : Nat} {bs : List UInt8}
+    (hb0 : b ≠ 0) (hbn : b ≠ n) : AllocAt (m.write b o bs) n := by
+  obtain ⟨h0, hn0, hn64, hfree⟩ := h
+  refine ⟨?_, hn0, hn64, ?_⟩
+  · rw [Mem.write_ne (x := 0) (Ne.symm hb0)]; exact h0
+  · rw [Mem.write_ne (x := n) (Ne.symm hbn)]; exact hfree
+
+/-- Writing the live position block keeps the allocator state for `n`. -/
+theorem AllocAt.write_posBlockW {m : Mem} {n posBlock o : Nat} {bs w T : List UInt8}
+    {p : Position} (h : AllocAt m n) (hw : w.length = 12)
+    (hTlen : 114 + T.length = 41088) (hm : m posBlock = some (encodeW p w ++ T)) :
+    AllocAt (m.write posBlock o bs) n := by
+  obtain ⟨h0, hn0, hn64, hfree⟩ := h
+  have hpos : posBlock ≠ 0 := posBlock_ne_tableW (T := T) hw hm h0 (by
+    rw [hTlen]
+    have h8 : (encodeLE 8 n).length = 8 := by simp [encodeLE]
+    rw [h8]; omega)
+  have hpn : posBlock ≠ n := by
+    intro e
+    rw [e, hfree] at hm
+    cases hm
+  exact AllocAt.write ⟨h0, hn0, hn64, hfree⟩ hpos hpn
+
 end Shogi.C.Proofs
