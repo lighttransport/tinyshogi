@@ -215,4 +215,37 @@ theorem makeMoveEarlyIte_skip_prologue {K : Keys} {M : Mem} {posBlock moveBlock 
     (mmPrologueEnd_mem hBlen) (by rw [List.length_take]; omega) hbyte hto
     hrlen (by rw [maxHistory]; exact Nat.min_le_right _ _) hmn
 
+theorem mmPrologueEnd_posBlock_ne_zero {posBlock n : Nat} {M : Mem}
+    {p : Position} {w T : List UInt8} (hfresh : Fresh M n)
+    (hBenc : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12) :
+    posBlock ≠ 0 := by
+  intro e
+  rw [e, hfresh.1] at hBenc
+  have h := congrArg List.length (Option.some.inj hBenc)
+  rw [List.length_append, encodeW_length p hw] at h
+  have h8 : (encodeLE 8 n).length = 8 := by simp [encodeLE]
+  omega
+
+theorem mmPrologueEnd_posBlock_ne_n {posBlock n : Nat} {M : Mem}
+    {p : Position} {w T : List UInt8} (hfresh : Fresh M n)
+    (hBenc : M posBlock = some (encodeW p w ++ T)) : posBlock ≠ n := by
+  intro e
+  rw [e, hfresh.2.2 n (Nat.le_refl n)] at hBenc
+  cases hBenc
+
+/-- The side load at 96 at the end of the prologue. -/
+theorem ev_load_side_prologue {posBlock moveBlock n : Nat} {M : Mem} {Bmove : Block}
+    {p : Position} {w T : List UInt8} (hfresh : Fresh M n)
+    (hBenc : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12)
+    (hTlen : (encodeW p w ++ T).length = 41088) :
+    EvE Gen.prog (mmPrologueEnd posBlock moveBlock n M Bmove)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (.int IntTy.u32 p.side.idx) := by
+  have hpos0 := mmPrologueEnd_posBlock_ne_zero hfresh hBenc hw
+  have hpn := mmPrologueEnd_posBlock_ne_n hfresh hBenc
+  have hpos : (mmPrologueEnd posBlock moveBlock n M Bmove).mem posBlock =
+      some (encodeW p w ++ T) := by
+    rw [mmPrologueEnd_mem_pos hpos0 hpn]; exact hBenc
+  exact ev_load_side mmPrologueEnd_locals0 hpos (by rw [hTlen]; omega)
+    (readBytes_side hpos rfl hw)
+
 end Shogi.C.Proofs
