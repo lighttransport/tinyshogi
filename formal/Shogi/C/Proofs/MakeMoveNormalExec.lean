@@ -60,7 +60,7 @@ theorem exec_bNormal_full {s : State} {posBlock moveBlock : Nat} {Bmove B : Bloc
     (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
     (hsrc : (Bmove.getD 0 0).toNat = src)
     (hdst : (Bmove.getD 1 0).toNat = dst)
-    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpiece0 : (Bmove.getD 2 0).toNat = q.code)
     (hpromote : (Bmove.getD 3 0).toNat = 0)
     (hdrop : (Bmove.getD 4 0).toNat = 0)
     (hsrc81 : src < 81) (hdst81 : dst < 81)
@@ -84,7 +84,7 @@ theorem exec_bNormal_full {s : State} {posBlock moveBlock : Nat} {Bmove B : Bloc
   have hdropE : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 4)) (u8 0) := by
     have h := ev_move_byte hl1 hmove (off := 4) (by omega : 4 + 1 ≤ Bmove.length)
     rw [hdrop] at h; exact h
-  have hpieceE : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 2)) (u8 0) := by
+  have hpieceE : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 2)) (u8 q.code) := by
     have h := ev_move_byte hl1 hmove (off := 2) (by omega : 2 + 1 ≤ Bmove.length)
     rw [hpiece0] at h; exact h
   have hpromE : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (u8 0) := by
@@ -115,11 +115,13 @@ theorem exec_bNormal_full {s : State} {posBlock moveBlock : Nat} {Bmove B : Bloc
   have hl1S3 : (bNormalS3 s q.code q).locals 1 = some (posPtr' moveBlock) := by
     simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]; exact hl1
   have hpieceS3 : EvE Gen.prog (bNormalS3 s q.code q)
-      (.load (.int ⟨8, false⟩) (.field (.var 1) 2)) (.int IntTy.u8 0) := by
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 2)) (.int IntTy.u8 q.code) := by
     have h := ev_move_byte (s := bNormalS3 s q.code q) hl1S3 hmove (off := 2) (by omega)
     rw [hpiece0] at h; exact h
+  have h7S3 : (bNormalS3 s q.code q).locals 7 = some (u8 q.code) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]
   have e5 : ExS Gen.prog (bNormalS3 s q.code q) bNormal5 .normal (bNormalS3 s q.code q) :=
-    exec_bNormal5_skip hpieceS3
+    exec_bNormal5_skip_piece hpieceS3 (by have := pieceCode_lt32 q; omega) h7S3
   have hpromS3 : EvE Gen.prog (bNormalS3 s q.code q)
       (.load (.int ⟨8, false⟩) (.field (.var 1) 3)) (.int IntTy.u8 0) := by
     have h := ev_move_byte (s := bNormalS3 s q.code q) hl1S3 hmove (off := 3) (by omega)

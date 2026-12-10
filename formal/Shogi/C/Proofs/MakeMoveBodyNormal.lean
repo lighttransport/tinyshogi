@@ -250,6 +250,44 @@ theorem exec_bNormal5_skip {s : State}
     (truthy_boolVal false)
   exact ExS.skip
 
+/-- `bNormal5` skips when the move's `piece` byte equals the moving piece
+    (`local 7`): the second test `moving_piece != piece` is false. -/
+theorem exec_bNormal5_skip_piece {s : State} {pc : Nat}
+    (hpiece : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.field (.var 1) 2))
+      (.int IntTy.u8 pc))
+    (hpc : pc < 256) (h7 : s.locals 7 = some (.int IntTy.u8 pc)) :
+    ExS Gen.prog s bNormal5 .normal s := by
+  rw [bNormal5_decomp]
+  unfold bNormal5Cond
+  have hcastM : EvE Gen.prog s
+      (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 1) 2)))
+      (.int IntTy.i32 pc) :=
+    EvE.cast hpiece (by
+      simp [evalCast, IntTy.i32, IntTy.u8, IntTy.modulus,
+        Nat.mod_eq_of_lt (by omega : pc < 2 ^ 32)])
+  have hcast7 : EvE Gen.prog s (.cast ⟨32, true⟩ (.var 7)) (.int IntTy.i32 pc) :=
+    EvE.cast (EvE.var h7) (by
+      simp [evalCast, IntTy.i32, IntTy.u8, IntTy.modulus,
+        Nat.mod_eq_of_lt (by omega : pc < 2 ^ 32)])
+  have hB : EvE Gen.prog s
+      (.bin .ne (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 7))
+        (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 1) 2))))
+      (boolVal false) := by
+    apply EvE.bin hcast7 hcastM
+    simp [evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.i32, IntTy.toInt, boolVal]
+  by_cases hpc0 : pc = 0
+  · subst hpc0
+    exact exec_bNormal5_skip hpiece
+  · have hA : EvE Gen.prog s
+        (.bin .ne (some ⟨32, true⟩)
+          (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 1) 2)))
+          (.const (.int ⟨32, true⟩ 0))) (boolVal true) := by
+      apply EvE.bin hcastM (EvE.const _)
+      simp [evalBin, isPtr, evalBinInt, binInt, intOf, IntTy.i32, IntTy.toInt, boolVal,
+        show ¬ (pc = 0) from hpc0, show ¬ (2147483648 ≤ pc) by omega]
+    exact ExS.ite (bc := false) (EvE.land_true hA (truthy_boolVal true) hB (truthy_boolVal false))
+      (truthy_boolVal false) ExS.skip
+
 /-- `board[from]` byte read from the live position block. -/
 theorem ev_board_byte_from {s : State} {p : Position} {w T : List UInt8} {posBlock i : Nat}
     (hw : w.length = 12) (hl0 : s.locals 0 = some (posPtr' posBlock))

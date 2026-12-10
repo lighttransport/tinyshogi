@@ -28,7 +28,7 @@ theorem exec_bNormal_prefix_seq {s : State} {posBlock moveBlock : Nat}
     (hTlen : (encodeW p w ++ T).length = 41088)
     (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
     (hsrc : (Bmove.getD 0 0).toNat = src)
-    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpiece0 : (Bmove.getD 2 0).toNat = q.code)
     (hdrop : (Bmove.getD 4 0).toNat = 0)
     (hsrc81 : src < 81)
     (hq : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code)
@@ -63,11 +63,13 @@ theorem exec_bNormal_prefix_seq {s : State} {posBlock moveBlock : Nat}
   have hl1S3 : (bNormalS3 s q.code q).locals 1 = some (posPtr' moveBlock) := by
     simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]; exact hl1
   have hpieceS3 : EvE Gen.prog (bNormalS3 s q.code q)
-      (.load (.int ⟨8, false⟩) (.field (.var 1) 2)) (.int IntTy.u8 0) := by
+      (.load (.int ⟨8, false⟩) (.field (.var 1) 2)) (.int IntTy.u8 q.code) := by
     have h := ev_move_byte (s := bNormalS3 s q.code q) hl1S3 hmove (off := 2) (by omega)
     rw [hpiece0] at h; exact h
+  have h7S3 : (bNormalS3 s q.code q).locals 7 = some (u8 q.code) := by
+    simp [bNormalS3, bNormalS2, bNormalS1, Locals.upd]
   have e5 : ExS Gen.prog (bNormalS3 s q.code q) bNormal5 .normal (bNormalS3 s q.code q) :=
-    exec_bNormal5_skip hpieceS3
+    exec_bNormal5_skip_piece hpieceS3 (by have := pieceCode_lt32 q; omega) h7S3
   exact ExS.seq e1 (ExS.seq e2 (ExS.seq e3 (ExS.seq e4 (ExS.seq e5 hcont))))
 
 /-- Assemble the normal branch from a `bNormal6` step and a tail step. -/
@@ -81,7 +83,7 @@ theorem exec_bNormal_of_parts {s : State} {posBlock moveBlock : Nat} {Bmove : Bl
     (hTlen : (encodeW p w ++ T).length = 41088)
     (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
     (hsrc : (Bmove.getD 0 0).toNat = src)
-    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpiece0 : (Bmove.getD 2 0).toNat = q.code)
     (hdrop : (Bmove.getD 4 0).toNat = 0)
     (hsrc81 : src < 81)
     (hq : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code)
@@ -109,7 +111,7 @@ theorem exec_bNormal_skip_capture {s : State} {posBlock moveBlock : Nat}
     (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
     (hsrc : (Bmove.getD 0 0).toNat = src)
     (hdst : (Bmove.getD 1 0).toNat = dst)
-    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpiece0 : (Bmove.getD 2 0).toNat = q.code)
     (hpromote : (Bmove.getD 3 0).toNat = 0)
     (hdrop : (Bmove.getD 4 0).toNat = 0)
     (hsrc81 : src < 81) (hdst81 : dst < 81)
@@ -207,7 +209,7 @@ theorem exec_bNormal_promote_from_capture {s : State} {posBlock moveBlock : Nat}
     (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
     (hsrc : (Bmove.getD 0 0).toNat = src)
     (hdst : (Bmove.getD 1 0).toNat = dst)
-    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpiece0 : (Bmove.getD 2 0).toNat = q.code)
     (hpromote : (Bmove.getD 3 0).toNat = pr)
     (hdrop : (Bmove.getD 4 0).toNat = 0)
     (hsrc81 : src < 81) (hdst81 : dst < 81)
@@ -343,7 +345,7 @@ theorem exec_bNormal_promote_from_nocap {s : State} {posBlock moveBlock : Nat}
     (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
     (hsrc : (Bmove.getD 0 0).toNat = src)
     (hdst : (Bmove.getD 1 0).toNat = dst)
-    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpiece0 : (Bmove.getD 2 0).toNat = q.code)
     (hpromote : (Bmove.getD 3 0).toNat = pr)
     (hdrop : (Bmove.getD 4 0).toNat = 0)
     (hsrc81 : src < 81) (hdst81 : dst < 81)
@@ -452,7 +454,7 @@ theorem exec_bNormal_promote_to_capture {s : State} {posBlock moveBlock : Nat}
     (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
     (hsrc : (Bmove.getD 0 0).toNat = src)
     (hdst : (Bmove.getD 1 0).toNat = dst)
-    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpiece0 : (Bmove.getD 2 0).toNat = q.code)
     (hpromote : (Bmove.getD 3 0).toNat = pr)
     (hdrop : (Bmove.getD 4 0).toNat = 0)
     (hsrc81 : src < 81) (hdst81 : dst < 81)
@@ -601,7 +603,7 @@ theorem exec_bNormal_promote_to_nocap {s : State} {posBlock moveBlock : Nat}
     (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
     (hsrc : (Bmove.getD 0 0).toNat = src)
     (hdst : (Bmove.getD 1 0).toNat = dst)
-    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpiece0 : (Bmove.getD 2 0).toNat = q.code)
     (hpromote : (Bmove.getD 3 0).toNat = pr)
     (hdrop : (Bmove.getD 4 0).toNat = 0)
     (hsrc81 : src < 81) (hdst81 : dst < 81)
@@ -727,7 +729,7 @@ theorem exec_bNormal_promote_from_capture_concrete {s : State}
     (hne : posBlock ≠ moveBlock)
     (hsrc : (Bmove.getD 0 0).toNat = src)
     (hdst : (Bmove.getD 1 0).toNat = dst)
-    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpiece0 : (Bmove.getD 2 0).toNat = q.code)
     (hpromote : (Bmove.getD 3 0).toNat = pr)
     (hdrop : (Bmove.getD 4 0).toNat = 0)
     (hsrc81 : src < 81) (hdst81 : dst < 81)
@@ -809,7 +811,7 @@ theorem exec_bNormal_promote_from_nocap_concrete {s : State}
     (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
     (hsrc : (Bmove.getD 0 0).toNat = src)
     (hdst : (Bmove.getD 1 0).toNat = dst)
-    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpiece0 : (Bmove.getD 2 0).toNat = q.code)
     (hpromote : (Bmove.getD 3 0).toNat = pr)
     (hdrop : (Bmove.getD 4 0).toNat = 0)
     (hsrc81 : src < 81) (hdst81 : dst < 81)
@@ -852,7 +854,7 @@ theorem exec_bNormal_promote_to_capture_concrete {s : State}
     (hne : posBlock ≠ moveBlock)
     (hsrc : (Bmove.getD 0 0).toNat = src)
     (hdst : (Bmove.getD 1 0).toNat = dst)
-    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpiece0 : (Bmove.getD 2 0).toNat = q.code)
     (hpromote : (Bmove.getD 3 0).toNat = pr)
     (hdrop : (Bmove.getD 4 0).toNat = 0)
     (hsrc81 : src < 81) (hdst81 : dst < 81)
@@ -934,7 +936,7 @@ theorem exec_bNormal_promote_to_nocap_concrete {s : State}
     (hmove : s.mem moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
     (hsrc : (Bmove.getD 0 0).toNat = src)
     (hdst : (Bmove.getD 1 0).toNat = dst)
-    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpiece0 : (Bmove.getD 2 0).toNat = q.code)
     (hpromote : (Bmove.getD 3 0).toNat = pr)
     (hdrop : (Bmove.getD 4 0).toNat = 0)
     (hsrc81 : src < 81) (hdst81 : dst < 81)
@@ -979,7 +981,7 @@ theorem exec_bNormal_skip_capture_concrete {s : State}
     (hne : posBlock ≠ moveBlock)
     (hsrc : (Bmove.getD 0 0).toNat = src)
     (hdst : (Bmove.getD 1 0).toNat = dst)
-    (hpiece0 : (Bmove.getD 2 0).toNat = 0)
+    (hpiece0 : (Bmove.getD 2 0).toNat = q.code)
     (hpromote : (Bmove.getD 3 0).toNat = 0)
     (hdrop : (Bmove.getD 4 0).toNat = 0)
     (hsrc81 : src < 81) (hdst81 : dst < 81)
