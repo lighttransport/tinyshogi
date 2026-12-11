@@ -321,7 +321,7 @@ theorem exec_mmTail3_nocap_nopromote_king_call {K : Keys} {M : Mem}
     (hposM : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12)
     (hTlen : (encodeW p w ++ T).length = 41088)
     (hsrc81 : src < 81) (hdst81 : dst < 81)
-    (hS : p.Shaped) (hpc : p.pieceAt ⟨src, hsrc81⟩ = some q)
+    (hS : p.Shaped) (hK : KingsUnique p) (hpc : p.pieceAt ⟨src, hsrc81⟩ = some q)
     (hpd : p.pieceAt ⟨dst, hdst81⟩ = none)
     (hcol : q.color = p.side) (hking : q.type = .king)
     (hnsd : (⟨src, hsrc81⟩ : Square) ≠ ⟨dst, hdst81⟩)
@@ -348,8 +348,76 @@ theorem exec_mmTail3_nocap_nopromote_king_call {K : Keys} {M : Mem}
           (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).side then 1 else 0)) ∧
       sc.mem posBlock = some (encodeW (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
         (encodeLE 4 (p.moveNumber + 1) ++ encodeLE 8 ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^ K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)) ++ T') := by
-  -- King moves require king-specific mmFS wrapper due to offset 112+ writes
-  -- This needs mmFS_encodeW_king or similar lemma
+  -- King moves use mmT5FS (not mmT5FS') which writes to offset 112+cidx for king square tracking
+  -- We can use mmT5FS_encodeW_king directly
+  let bh : Nat := (h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩
+  let nhR : Nat := bh ^^^ K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩
+  have hpos0 : posBlock ≠ 0 := mmPrologueEnd_posBlock_ne_zero hfresh hposM hw
+  have hpn1 : posBlock ≠ n + 1 := by
+    intro e
+    rw [e] at hposM
+    rw [hfresh.2.2 (n + 1) (by omega)] at hposM
+    cases hposM
+  have hTlen' : 114 + T.length = 41088 := by
+    have h := hTlen
+    rw [List.length_append, encodeW_length p hw] at h
+    exact h
+  have hpb := posBlock_not_tablesW hw hposM hTlen' hTables
+  have hTpost : TablesIn (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g).mem :=
+    mmPostHash_tablesIn hTables hfresh
+  have hApost : AllocAt (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g).mem
+      (n + 1) := mmPostHash_allocAt hfresh hn1
+  have hmemPost0 : (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g).mem 0 =
+      some (encodeLE 8 (n + 1)) := hApost.1
+  have hmemPostFree : (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g).mem (n + 1) = none :=
+    hApost.2.2.2
+  -- mmBranch does the src write
+  have hTbr : TablesIn (mmBranch posBlock moveBlock n src bh M Bmove (q.color.idx) q h g).mem :=
+    TablesIn.write_at hTpost hpb
+  -- Construct the state after mmBranch
+  let sBranch := mmBranch posBlock moveBlock n src bh M Bmove (q.color.idx) q h g
+  -- mmBranch writes src to 0, so sBranch.mem posBlock should be wr1 (encodeW p w ++ T) src 0
+  have hBranch_pos : sBranch.mem posBlock = some (wr1 (encodeW p w ++ T) src 0) := by
+    -- First derive hposSP: position block content after mmPostHash
+    have hposSP : (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g).mem posBlock =
+        some (encodeW p w ++ T) := by
+      rw [mmPostHash_mem]
+      have hpos0 := mmPrologueEnd_posBlock_ne_zero hfresh hposM hw
+      have hpn := mmPrologueEnd_posBlock_ne_n hfresh hposM
+      rw [mmPrologueEnd_mem_pos hpos0 hpn]; exact hposM
+    -- Now apply mmBranch_mem_posBlock
+    exact mmBranch_mem_posBlock hposSP
+  -- Now we can apply mmT5FS_encodeW_king
+  have hnoKingDst : ∀ c', p.pieceAt ⟨dst, hdst81⟩ ≠ some (⟨c', .king⟩ : Piece) := by
+    intro c' e
+    rw [hpd] at e
+    cases e
+  -- For king move without promotion, movedPiece p.side q false = q
+  have hq_eq : movedPiece p.side q false = q := by
+    rw [movedPiece]
+    cases q
+    case mk c t =>
+      -- Now q = ⟨c, t⟩ and hcol : c = p.side
+      -- Goal: ⟨p.side, t⟩ = ⟨c, t⟩
+      simp -- Simplify the if expression
+      -- Now goal is p.side = c, but hcol is c = p.side
+      exact hcol.symm
+  have hqc_king : q.code = (pieceByte (some q)).toNat := by
+    rw [hq_eq] at hqc
+    exact hqc
+  -- Apply mmT5FS_encodeW_king
+  have hdst_sq : dst = (⟨dst, hdst81⟩ : Square).val := by simp
+  have hcidx_eq : p.side.idx = q.color.idx := by
+    have h := congrArg (·.idx) hcol
+    exact h.symm
+  have hside_eq : p.side.idx = p.side.idx := by rfl
+  have hT5FS_king_result := mmT5FS_encodeW_king
+    (s := sBranch) (posBlock := posBlock) (dst := dst) (cidx := p.side.idx)
+    (side := p.side.idx) (mn := p.moveNumber) (nh := nhR) (qc := q.code) (tc := q.type.code)
+    (p := p) (w := w) (T := T) (src := ⟨src, hsrc81⟩) (d := ⟨dst, hdst81⟩) (pc := q) (pr := false)
+    hBranch_pos hS hK hpc hpd hcol hking hnoKingDst hqc_king hdst_sq hcidx_eq hside_eq hw
+  obtain ⟨T_king, hT5FS_king⟩ := hT5FS_king_result
+  -- Now we have the state after mmT5FS, need to handle history prefix
   sorry
 
 /-- The history prefix preserves the live block's length. -/
