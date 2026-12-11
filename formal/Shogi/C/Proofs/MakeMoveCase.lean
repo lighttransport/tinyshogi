@@ -417,7 +417,33 @@ theorem exec_mmTail3_nocap_nopromote_king_call {K : Keys} {M : Mem}
     (p := p) (w := w) (T := T) (src := ⟨src, hsrc81⟩) (d := ⟨dst, hdst81⟩) (pc := q) (pr := false)
     hBranch_pos hS hK hpc hpd hcol hking hnoKingDst hqc_king hdst_sq hcidx_eq hside_eq hw
   obtain ⟨T_king, hT5FS_king⟩ := hT5FS_king_result
-  -- Now we have the state after mmT5FS, need to handle history prefix
+  -- Now we have the state after mmT5FS, need to apply mmT5HistPre to get state after mmFS
+  -- First, we need to show that the state after mmT5FS has the right form for mmT5HistPre_encodeW
+  let sT5FS := mmT5FS sBranch posBlock dst p.side.idx p.side.idx p.moveNumber nhR q.code q.type.code
+  have hT5FS_mem : sT5FS.mem posBlock = some (encodeW (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
+      (encodeLE 4 (p.moveNumber + 1) ++ encodeLE 8 nhR) ++ T_king) := hT5FS_king
+  -- Apply mmT5HistPre_encodeW
+  obtain ⟨T_pre, hposPre⟩ := mmT5HistPre_encodeW
+    (s := sT5FS) (hl := hl) (cidx := p.side.idx) (hashBytes := encodeLE 8 nhR)
+    (p := p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
+    (w := encodeLE 4 (p.moveNumber + 1) ++ encodeLE 8 nhR) (T := T_king)
+    hT5FS_mem (by simp [encodeLE])
+  -- Now we need to call exec_mmT5HistPre_call and then construct the final state
+  -- This requires showing the necessary hypotheses about the state
+  have hTpre_king : TablesIn (mmT5HistPre sT5FS posBlock hl p.side.idx (encodeLE 8 nhR)).mem := by
+    -- sT5FS = mmT5FS sBranch ..., and sBranch has TablesIn from hTbr
+    -- Apply tablesIn_mmT5HistPre
+    exact tablesIn_mmT5HistPre hTbr hpb
+  have hApre_king : AllocAt (mmT5HistPre sT5FS posBlock hl p.side.idx (encodeLE 8 nhR)).mem (n + 1) := by
+    -- Unfold definitions and use AllocAt.write repeatedly
+    dsimp only [sT5FS, mmT5FS, mmT5HistPre, mmT5HistLenState]
+    repeat (first | refine AllocAt.write ?_ hpos0 hpn1 | exact hApost)
+  obtain ⟨sc, hcall, hmem, hl0c, h41c, hroc, h43⟩ :=
+    exec_mmT5HistPre_call (s := sT5FS) (posBlock := posBlock) (hl := hl) (cidx := p.side.idx)
+      (hashBytes := encodeLE 8 nhR) (q := p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
+      (wq := encodeLE 4 (p.moveNumber + 1) ++ encodeLE 8 nhR) (T := T_pre) (n := n + 1)
+      (by sorry) (by sorry) hposPre (by simp [encodeLE]) hTpre_king hApre_king
+  -- Now we have the final state sc, need to show it satisfies the requirements
   sorry
 
 /-- The history prefix preserves the live block's length. -/
