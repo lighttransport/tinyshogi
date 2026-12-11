@@ -438,11 +438,23 @@ theorem exec_mmTail3_nocap_nopromote_king_call {K : Keys} {M : Mem}
     -- Unfold definitions and use AllocAt.write repeatedly
     dsimp only [sT5FS, mmT5FS, mmT5HistPre, mmT5HistLenState]
     repeat (first | refine AllocAt.write ?_ hpos0 hpn1 | exact hApost)
+  -- Prove locals0 and ro for sT5FS
+  have hlocals0_sT5FS : sT5FS.locals 0 = some (posPtr' posBlock) := by
+    dsimp only [sT5FS, mmT5FS]
+    -- mmT5FS doesn't modify locals 0, so sT5FS.locals 0 = sBranch.locals 0
+    -- And sBranch = mmBranch ... has locals 0 = some (posPtr' posBlock) from mmBranch_locals0
+    exact mmBranch_locals0
+  have hro_sT5FS : sT5FS.ro = false := by
+    dsimp only [sT5FS, mmT5FS]
+    -- mmT5FS doesn't modify ro, so sT5FS.ro = sBranch.ro
+    -- And sBranch.ro = false (mmBranch doesn't modify ro, and the initial state has ro = false)
+    rfl
   obtain ⟨sc, hcall, hmem, hl0c, h41c, hroc, h43⟩ :=
     exec_mmT5HistPre_call (s := sT5FS) (posBlock := posBlock) (hl := hl) (cidx := p.side.idx)
       (hashBytes := encodeLE 8 nhR) (q := p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
       (wq := encodeLE 4 (p.moveNumber + 1) ++ encodeLE 8 nhR) (T := T_pre) (n := n + 1)
-      (by sorry) (by sorry) hposPre (by simp [encodeLE]) hTpre_king hApre_king
+      (by rw [mmT5HistPre_locals0]; exact hlocals0_sT5FS) (by rw [mmT5HistPre_ro]; exact hro_sT5FS)
+      hposPre (by simp [encodeLE]) hTpre_king hApre_king
   -- Now we have the final state sc, need to show it satisfies the requirements
   sorry
 
