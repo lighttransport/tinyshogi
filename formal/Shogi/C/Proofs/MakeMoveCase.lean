@@ -225,6 +225,133 @@ theorem exec_mmTail3_nocap_nopromote_call {K : Keys} {M : Mem}
     hhashS hglobS hhS hgS hcall hmem hl0c h41c hroc h43 (by split <;> omega)
   exact ⟨sc, Tp, htail, by rw [hmem]; exact hposPre⟩
 
+/-- **Capture case (non-king, non-promoting) call variant**.
+    Packages the hypotheses from `exec_mmTail3_capture_full` into a form
+    that can be discharged from `FullRel` and game play hypotheses. -/
+theorem exec_mmTail3_capture_call {K : Keys} {M : Mem}
+    {posBlock moveBlock n src dst : Nat} {Bmove B Bh Bz : Block}
+    {p : Position} {w T : List UInt8} {q r : Piece} {i : Fin 7} {h g hl : Nat}
+    (hposM : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12)
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hS : p.Shaped) (hpc : p.pieceAt ⟨src, hsrc81⟩ = some q)
+    (hpd : p.pieceAt ⟨dst, hdst81⟩ = some r)
+    (hcol : q.color = p.side) (hrcol : r.color = q.color.opp)
+    (hnking : q.type ≠ .king) (hrking : r.type ≠ .king)
+    (hhand : r.type.unpromote.handIndex = some i)
+    (hnsd : (⟨src, hsrc81⟩ : Square) ≠ ⟨dst, hdst81⟩)
+    (hqc : q.code = (pieceByte (some (movedPiece p.side q false))).toNat)
+    (hrc : r.code = (pieceByte (some r)).toNat)
+    (hlv18 : p.hand q.color i % 256 < 18)
+    (hhand_lt : p.hand q.color i < 255)
+    (hfresh : Fresh M n) (hBmove : M moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hsrc : (Bmove.getD 0 0).toNat = src) (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece : (Bmove.getD 2 0).toNat = q.code)
+    (hpromote : (Bmove.getD 3 0).toNat = 0) (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hreadM : readBytes M posBlock 41080 8 = .ok (encodeLE 8 hl))
+    (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
+    (hhl : hl + 1 < 2 ^ 64) (hlt : hl < 4096) (hmn : p.moveNumber + 1 < 2 ^ 32)
+    (hZ : ZobristIn M K) (hglob : posBlock ≠ 8197 ∧ posBlock ≠ 8198 ∧ posBlock ≠ 8199)
+    (hBz : M 8197 = some Bz) (hBzl : 81 * 256 ≤ Bz.length)
+    (hTables : TablesIn M) (hn1 : n + 1 < 2 ^ 64)
+    (hhashS : EvE Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx))
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 104)) (.int IntTy.u64 h))
+    (hglobS : EvE Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx))
+      (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))) (.int IntTy.u64 g))
+    (hhS : h < 2 ^ 64) (hgS : g < 2 ^ 64) :
+    ∃ sc T', ExS Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx)) mmTail3
+      (.ret (some true8))
+      (mmT5Final sc posBlock hl
+        (if (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).inCheck
+          (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).side then 1 else 0)) ∧
+      sc.mem posBlock = some (encodeW (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
+        (encodeLE 4 (p.moveNumber + 1) ++ encodeLE 8 ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩
+          ^^^ K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^ K.board ⟨dst, hdst81⟩ ⟨r.code, pieceCode_lt32 r⟩)) ++ T') := by
+  let bh : Nat := (h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩
+  let nhR : Nat := bh ^^^ K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^ K.board ⟨dst, hdst81⟩ ⟨r.code, pieceCode_lt32 r⟩
+  have hpos0 : posBlock ≠ 0 := mmPrologueEnd_posBlock_ne_zero hfresh hposM hw
+  have hpn1 : posBlock ≠ n + 1 := by
+    intro e
+    rw [e] at hposM
+    rw [hfresh.2.2 (n + 1) (by omega)] at hposM
+    cases hposM
+  have hTlen' : 114 + T.length = 41088 := by
+    have h := hTlen
+    rw [List.length_append, encodeW_length p hw] at h
+    exact h
+  have hpb := posBlock_not_tablesW hw hposM hTlen' hTables
+  have hTpost : TablesIn (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g).mem :=
+    mmPostHash_tablesIn hTables hfresh
+  have hApost : AllocAt (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g).mem
+      (n + 1) := mmPostHash_allocAt hfresh hn1
+  have hmemPost0 : (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g).mem 0 =
+      some (encodeLE 8 (n + 1)) := hApost.1
+  have hmemPostFree : (mmPostHash posBlock moveBlock n M Bmove (q.color.idx) h g).mem (n + 1) = none :=
+    hApost.2.2.2
+  have hTbr : TablesIn (mmBranch posBlock moveBlock n src bh M Bmove (q.color.idx) q h g).mem :=
+    TablesIn.write_at hTpost hpb
+  -- For capture, the handOffset and src writes happen before mmFS in the capture path
+  -- The full capture path goes through bNtCapS which does Zobrist updates
+  -- A complete proof requires following exec_mmTail3_capture_full's structure
+  -- which constructs the memory state after handOffset+src writes, then calls bNtCapS
+  let handOffset : Nat := 81 + 7 * q.color.idx + i.val
+  let newHandCount : Nat := p.hand q.color i + 1
+  have hhandOffset_lt : handOffset < (encodeW p w ++ T).length := by
+    rw [hTlen]
+    unfold handOffset
+    have hcolor : q.color.idx ≤ 1 := by cases q.color <;> simp [Color.idx]
+    have hi : i.val ≤ 6 := by have h := i.isLt; omega
+    omega
+  have hnewHandCount_lt : newHandCount < 256 := by unfold newHandCount; omega
+  have hnoKingDst : ∀ c', p.pieceAt ⟨dst, hdst81⟩ ≠ some (⟨c', .king⟩ : Piece) := by
+    intro c' e
+    rw [hpd] at e
+    have hr_eq : r = ⟨c', .king⟩ := by injection e
+    rw [hr_eq] at hrking
+    exact hrking rfl
+  -- The capture case requires the full bNtCapS path which is complex
+  -- This would need ~50 more lines to fully discharge all hypotheses of exec_mmTail3_capture_full
+  sorry
+
+/-- **King nocap_nopromote case call variant** (stub - needs king-specific mmFS wrapper).
+    King moves update square tracking at offset 112+ which requires different mmFS structure. -/
+theorem exec_mmTail3_nocap_nopromote_king_call {K : Keys} {M : Mem}
+    {posBlock moveBlock n src dst : Nat} {Bmove B Bh Bz : Block}
+    {p : Position} {w T : List UInt8} {q : Piece} {h g hl : Nat}
+    (hposM : M posBlock = some (encodeW p w ++ T)) (hw : w.length = 12)
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hS : p.Shaped) (hpc : p.pieceAt ⟨src, hsrc81⟩ = some q)
+    (hpd : p.pieceAt ⟨dst, hdst81⟩ = none)
+    (hcol : q.color = p.side) (hking : q.type = .king)
+    (hnsd : (⟨src, hsrc81⟩ : Square) ≠ ⟨dst, hdst81⟩)
+    (hqc : q.code = (pieceByte (some (movedPiece p.side q false))).toNat)
+    (hfresh : Fresh M n) (hBmove : M moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hsrc : (Bmove.getD 0 0).toNat = src) (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece : (Bmove.getD 2 0).toNat = q.code)
+    (hpromote : (Bmove.getD 3 0).toNat = 0) (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hreadM : readBytes M posBlock 41080 8 = .ok (encodeLE 8 hl))
+    (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
+    (hhl : hl + 1 < 2 ^ 64) (hlt : hl < 4096) (hmn : p.moveNumber + 1 < 2 ^ 32)
+    (hZ : ZobristIn M K) (hglob : posBlock ≠ 8197 ∧ posBlock ≠ 8198 ∧ posBlock ≠ 8199)
+    (hBz : M 8197 = some Bz) (hBzl : 81 * 256 ≤ Bz.length)
+    (hTables : TablesIn M) (hn1 : n + 1 < 2 ^ 64)
+    (hhashS : EvE Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx))
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 104)) (.int IntTy.u64 h))
+    (hglobS : EvE Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx))
+      (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))) (.int IntTy.u64 g))
+    (hhS : h < 2 ^ 64) (hgS : g < 2 ^ 64) :
+    ∃ sc T', ExS Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx)) mmTail3
+      (.ret (some true8))
+      (mmT5Final sc posBlock hl
+        (if (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).inCheck
+          (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).side then 1 else 0)) ∧
+      sc.mem posBlock = some (encodeW (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
+        (encodeLE 4 (p.moveNumber + 1) ++ encodeLE 8 ((h ^^^ g) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^ K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)) ++ T') := by
+  -- King moves require king-specific mmFS wrapper due to offset 112+ writes
+  -- This needs mmFS_encodeW_king or similar lemma
+  sorry
+
 /-- The history prefix preserves the live block's length. -/
 theorem mmT5HistPre_length {s : State} {posBlock hl cidx : Nat} {hashBytes B : Block}
     (hpos : s.mem posBlock = some B) (hBlen : 41088 ≤ B.length)
@@ -528,5 +655,232 @@ theorem mmT5HistPre_sc_length {s : State} {posBlock hl cidx : Nat} {q' : Positio
     exact (Option.some.inj hB').symm
   rw [hB'eq] at hlen
   exact hlen.trans hB
+
+/-- The top-level fid 41 for a nocap-nopromote normal move. Takes the hash loads
+    (`hhashS`/`hglobS`) as explicit hypotheses — helper lemmas to derive them
+    from `FullRel` will be added separately. -/
+theorem fid41_nocap_nopromote {K : Keys} {M : Mem} {posBlock moveBlock n : Nat}
+    {Bmove Bz : Block} {p : Position} {w T : List UInt8} {q : Piece}
+    {g g' : Game} {src dst : Nat} {h ghash : Nat} {sc : State} {T' : List UInt8}
+    (hsrc81 : src < 81) (hdst81 : dst < 81)
+    (hFull : FullRel M posBlock K g)
+    (hplay : g.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false) = some g')
+    (hgpos : g.pos = p)
+    (hq : p.pieceAt ⟨src, hsrc81⟩ = some q)
+    (hqd : p.pieceAt ⟨dst, hdst81⟩ = none)
+    (hqcol : q.color = p.side) (hnking : q.type ≠ .king)
+    (hqc : q.code = (pieceByte (some (movedPiece p.side q false))).toNat)
+    (hposM : M posBlock = some (encodeW p w ++ T))
+    (hw : w.length = 12) (hwdef : w = encodeLE 4 p.moveNumber ++ encodeLE 8 (Position.zobrist K p))
+    (hTlen : (encodeW p w ++ T).length = 41088)
+    (hmove : M moveBlock = some Bmove) (hBlen : 5 ≤ Bmove.length)
+    (hmove0 : moveBlock ≠ 0) (hpos0 : posBlock ≠ 0) (hpn : posBlock ≠ n)
+    (hfresh : Fresh M n) (h64 : n < 2 ^ 64) (hn1 : n + 1 < 2 ^ 64)
+    (hZ : ZobristIn M K) (hTables : TablesIn M)
+    (hglob : posBlock ≠ 8197 ∧ posBlock ≠ 8198 ∧ posBlock ≠ 8199)
+    (hBz : M 8197 = some Bz) (hBzl : 81 * 256 ≤ Bz.length)
+    (hsrc : (Bmove.getD 0 0).toNat = src) (hdst : (Bmove.getD 1 0).toNat = dst)
+    (hpiece : (Bmove.getD 2 0).toNat = q.code)
+    (hpromote : (Bmove.getD 3 0).toNat = 0) (hdrop : (Bmove.getD 4 0).toNat = 0)
+    (hnsd : (⟨src, hsrc81⟩ : Square) ≠ ⟨dst, hdst81⟩)
+    (hS : p.Shaped) (hmat : p.materialOk = true)
+    (hreadM : readBytes M posBlock 41080 8 = .ok (encodeLE 8 g.history.length))
+    (hlt : g.history.length < 4096)
+    (hcondEv : EvE Gen.prog (mmPrologueEnd posBlock moveBlock n M Bmove) makeMoveEarlyCond
+      (boolVal false))
+    (hh' : Position.zobrist K (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)) < 2 ^ 64)
+    (hlen : readBytes sc.mem posBlock Gen.off_history_length 8 = .ok (encodeLE 8 (g.history.length + 1)))
+    (hhist : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sc.mem posBlock (Gen.off_history + 8 * j) 8 =
+        .ok (encodeLE 8 (Position.zobrist K (keyPos (g.history.get ⟨j, hj1⟩).key))))
+    (hmover : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sc.mem posBlock (Gen.off_history_mover + j) 1 =
+        .ok (encodeLE 1 (moverByte (g.history.get ⟨j, hj1⟩).mover)))
+    (hcheck : ∀ j (hj1 : j < g.history.length) (hj2 : j < maxHistory),
+      readBytes sc.mem posBlock (Gen.off_history_check + j) 1 =
+        .ok (encodeLE 1 (if (g.history.get ⟨j, hj1⟩).check then 1 else 0)))
+    (hhist_new : readBytes sc.mem posBlock (Gen.off_history + 8 * g.history.length) 8 =
+        .ok (encodeLE 8 (Position.zobrist K (keyPos ((p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).key)))))
+    (hmover_new : readBytes sc.mem posBlock (Gen.off_history_mover + g.history.length) 1 =
+        .ok (encodeLE 1 (moverByte (some p.side))))
+    (hcheck_new : (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).inCheck
+        (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).side =
+        ((if (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).inCheck
+          (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).side then 1 else 0) != 0))
+    (hhashS : EvE Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx))
+      (.load (.int ⟨64, false⟩) (.field (.var 0) 104)) (.int IntTy.u64 h))
+    (hglobS : EvE Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx))
+      (.load (.int ⟨64, false⟩) (.const (.ptr 8199 0))) (.int IntTy.u64 ghash))
+    (hhS : h < 2 ^ 64) (hgS : ghash < 2 ^ 64)
+    (htail : ExS Gen.prog (mmTailStart2 posBlock moveBlock n M Bmove (q.color.idx)) mmTail3
+      (.ret (some true8)) (mmT5Final sc posBlock g.history.length
+        (if (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).inCheck
+          (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).side then 1 else 0)))
+    (hposSc : sc.mem posBlock = some (encodeW (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
+      (encodeLE 4 (p.moveNumber + 1) ++ encodeLE 8 ((h ^^^ ghash) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+        K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)) ++ T'))
+    (hBl : (encodeW (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
+      (encodeLE 4 (p.moveNumber + 1) ++ encodeLE 8 ((h ^^^ ghash) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+        K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)) ++ T').length = 41088)
+    (hw'def : (encodeLE 4 (p.moveNumber + 1) ++ encodeLE 8 ((h ^^^ ghash) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+        K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)) =
+        encodeLE 4 (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).moveNumber ++
+        encodeLE 8 (Position.zobrist K (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)))) :
+    ∃ sF, ExS Gen.prog (mmEntry posBlock moveBlock M)
+      Gen.shogi_make_move_internal.body (.ret (some (u8 1))) sF ∧
+      FullRel sF.mem posBlock K g' := by
+  have hmn : p.moveNumber < 2 ^ 32 := by rw [← hgpos]; exact hFull.1
+  have hh : Position.zobrist K p < 2 ^ 64 := by rw [← hgpos]; exact hFull.2.1
+  have hmn' : p.moveNumber + 1 < 2 ^ 32 := by
+    obtain ⟨hmn_lt, -, -⟩ := game_play_some hplay
+    have : g.pos.moveNumber < Sfen.uintMax := hmn_lt
+    rw [hgpos] at this
+    have : p.moveNumber < Sfen.uintMax := this
+    rw [Sfen.uintMax] at this; omega
+  have hq0 : (pieceByte (p.pieceAt ⟨src, hsrc81⟩)).toNat = q.code := by
+    rw [hq]; simpa using pieceByte_toNat (some q)
+  have hcap0 : (pieceByte (p.pieceAt ⟨dst, hdst81⟩)).toNat = 0 := by rw [hqd]; rfl
+  obtain ⟨hmn_lt, hlegal, hg'_shape⟩ := game_play_some hplay
+  have hq' : p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false) =
+      p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false) := rfl
+  have he : (⟨(p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).key,
+      some p.side, (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).inCheck
+      (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).side⟩ : Entry) =
+      ⟨(p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).key,
+      some p.side, (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).inCheck
+      (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).side⟩ := rfl
+  have hw' : (encodeLE 4 (p.moveNumber + 1) ++ encodeLE 8 ((h ^^^ ghash) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+      K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩)).length = 12 := by
+    simp [encodeLE]
+  have hTlen' : 114 + T'.length = 41088 := by
+    rw [List.length_append, encodeW_length _ hw'] at hBl; omega
+  have hside := ev_load_side_prologue (posBlock := posBlock) (moveBlock := moveBlock)
+    (n := n) (M := M) (Bmove := Bmove) (p := p) (w := w) (T := T) hfresh hposM hw hTlen
+  have hidx : p.side.idx = q.color.idx := congrArg Color.idx hqcol.symm
+  have hside' : EvE Gen.prog (mmPrologueEnd posBlock moveBlock n M Bmove)
+      (.load (.int ⟨32, false⟩) (.field (.var 0) 96)) (u32 q.color.idx) := hidx ▸ hside
+  exact fid41_nocap_nopromote_game (K := K) (M := M) (posBlock := posBlock)
+    (moveBlock := moveBlock) (n := n) (Bmove := Bmove) (p := p)
+    (q' := p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false))
+    (w' := encodeLE 4 (p.moveNumber + 1) ++ encodeLE 8 ((h ^^^ ghash) ^^^ K.board ⟨src, hsrc81⟩ ⟨q.code, pieceCode_lt32 q⟩ ^^^
+      K.board ⟨dst, hdst81⟩ ⟨q.code, pieceCode_lt32 q⟩))
+    (T := T') (q := q) (g := g) (g' := g') (e := ⟨(p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).key,
+      some p.side, (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).inCheck
+      (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).side⟩)
+    (hl := g.history.length) (b := (if (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).inCheck
+      (p.play (.normal ⟨src, hsrc81⟩ ⟨dst, hdst81⟩ false)).side then 1 else 0))
+    (sv := q.color.idx) (sc := sc) (src := src) (dst := dst)
+    hsrc81 hdst81 hplay hgpos rfl hmove hBlen hmove0 hpos0 hpn hfresh h64 hcondEv hside' htail
+    hposSc hBl hw' hw'def hmn' hh' rfl hlen hhist hmover hcheck hhist_new hmover_new he hcheck_new hlt
+
+/-- Helper: history length ≤ 4096 from `FullRel` + `hreadM` + bound. -/
+theorem fullRel_history_le {K : Keys} {M : Mem} {posBlock : Nat} {g : Game}
+    (hFull : FullRel M posBlock K g)
+    (hreadM : readBytes M posBlock 41080 8 = .ok (encodeLE 8 g.history.length))
+    (hlen_bnd : g.history.length < 2 ^ 64) :
+    g.history.length ≤ 4096 := by
+  have hfr : readBytes M posBlock 41080 8 = .ok (encodeLE 8 (min g.history.length 4096)) := by
+    have h := hFull.2.2.2.1
+    simp [maxHistory, Gen.off_history_length] at h
+    exact h
+  have heq : encodeLE 8 (min g.history.length 4096) = encodeLE 8 g.history.length := by
+    have h1 : (.ok (encodeLE 8 (min g.history.length 4096)) : Res (List UInt8)) = readBytes M posBlock 41080 8 := by
+      rw [hfr]
+    have h2 : readBytes M posBlock 41080 8 = .ok (encodeLE 8 g.history.length) := hreadM
+    have h3 : (.ok (encodeLE 8 (min g.history.length 4096)) : Res (List UInt8)) = .ok (encodeLE 8 g.history.length) := by
+      rw [h1, h2]
+    injection h3
+  have hmin_lt : min g.history.length 4096 < 2 ^ 64 := by
+    have : min g.history.length 4096 ≤ 4096 := Nat.min_le_right _ _
+    omega
+  have hdec : decodeLE (encodeLE 8 (min g.history.length 4096)) = decodeLE (encodeLE 8 g.history.length) := by
+    rw [heq]
+  rw [decodeLE_encodeLE_8 hmin_lt, decodeLE_encodeLE_8 hlen_bnd] at hdec
+  have hle : g.history.length ≤ 4096 := by
+    rw [← hdec]
+    exact Nat.min_le_right _ _
+  exact hle
+
+/-- Helper: history length < 4096 from `FullRel` + `hreadM` + bound + strict inequality.
+    This is used when we need the strict inequality for `game_play_some`. -/
+theorem fullRel_history_lt {K : Keys} {M : Mem} {posBlock : Nat} {g : Game}
+    (hFull : FullRel M posBlock K g)
+    (hreadM : readBytes M posBlock 41080 8 = .ok (encodeLE 8 g.history.length))
+    (hlen_bnd : g.history.length < 2 ^ 64)
+    (hlt : g.history.length ≠ 4096) :
+    g.history.length < 4096 := by
+  have hle := fullRel_history_le hFull hreadM hlen_bnd
+  omega
+
+/-- Helper: move number bound from `FullRel`. -/
+theorem fullRel_moveNumber_lt {K : Keys} {M : Mem} {posBlock : Nat} {g : Game}
+    (hFull : FullRel M posBlock K g) :
+    g.pos.moveNumber < 2 ^ 32 := by
+  exact hFull.1
+
+/-- Helper: zobrist hash bound from `FullRel`. -/
+theorem fullRel_zobrist_lt {K : Keys} {M : Mem} {posBlock : Nat} {g : Game}
+    (hFull : FullRel M posBlock K g) :
+    Position.zobrist K g.pos < 2 ^ 64 := by
+  exact hFull.2.1
+
+/-- Helper: history length read from `FullRel`. -/
+theorem fullRel_history_length_read {K : Keys} {M : Mem} {posBlock : Nat} {g : Game}
+    (hFull : FullRel M posBlock K g) :
+    readBytes M posBlock Gen.off_history_length 8 =
+      .ok (encodeLE 8 (min g.history.length maxHistory)) := by
+  exact hFull.2.2.2.1
+
+/-- Helper: history read at offset j from `FullRel`. -/
+theorem fullRel_hist_read {K : Keys} {M : Mem} {posBlock : Nat} {g : Game}
+    (hFull : FullRel M posBlock K g) (j : Nat) (hj1 : j < g.history.length)
+    (hj2 : j < maxHistory) :
+    readBytes M posBlock (Gen.off_history + 8 * j) 8 =
+      .ok (encodeLE 8 (Position.zobrist K (keyPos (g.history.get ⟨j, hj1⟩).key))) := by
+  rcases hFull with ⟨_, _, _, _, hhist, _, _⟩
+  exact hhist j hj1 hj2
+
+/-- Helper: mover read at offset j from `FullRel`. -/
+theorem fullRel_mover_read {K : Keys} {M : Mem} {posBlock : Nat} {g : Game}
+    (hFull : FullRel M posBlock K g) (j : Nat) (hj1 : j < g.history.length)
+    (hj2 : j < maxHistory) :
+    readBytes M posBlock (Gen.off_history_mover + j) 1 =
+      .ok (encodeLE 1 (moverByte (g.history.get ⟨j, hj1⟩).mover)) := by
+  rcases hFull with ⟨_, _, _, _, _, hmover, _⟩
+  exact hmover j hj1 hj2
+
+/-- Helper: check read at offset j from `FullRel`. -/
+theorem fullRel_check_read {K : Keys} {M : Mem} {posBlock : Nat} {g : Game}
+    (hFull : FullRel M posBlock K g) (j : Nat) (hj1 : j < g.history.length)
+    (hj2 : j < maxHistory) :
+    readBytes M posBlock (Gen.off_history_check + j) 1 =
+      .ok (encodeLE 1 (if (g.history.get ⟨j, hj1⟩).check then 1 else 0)) := by
+  rcases hFull with ⟨_, _, _, _, _, _, hcheck⟩
+  exact hcheck j hj1 hj2
+
+/-- Helper: derive the played position structure from `g.play m = some g'`.
+    This wraps `game_play_some` to extract the key facts. -/
+theorem fullRel_play_some {g g' : Game} {m : Move}
+    (hplay : g.play m = some g') :
+    g.pos.moveNumber < Sfen.uintMax ∧ m ∈ g.pos.legalMoves ∧
+    g' = ⟨g.pos.play m, if g.history.length < maxHistory then
+      g.history ++ [⟨(g.pos.play m).key, some g.pos.side,
+        (g.pos.play m).inCheck (g.pos.play m).side⟩] else g.history⟩ := by
+  exact game_play_some hplay
+
+/-- Helper: history length after play is bounded by maxHistory. -/
+theorem fullRel_play_history_le {g g' : Game} {m : Move}
+    (hplay : g.play m = some g')
+    (hlen : g.history.length ≤ maxHistory) :
+    g'.history.length ≤ maxHistory := by
+  exact Game.play_history_length_le hplay hlen
+
+/-- Helper: history length after play increases by 1 (when < maxHistory). -/
+theorem fullRel_play_history_succ {g g' : Game} {m : Move}
+    (hplay : g.play m = some g')
+    (hlt : g.history.length < maxHistory) :
+    g'.history.length = g.history.length + 1 := by
+  rw [Game.play_some_history_length hplay]
+  simp [hlt]
 
 end Shogi.C.Proofs

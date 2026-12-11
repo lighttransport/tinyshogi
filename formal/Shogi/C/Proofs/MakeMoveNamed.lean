@@ -197,6 +197,33 @@ theorem mmFS_encodeW_nocap_T {K : Keys} {posBlock moveBlock n src bh dst mn : Na
   rw [h5, htake]
 
 
+/-- Write length preservation. -/
+theorem wr1_len {B : List UInt8} {src : Nat} {b : UInt8} (h : src < B.length) :
+    (wr1 B src b).length = B.length := by
+  unfold wr1
+  rw [List.length_append, List.length_append, List.length_singleton,
+    List.length_take, List.length_drop]
+  omega
+
+/-- Write commutativity: writes to different offsets commute. -/
+theorem wr1_comm {blk : List UInt8} {o1 o2 : Nat} {b1 b2 : UInt8}
+    (h : o1 ≠ o2) (ho1 : o1 < blk.length) (ho2 : o2 < blk.length) :
+    wr1 (wr1 blk o1 b1) o2 b2 = wr1 (wr1 blk o2 b2) o1 b1 := by
+  have ho1' : o1 < (wr1 blk o2 b2).length := by
+    rw [wr1_len ho2]
+    exact ho1
+  have ho2' : o2 < (wr1 blk o1 b1).length := by
+    rw [wr1_len ho1]
+    exact ho2
+  rw [wr1_eq_set _ _ _ ho2', wr1_eq_set _ _ _ ho1',
+      wr1_eq_set _ _ _ ho1, wr1_eq_set _ _ _ ho2]
+  -- List.set_comm : ∀ {α} (l : List α) (i j : Nat) (a b : α), i ≠ j →
+  --   (l.set i a).set j b = (l.set j b).set i a
+  rw [List.set_comm]
+  <;> assumption
+
+
+
 /-- The history-length load at 41080 after the non-capturing branch + counters. -/
 theorem mmFS_ev_histlen {K : Keys} {posBlock moveBlock n src bh dst mn : Nat} {M : Mem}
     {Bmove : Block} {p : Position} {w T : List UInt8} {sv nh h g hl : Nat} {q : Piece}
